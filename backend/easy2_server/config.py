@@ -7,6 +7,7 @@ from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
+REPO_DIR = BACKEND_DIR.parent
 
 
 def default_data_dir() -> Path:
@@ -14,6 +15,13 @@ def default_data_dir() -> Path:
     if getattr(sys, "frozen", False):
         return Path(os.environ.get("APPDATA") or Path.home()) / "Easy2"
     return BACKEND_DIR / ".data"
+
+
+def default_web_dir() -> Path:
+    """Собранный веб-кабинет: рядом с программой или teacher-web/dist в репозитории."""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).parent / "web"
+    return REPO_DIR / "teacher-web" / "dist"
 
 
 class Settings(BaseSettings):
@@ -29,6 +37,9 @@ class Settings(BaseSettings):
     database_url: str | None = None
     pg_bin_dir: Path | None = None
     pg_port: int = 25432
+
+    # Если папки нет (разработка через Vite), сервер отдаёт только API.
+    web_dir: Path = Field(default_factory=default_web_dir)
 
     host: str = "0.0.0.0"
     port: int = 8000

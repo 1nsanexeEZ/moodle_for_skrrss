@@ -174,3 +174,27 @@ async def test_grades(teacher_client: AsyncClient) -> None:
 
     assert (await teacher_client.delete(f"/api/grades/{five['id']}")).status_code == 204
     assert len((await teacher_client.get(url)).json()) == 1
+
+
+async def test_dashboard_summary(teacher_client: AsyncClient) -> None:
+    empty = (await teacher_client.get("/api/dashboard/summary")).json()
+    assert empty == {
+        "groups": 0,
+        "students": 0,
+        "grades": 0,
+        "average_grade": None,
+        "recent_grades": [],
+    }
+
+    group = await _group(teacher_client)
+    student = await _student(teacher_client, group["id"], middle_name="Иванович")
+    url = f"/api/students/{student['id']}/grades"
+    await teacher_client.post(url, json={"value": 5, "title": "Лаба 1"})
+    await teacher_client.post(url, json={"value": 3, "title": "Лаба 2"})
+
+    data = (await teacher_client.get("/api/dashboard/summary")).json()
+    assert (data["groups"], data["students"], data["grades"]) == (1, 1, 2)
+    assert data["average_grade"] == 4.0
+    assert data["recent_grades"][0]["title"] == "Лаба 2"
+    assert data["recent_grades"][0]["student_name"] == "Иванов И.И."
+    assert data["recent_grades"][0]["group_name"] == "333"

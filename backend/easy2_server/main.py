@@ -1,9 +1,11 @@
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from pathlib import Path
 from urllib.parse import urlsplit
 
-from fastapi import FastAPI, Request, Response
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from easy2_server import AUTHORS, __version__
 from easy2_server.api import api_router
@@ -24,6 +26,23 @@ def _origin_allowed(origin: str, request: Request, settings: Settings) -> bool:
     if origin in settings.trusted_origins:
         return True
     return urlsplit(origin).netloc == request.headers.get("host")
+
+
+def _mount_web(app: FastAPI, web_dir: Path) -> None:
+    """Раздача собранного React-кабинета; все неизвестные пути отдают index.html (SPA)."""
+    root = web_dir.resolve()
+    index = root / "index.html"
+    if (root / "assets").is_dir():
+        app.mount("/assets", StaticFiles(directory=root / "assets"), name="assets")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    async def spa(path: str) -> FileResponse:
+        if path == "api" or path.startswith("api/"):
+            raise HTTPException(404, "Не найдено")
+        candidate = (root / path).resolve()
+        if path and candidate.is_file() and candidate.is_relative_to(root):
+            return FileResponse(candidate)
+        return FileResponse(index, headers={"Cache-Control": "no-cache"})
 
 
 def create_app(settings: Settings | None = None, database_url: str | None = None) -> FastAPI:
@@ -67,4 +86,6 @@ def create_app(settings: Settings | None = None, database_url: str | None = None
         return await call_next(request)
 
     app.include_router(api_router, prefix="/api")
+    if (settings.web_dir / "index.html").is_file():
+        _mount_web(app, settings.web_dir)
     return app
