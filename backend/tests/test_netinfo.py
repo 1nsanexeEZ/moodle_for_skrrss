@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from easy2_server import netinfo
+from heimdall_server import netinfo
 
 
 def test_lan_addresses_prefers_physical_private_networks(monkeypatch: pytest.MonkeyPatch) -> None:

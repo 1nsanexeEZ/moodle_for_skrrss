@@ -52,7 +52,7 @@ export function LoginPage() {
       <div className="mb-8 space-y-2">
         <h1 className="text-2xl font-semibold tracking-tight">Вход в кабинет</h1>
         <p className="text-sm text-muted-foreground">
-          Введите логин и пароль, которые вы задали при первом запуске Easy2.
+          Введите логин и пароль, которые вы задали при первом запуске Heimdall.
         </p>
       </div>
 
@@ -116,7 +116,7 @@ export function LoginPage() {
 
       <p className="mt-8 text-xs text-muted-foreground">
         Забыли пароль? Сбросьте его на компьютере с сервером командой{" "}
-        <code className="rounded bg-muted px-1 py-0.5">easy2-server reset-password</code>.
+        <code className="rounded bg-muted px-1 py-0.5">heimdall-server reset-password</code>.
       </p>
     </AuthLayout>
   )

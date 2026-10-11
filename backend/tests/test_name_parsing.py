@@ -2,8 +2,8 @@ import io
 
 from openpyxl import Workbook
 
-from easy2_server.services.codes import CODE_ALPHABET, generate_code, normalize_code
-from easy2_server.services.name_parsing import (
+from heimdall_server.services.codes import CODE_ALPHABET, generate_code, normalize_code
+from heimdall_server.services.name_parsing import (
     ParsedName,
     parse_csv,
     parse_full_name,

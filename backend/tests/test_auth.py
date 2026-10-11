@@ -21,7 +21,7 @@ async def test_setup_flow(client: AsyncClient) -> None:
     response = await client.post("/api/auth/setup", json=TEACHER)
     assert response.status_code == 201
     assert response.json()["login"] == "teacher"
-    assert "easy2_session" in response.cookies
+    assert "heimdall_session" in response.cookies
 
     me = await client.get("/api/auth/me")
     assert me.status_code == 200

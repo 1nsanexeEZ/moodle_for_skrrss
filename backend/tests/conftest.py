@@ -1,6 +1,6 @@
 """Тесты работают с настоящим PostgreSQL.
 
-Если задан EASY2_TEST_DATABASE_URL (например, в CI), используется он. Иначе поднимается
+Если задан HEIMDALL_TEST_DATABASE_URL (например, в CI), используется он. Иначе поднимается
 временный встроенный кластер в tmp-папке и удаляется после тестов.
 """
 
@@ -13,12 +13,12 @@ from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 
-from easy2_server.config import Settings
-from easy2_server.embedded_pg import EmbeddedPostgres
-from easy2_server.main import create_app
-from easy2_server.migrate import run_migrations
-from easy2_server.models import Base
-from easy2_server.services.rate_limit import FailureRateLimiter
+from heimdall_server.config import Settings
+from heimdall_server.embedded_pg import EmbeddedPostgres
+from heimdall_server.main import create_app
+from heimdall_server.migrate import run_migrations
+from heimdall_server.models import Base
+from heimdall_server.services.rate_limit import FailureRateLimiter
 
 TEACHER = {"login": "teacher", "full_name": "Иванов Иван Иванович", "password": "secret-pass"}
 
@@ -31,7 +31,7 @@ def _free_port() -> int:
 
 @pytest.fixture(scope="session")
 def database_url(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
-    if url := os.environ.get("EASY2_TEST_DATABASE_URL"):
+    if url := os.environ.get("HEIMDALL_TEST_DATABASE_URL"):
         run_migrations(url)
         yield url
         return

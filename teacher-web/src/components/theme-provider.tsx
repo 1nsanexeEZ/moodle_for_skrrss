@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 
 export type Theme = "light" | "dark" | "system"
 
-const STORAGE_KEY = "easy2-theme"
+const STORAGE_KEY = "heimdall-theme"
 
 type ThemeContextValue = {
   theme: Theme

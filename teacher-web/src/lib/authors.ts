@@ -6,5 +6,5 @@ export const AUTHORS = [
 
 export const AUTHORS_LINE = AUTHORS.map((a) => `${a.name} ${a.group}`).join(" & ")
 
-export const APP_NAME = "Easy2"
+export const APP_NAME = "Heimdall"
 export const APP_VERSION = "0.1.0"
