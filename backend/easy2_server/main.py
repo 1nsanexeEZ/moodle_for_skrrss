@@ -11,6 +11,7 @@ from easy2_server import AUTHORS, __version__
 from easy2_server.api import api_router
 from easy2_server.config import Settings, get_settings
 from easy2_server.db import create_engine, create_sessionmaker, resolve_database_url
+from easy2_server.discovery import start_discovery
 from easy2_server.services.rate_limit import FailureRateLimiter
 
 _UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
@@ -51,7 +52,14 @@ def create_app(settings: Settings | None = None, database_url: str | None = None
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        discovery = (
+            await start_discovery(settings.port, settings.discovery_port)
+            if settings.discovery_enabled
+            else None
+        )
         yield
+        if discovery is not None:
+            discovery.close()
         await engine.dispose()
 
     app = FastAPI(

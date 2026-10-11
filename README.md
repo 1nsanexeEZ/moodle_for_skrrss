@@ -15,19 +15,36 @@
 
 План разработки и принятые решения: [docs/PLAN.md](docs/PLAN.md).
 
+## Как это выглядит
+
+| Easy2 Server (программа преподавателя) | Первый запуск кабинета |
+|---|---|
+| ![Easy2 Server](docs/screenshots/launcher.png) | ![Первый запуск](docs/screenshots/setup.jpg) |
+
+| Главная | Группа: студенты и скрытые коды |
+|---|---|
+| ![Главная](docs/screenshots/dashboard.jpg) | ![Группа](docs/screenshots/group.jpg) |
+
+| Импорт списка студентов | Карточки с кодами для печати |
+|---|---|
+| ![Импорт](docs/screenshots/import.jpg) | ![Печать кодов](docs/screenshots/print-codes.jpg) |
+
 ## Быстрый старт (разработка)
 
 Нужны Python 3.12+ с [uv](https://docs.astral.sh/uv/), Node.js 22+ и установленный PostgreSQL. Свой кластер БД сервер поднимает сам.
 
 ```bash
-cd backend && uv sync && uv run easy2-server seed-demo && uv run easy2-server run
+cd teacher-web && npm install && npm run build
+cd ../backend && uv sync && uv run easy2-server seed-demo && uv run easy2-server gui
 ```
+
+Откроется окно «Easy2 Server», а кабинет — в браузере. Для разработки фронтенда с горячей перезагрузкой вместо `gui` запустите `uv run easy2-server run`, а в `teacher-web` — `npm run dev`:
 
 ```bash
 cd teacher-web && npm install && npm run dev
 ```
 
-Кабинет откроется на http://localhost:5173, демо-вход описан в [backend/README.md](backend/README.md).
+Тогда кабинет будет на http://localhost:5173. Демо-вход описан в [backend/README.md](backend/README.md).
 
 ## Как ведём разработку
 

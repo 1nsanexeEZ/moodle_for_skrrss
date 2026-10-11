@@ -3,32 +3,13 @@ import asyncio
 import getpass
 import json
 import os
-import socket
 import sys
 from pathlib import Path
 
 from easy2_server import AUTHORS, __version__
 from easy2_server.config import get_settings
 from easy2_server.db import resolve_database_url
-
-
-def lan_addresses() -> list[str]:
-    """IP-адреса компьютера в локальной сети. Первым идёт адрес основного интерфейса."""
-    primary: str | None = None
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-        try:
-            s.connect(("10.255.255.255", 1))
-            primary = s.getsockname()[0]
-        except OSError:
-            pass
-    others: set[str] = set()
-    try:
-        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
-            others.add(str(info[4][0]))
-    except OSError:
-        pass
-    usable = sorted(a for a in others if not a.startswith(("127.", "169.254.")) and a != primary)
-    return ([primary] if primary and not primary.startswith("127.") else []) + usable
+from easy2_server.netinfo import lan_addresses
 
 
 def _banner(port: int) -> None:
@@ -52,11 +33,12 @@ def cmd_run(args: argparse.Namespace) -> None:
     settings = get_settings()
     url = resolve_database_url(settings)
     run_migrations(url)
-    # Воркеры uvicorn (в т.ч. перезапускаемые при --reload) получат URL через окружение.
+    port = args.port or settings.port
+    # Воркеры uvicorn (в т.ч. перезапускаемые при --reload) получат настройки через окружение.
     os.environ["EASY2_DATABASE_URL"] = url
+    os.environ["EASY2_PORT"] = str(port)
     get_settings.cache_clear()
 
-    port = args.port or settings.port
     _banner(port)
     uvicorn.run(
         "easy2_server.main:create_app",
@@ -146,6 +128,12 @@ def cmd_seed_demo(_: argparse.Namespace) -> None:
     print(f"Демо-данные: {asyncio.run(seed())}")
 
 
+def cmd_gui(_: argparse.Namespace) -> None:
+    from easy2_server.launcher.app import main as launcher_main
+
+    launcher_main()
+
+
 def cmd_openapi(args: argparse.Namespace) -> None:
     """Схема OpenAPI без подключения к БД — для генерации типов фронтенда."""
     from easy2_server.main import create_app
@@ -181,6 +169,9 @@ def main() -> None:
     )
 
     sub.add_parser("seed-demo", help="Заполнить БД демо-данными").set_defaults(func=cmd_seed_demo)
+    sub.add_parser("gui", help="Окно сервера для преподавателя (лаунчер)").set_defaults(
+        func=cmd_gui
+    )
 
     openapi = sub.add_parser("openapi", help="Вывести схему OpenAPI")
     openapi.add_argument("-o", "--output", help="Файл для сохранения")
