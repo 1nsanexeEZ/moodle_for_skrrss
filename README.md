@@ -20,14 +20,17 @@
 Нужны Python 3.12+ с [uv](https://docs.astral.sh/uv/), Node.js 22+ и установленный PostgreSQL. Свой кластер БД сервер поднимает сам.
 
 ```bash
-cd backend && uv sync && uv run easy2-server seed-demo && uv run easy2-server run
+cd teacher-web && npm install && npm run build
+cd ../backend && uv sync && uv run easy2-server seed-demo && uv run easy2-server gui
 ```
+
+Откроется окно «Easy2 Server», а кабинет — в браузере. Для разработки фронтенда с горячей перезагрузкой вместо `gui` запустите `uv run easy2-server run`, а в `teacher-web` — `npm run dev`:
 
 ```bash
 cd teacher-web && npm install && npm run dev
 ```
 
-Кабинет откроется на http://localhost:5173, демо-вход описан в [backend/README.md](backend/README.md).
+Тогда кабинет будет на http://localhost:5173. Демо-вход описан в [backend/README.md](backend/README.md).
 
 ## Как ведём разработку
 

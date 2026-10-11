@@ -44,6 +44,10 @@ class Settings(BaseSettings):
     host: str = "0.0.0.0"
     port: int = 8000
 
+    # Ответ на UDP-запросы автопоиска от приложения студента (см. discovery.py)
+    discovery_enabled: bool = True
+    discovery_port: int = 41333
+
     session_ttl_days: int = 30
     cookie_secure: bool = False
     # Дополнительные Origin, с которых разрешены изменяющие запросы (например, Vite dev-сервер).

@@ -14,6 +14,7 @@ dependencies = [
     "asyncpg>=0.32.0",
     "fastapi>=0.143.0",
     "openpyxl>=3.1.5",
+    "psutil>=7.2.2",
     "pydantic-settings>=2.15.0",
     "python-multipart>=0.0.32",
     "sqlalchemy[asyncio]>=2.1.4",
@@ -26,6 +27,9 @@ easy2-server = "easy2_server.cli:main"
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.uv]
+default-groups = ["dev", "launcher"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["easy2_server"]
@@ -50,4 +54,7 @@ dev = [
     "pytest>=9.1.1",
     "pytest-asyncio>=1.4.0",
     "ruff>=0.17.0",
+]
+launcher = [
+    "pyside6-essentials>=6.12.0",
 ]
