@@ -15,6 +15,20 @@
 
 План разработки и принятые решения: [docs/PLAN.md](docs/PLAN.md).
 
+## Как это выглядит
+
+| Easy2 Server (программа преподавателя) | Первый запуск кабинета |
+|---|---|
+| ![Easy2 Server](docs/screenshots/launcher.png) | ![Первый запуск](docs/screenshots/setup.jpg) |
+
+| Главная | Группа: студенты и скрытые коды |
+|---|---|
+| ![Главная](docs/screenshots/dashboard.jpg) | ![Группа](docs/screenshots/group.jpg) |
+
+| Импорт списка студентов | Карточки с кодами для печати |
+|---|---|
+| ![Импорт](docs/screenshots/import.jpg) | ![Печать кодов](docs/screenshots/print-codes.jpg) |
+
 ## Быстрый старт (разработка)
 
 Нужны Python 3.12+ с [uv](https://docs.astral.sh/uv/), Node.js 22+ и установленный PostgreSQL. Свой кластер БД сервер поднимает сам.
