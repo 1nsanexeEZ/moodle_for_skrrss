@@ -1,9 +1,11 @@
 import argparse
 import asyncio
 import getpass
+import json
 import os
 import socket
 import sys
+from pathlib import Path
 
 from easy2_server import AUTHORS, __version__
 from easy2_server.config import get_settings
@@ -125,6 +127,38 @@ def cmd_reset_password(_: argparse.Namespace) -> None:
     print(f"Пароль для «{login}» изменён, все сессии завершены")
 
 
+def cmd_seed_demo(_: argparse.Namespace) -> None:
+    from easy2_server.db import create_engine, create_sessionmaker
+    from easy2_server.demo import seed_demo
+    from easy2_server.migrate import run_migrations
+
+    url = resolve_database_url(get_settings())
+    run_migrations(url)
+
+    async def seed() -> str:
+        engine = create_engine(url)
+        try:
+            async with create_sessionmaker(engine)() as db:
+                return await seed_demo(db)
+        finally:
+            await engine.dispose()
+
+    print(f"Демо-данные: {asyncio.run(seed())}")
+
+
+def cmd_openapi(args: argparse.Namespace) -> None:
+    """Схема OpenAPI без подключения к БД — для генерации типов фронтенда."""
+    from easy2_server.main import create_app
+
+    app = create_app(database_url="postgresql+asyncpg://openapi@127.0.0.1/openapi")
+    schema = json.dumps(app.openapi(), ensure_ascii=False, indent=2)
+    if args.output:
+        Path(args.output).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.output).write_text(schema, encoding="utf-8")
+    else:
+        print(schema)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="easy2-server", description="Сервер Easy2")
     parser.add_argument("--version", action="version", version=f"Easy2 Server {__version__}")
@@ -145,6 +179,12 @@ def main() -> None:
     sub.add_parser("reset-password", help="Сбросить пароль преподавателя").set_defaults(
         func=cmd_reset_password
     )
+
+    sub.add_parser("seed-demo", help="Заполнить БД демо-данными").set_defaults(func=cmd_seed_demo)
+
+    openapi = sub.add_parser("openapi", help="Вывести схему OpenAPI")
+    openapi.add_argument("-o", "--output", help="Файл для сохранения")
+    openapi.set_defaults(func=cmd_openapi)
 
     args = parser.parse_args()
     args.func(args)
