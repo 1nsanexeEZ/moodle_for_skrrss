@@ -1,7 +1,10 @@
 from fastapi import APIRouter
 
-from easy2_server.api import auth, system
+from easy2_server.api import auth, groups, imports, students, system
 
 api_router = APIRouter()
 api_router.include_router(system.router)
 api_router.include_router(auth.router)
+api_router.include_router(groups.router)
+api_router.include_router(students.router)
+api_router.include_router(imports.router)
