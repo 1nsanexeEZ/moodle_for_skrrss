@@ -8,12 +8,12 @@
 
 | Компонент | Технологии | Статус |
 |---|---|---|
-| Сервер (`backend/`) | FastAPI, PostgreSQL, SQLAlchemy, Alembic | планируется |
-| Веб-кабинет преподавателя (`teacher-web/`) | React, TypeScript, Vite, Tailwind, shadcn/ui | планируется |
+| Сервер (`backend/`) | FastAPI, PostgreSQL, SQLAlchemy, Alembic | в работе |
+| Веб-кабинет преподавателя (`teacher-web/`) | React, TypeScript, Vite, Tailwind | в работе |
 | Приложение студента (`student-app/`) | PySide6 (Qt for Python), античит под Windows | планируется |
-| Старая версия (`Исходный код + сборка/`) | customtkinter, Flask | работает, будет перенесена в `legacy/` |
+| Старая версия (`legacy/`) | customtkinter, Flask | архив |
 
-План разработки: [docs/PLAN.md](docs/PLAN.md).
+План разработки и принятые решения: [docs/PLAN.md](docs/PLAN.md).
 
 ## Как ведём разработку
 
