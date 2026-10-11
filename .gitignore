@@ -24,6 +24,7 @@ coverage/
 # --- Данные приложения ---
 uploads/
 pgdata/
+.data/
 reserve_copy.json
 *.log
 
