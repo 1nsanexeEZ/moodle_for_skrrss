@@ -3,7 +3,7 @@ import io
 from httpx import AsyncClient
 from openpyxl import Workbook
 
-from easy2_server.services.codes import CODE_ALPHABET
+from heimdall_server.services.codes import CODE_ALPHABET
 
 
 async def _group(client: AsyncClient, name: str = "333") -> dict:

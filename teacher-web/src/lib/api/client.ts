@@ -35,7 +35,7 @@ export async function unwrap<T>(request: Promise<FetchResult<T>>): Promise<T> {
   try {
     result = await request
   } catch {
-    throw new ApiError(0, "Нет связи с сервером Easy2")
+    throw new ApiError(0, "Нет связи с сервером Heimdall")
   }
   if (!result.response.ok) {
     throw new ApiError(result.response.status, errorMessage(result.error, result.response.status))

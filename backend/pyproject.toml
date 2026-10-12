@@ -1,7 +1,7 @@
 [project]
-name = "easy2-server"
+name = "heimdall-server"
 version = "0.1.0"
-description = "Easy2 — сервер платформы тестирования (Piminov M.A. 333gr, Parshikov R.E. 333gr)"
+description = "Heimdall — сервер платформы тестирования (Piminov M.A. 333gr, Parshikov R.E. 333gr)"
 readme = "README.md"
 authors = [
     { name = "Piminov M.A. 333gr" },
@@ -22,7 +22,7 @@ dependencies = [
 ]
 
 [project.scripts]
-easy2-server = "easy2_server.cli:main"
+heimdall-server = "heimdall_server.cli:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -32,7 +32,7 @@ build-backend = "hatchling.build"
 default-groups = ["dev", "launcher"]
 
 [tool.hatch.build.targets.wheel]
-packages = ["easy2_server"]
+packages = ["heimdall_server"]
 
 [tool.ruff]
 line-length = 100

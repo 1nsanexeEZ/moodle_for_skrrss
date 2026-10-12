@@ -7,10 +7,10 @@ from pathlib import Path
 import httpx
 import pytest
 
-from easy2_server.config import Settings
-from easy2_server.discovery import DISCOVERY_REQUEST, start_discovery
-from easy2_server.launcher import runtime
-from easy2_server.launcher.runtime import RuntimeCallbacks, ServerRuntime, pick_port
+from heimdall_server.config import Settings
+from heimdall_server.discovery import DISCOVERY_REQUEST, start_discovery
+from heimdall_server.launcher import runtime
+from heimdall_server.launcher.runtime import RuntimeCallbacks, ServerRuntime, pick_port
 
 
 def _free_udp_port() -> int:
@@ -37,7 +37,7 @@ async def test_discovery_replies_with_port() -> None:
             client.sendto(DISCOVERY_REQUEST, ("127.0.0.1", port))
             data = await asyncio.wait_for(loop.sock_recv(client, 1024), timeout=3)
         reply = json.loads(data)
-        assert reply["app"] == "easy2"
+        assert reply["app"] == "heimdall"
         assert reply["port"] == 8123
     finally:
         transport.close()
@@ -76,7 +76,7 @@ def test_runtime_starts_and_stops(database_url: str, tmp_path: Path) -> None:
     try:
         assert started.wait(30), events
         health = httpx.get(f"http://127.0.0.1:{runtime.port}/api/health", timeout=5)
-        assert health.json()["app"] == "Easy2"
+        assert health.json()["app"] == "Heimdall"
         assert "Обновление базы данных…" in events
     finally:
         runtime.stop()

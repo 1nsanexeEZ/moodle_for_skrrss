@@ -20,9 +20,10 @@ export function ServerUnavailable({ onRetry }: { onRetry: () => void }) {
         <ServerCrash className="size-7" />
       </div>
       <div className="space-y-2">
-        <h1 className="text-xl font-semibold">Сервер Easy2 недоступен</h1>
+        <h1 className="text-xl font-semibold">Сервер Heimdall недоступен</h1>
         <p className="max-w-md text-sm text-muted-foreground">
-          Проверьте, что программа Easy2 Server запущена на этом компьютере, и попробуйте ещё раз.
+          Проверьте, что программа Heimdall Server запущена на этом компьютере, и попробуйте ещё
+          раз.
         </p>
       </div>
       <Button onClick={onRetry}>

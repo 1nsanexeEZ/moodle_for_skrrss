@@ -55,7 +55,7 @@ export function SetupPage() {
         </div>
         <h1 className="text-2xl font-semibold tracking-tight">Создайте аккаунт преподавателя</h1>
         <p className="text-sm text-muted-foreground">
-          Аккаунт в Easy2 один — он нужен, чтобы никто, кроме вас, не открыл кабинет.
+          Аккаунт в Heimdall один — он нужен, чтобы никто, кроме вас, не открыл кабинет.
         </p>
       </div>
 

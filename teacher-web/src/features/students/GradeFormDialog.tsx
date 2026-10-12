@@ -31,7 +31,13 @@ const GRADES = [
   { value: 2, label: "Неудовл." },
 ] as const
 
-const TITLE_SUGGESTIONS = ["Лабораторная работа", "Контрольная работа", "Ответ у доски", "Зачёт"]
+const TITLE_SUGGESTIONS = [
+  "Лабораторная работа",
+  "Допуск к лабораторной",
+  "Контрольная работа",
+  "Ответ у доски",
+  "Зачёт",
+]
 
 const schema = z.object({
   value: z.number({ error: "Выберите оценку" }).int().min(2).max(5),

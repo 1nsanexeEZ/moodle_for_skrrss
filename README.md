@@ -1,6 +1,8 @@
-# Easy2
+# Heimdall
 
-Платформа для тестирования студентов и проведения лабораторных работ, что-то вроде Moodle для одной аудитории.
+Платформа для занятий по **радиосвязи**: тесты без списывания, лабораторные с автоматической проверкой и журнал оценок. Работает в локальной сети аудитории.
+
+> **Почему Heimdall.** Хеймдалль — страж богов в скандинавской мифологии. Он слышит, как растёт трава (приём), трубит в рог Гьяллархорн, который слышно во всех девяти мирах (передача), видит всё днём и ночью (контроль на тестах) и, по «Песни о Риге», учил людей рунам (учёба). Логотип — руна ᚺ («H» старшего футарка) с антенной и радиоволнами.
 
 **Авторы:** Piminov M.A. 333gr · Parshikov R.E. 333gr
 
@@ -11,23 +13,25 @@
 | Сервер (`backend/`) | FastAPI, PostgreSQL, SQLAlchemy, Alembic | вход, группы, студенты, оценки |
 | Веб-кабинет преподавателя (`teacher-web/`) | React, TypeScript, Vite, Tailwind | группы, студенты, оценки |
 | Приложение студента (`student-app/`) | PySide6 (Qt for Python), античит под Windows | планируется |
-| Старая версия (`legacy/`) | customtkinter, Flask | архив |
+| Старая версия Easy2 (`legacy/`) | customtkinter, Flask | архив |
 
 План разработки и принятые решения: [docs/PLAN.md](docs/PLAN.md).
 
 ## Как это выглядит
 
-| Easy2 Server (программа преподавателя) | Первый запуск кабинета |
-|---|---|
-| ![Easy2 Server](docs/screenshots/launcher.png) | ![Первый запуск](docs/screenshots/setup.jpg) |
+<img src="docs/logo.svg" width="64" alt="Логотип Heimdall" />
 
-| Главная | Группа: студенты и скрытые коды |
+| Heimdall Server (программа преподавателя) | Вход в кабинет |
+|---|---|
+| ![Heimdall Server](docs/screenshots/launcher.png) | ![Вход](docs/screenshots/login.jpg) |
+
+| Главная | Группа: студенты и скрытые коды (тёмная тема) |
 |---|---|
 | ![Главная](docs/screenshots/dashboard.jpg) | ![Группа](docs/screenshots/group.jpg) |
 
-| Импорт списка студентов | Карточки с кодами для печати |
+| О платформе: почему Heimdall | Карточки с кодами для печати |
 |---|---|
-| ![Импорт](docs/screenshots/import.jpg) | ![Печать кодов](docs/screenshots/print-codes.jpg) |
+| ![О платформе](docs/screenshots/about.jpg) | ![Печать кодов](docs/screenshots/print-codes.jpg) |
 
 ## Быстрый старт (разработка)
 
@@ -35,10 +39,10 @@
 
 ```bash
 cd teacher-web && npm install && npm run build
-cd ../backend && uv sync && uv run easy2-server seed-demo && uv run easy2-server gui
+cd ../backend && uv sync && uv run heimdall-server seed-demo && uv run heimdall-server gui
 ```
 
-Откроется окно «Easy2 Server», а кабинет — в браузере. Для разработки фронтенда с горячей перезагрузкой вместо `gui` запустите `uv run easy2-server run`, а в `teacher-web` — `npm run dev`:
+Откроется окно «Heimdall Server», а кабинет — в браузере. Для разработки фронтенда с горячей перезагрузкой вместо `gui` запустите `uv run heimdall-server run`, а в `teacher-web` — `npm run dev`:
 
 ```bash
 cd teacher-web && npm install && npm run dev

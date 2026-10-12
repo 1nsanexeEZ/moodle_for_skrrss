@@ -1,8 +1,8 @@
 {
-  "name": "easy2-teacher-web",
+  "name": "heimdall-teacher-web",
   "private": true,
   "version": "0.1.0",
-  "description": "Easy2 — кабинет преподавателя (Piminov M.A. 333gr, Parshikov R.E. 333gr)",
+  "description": "Heimdall — кабинет преподавателя (Piminov M.A. 333gr, Parshikov R.E. 333gr)",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "typecheck": "tsc -b",
-    "gen:api": "uv run --project ../backend easy2-server openapi -o node_modules/.cache/openapi.json && openapi-typescript node_modules/.cache/openapi.json -o src/lib/api/schema.d.ts",
+    "gen:api": "uv run --project ../backend heimdall-server openapi -o node_modules/.cache/openapi.json && openapi-typescript node_modules/.cache/openapi.json -o src/lib/api/schema.d.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

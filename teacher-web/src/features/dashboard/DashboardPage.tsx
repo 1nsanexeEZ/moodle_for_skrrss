@@ -67,7 +67,7 @@ const ROADMAP: { icon: LucideIcon; title: string; text: string }[] = [
   {
     icon: FlaskConical,
     title: "Лабораторные",
-    text: "Студенты вводят значения, система сразу проверяет с погрешностью",
+    text: "Студент вводит измеренную частоту или КСВ — система сразу проверяет с допуском",
   },
   {
     icon: CalendarRange,
@@ -204,7 +204,7 @@ export function DashboardPage() {
 
           <section className="rounded-2xl border border-dashed p-5">
             <div className="mb-4 flex items-center justify-between">
-              <h2 className="font-semibold">Скоро в Easy2</h2>
+              <h2 className="font-semibold">Скоро в Heimdall</h2>
               <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-medium text-accent-foreground">
                 в разработке
               </span>

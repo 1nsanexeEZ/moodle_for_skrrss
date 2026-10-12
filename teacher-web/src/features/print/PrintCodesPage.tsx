@@ -55,7 +55,7 @@ export function PrintCodesPage() {
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <LogoMark className="size-6" />
-                  <span className="text-sm font-semibold">Easy2</span>
+                  <span className="text-sm font-semibold">Heimdall</span>
                 </div>
                 <span className="text-xs text-zinc-500">Группа {group.data.name}</span>
               </div>
@@ -76,7 +76,7 @@ export function PrintCodesPage() {
                 </div>
               </div>
               <ol className="list-inside list-decimal space-y-0.5 text-[11px] leading-snug text-zinc-600">
-                <li>Запустите Easy2 Student</li>
+                <li>Запустите Heimdall Student</li>
                 <li>Выберите группу {group.data.name} и свою фамилию</li>
                 <li>Введите код. Никому его не показывайте</li>
               </ol>

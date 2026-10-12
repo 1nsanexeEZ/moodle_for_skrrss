@@ -52,7 +52,7 @@ export function AppLayout() {
         <footer className="border-t">
           <div className="mx-auto flex w-full max-w-6xl flex-col items-center justify-between gap-1 px-4 py-4 sm:flex-row sm:px-6 lg:px-8">
             <AuthorsCredit />
-            <p className="text-xs text-muted-foreground">© {new Date().getFullYear()} Easy2</p>
+            <p className="text-xs text-muted-foreground">© {new Date().getFullYear()} Heimdall</p>
           </div>
         </footer>
       </div>

@@ -213,7 +213,7 @@ export function StudentPage() {
             </div>
             <CodePill code={s.code} hidden={!showCode} size="lg" />
             <p className="text-xs text-muted-foreground">
-              Студент вводит этот код в приложении Easy2 Student после выбора группы и своей
+              Студент вводит этот код в приложении Heimdall Student после выбора группы и своей
               фамилии.
             </p>
           </div>
