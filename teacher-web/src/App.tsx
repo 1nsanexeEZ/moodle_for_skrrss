@@ -1,5 +1,5 @@
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { BookOpen, CalendarRange, ClipboardList, FlaskConical } from "lucide-react"
+import { BookOpen, CalendarRange, FlaskConical } from "lucide-react"
 import { createBrowserRouter, RouterProvider } from "react-router"
 
 import { AppLayout } from "@/components/layout/AppLayout"
@@ -19,6 +19,10 @@ import { NotFoundPage } from "@/features/misc/NotFoundPage"
 import { PrintCodesPage } from "@/features/print/PrintCodesPage"
 import { SettingsPage } from "@/features/settings/SettingsPage"
 import { StudentPage } from "@/features/students/StudentPage"
+import { MonitorPage } from "@/features/tests/MonitorPage"
+import { SessionsPage } from "@/features/tests/SessionsPage"
+import { TestEditorPage } from "@/features/tests/TestEditorPage"
+import { TestsPage } from "@/features/tests/TestsPage"
 import { isApiError } from "@/lib/api/client"
 
 /** Сессия истекла посреди работы — сбрасываем пользователя, RequireAuth отправит на вход. */
@@ -56,22 +60,11 @@ const router = createBrowserRouter([
           { path: "groups", element: <GroupsPage /> },
           { path: "groups/:groupId", element: <GroupPage /> },
           { path: "students/:studentId", element: <StudentPage /> },
-          {
-            path: "tests",
-            element: (
-              <ComingSoonPage
-                icon={ClipboardList}
-                title="Тесты"
-                description="Конструктор тестов и запуск для группы"
-                features={[
-                  "Вопросы с одним или несколькими правильными ответами, текстом или числом",
-                  "Картинки в заданиях: перетаскиванием или вставкой из буфера",
-                  "Перемешивание вопросов и вариантов, выборка из банка",
-                  "Оценка 2–5 по порогам, проверка только на сервере",
-                ]}
-              />
-            ),
-          },
+          { path: "tests", element: <TestsPage /> },
+          { path: "tests/new", element: <TestEditorPage /> },
+          { path: "tests/sessions", element: <SessionsPage /> },
+          { path: "tests/sessions/:sessionId", element: <MonitorPage /> },
+          { path: "tests/:testId", element: <TestEditorPage /> },
           {
             path: "labs",
             element: (
