@@ -1,50 +1,161 @@
+"""Асинхронный HTTP-клиент на Qt.
+
+Каждый запрос обслуживается событийным циклом Qt, поэтому интерфейс не замирает и приложение
+не падает от сетевых таймаутов. Ответы приходят колбэком `(data, error)`.
+"""
+
+from __future__ import annotations
+
 import json
-from urllib import error, request
-from urllib.parse import urljoin
+from collections.abc import Callable
+
+from PySide6.QtCore import QByteArray, QJsonDocument, QObject, QUrl
+from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
+
+from app.config import REQUEST_TIMEOUT_MS
+
+ApiCallback = Callable[[object | None, str | None], None]
 
 
-class ApiClient:
-    def __init__(self, base_url: str):
+class ApiClient(QObject):
+    """HTTP-клиент одного сервера. Токен студента подставляется в заголовок Authorization."""
+
+    def __init__(self, base_url: str, parent: QObject | None = None) -> None:
+        super().__init__(parent)
         self.base_url = base_url.rstrip("/")
-        self.opener = request.build_opener(request.HTTPCookieProcessor())
+        self.manager = QNetworkAccessManager(self)
+        self.access_token: str | None = None
 
-    def _url(self, path: str) -> str:
-        return urljoin(f"{self.base_url}/", path.lstrip("/"))
+    def set_access_token(self, token: str | None) -> None:
+        self.access_token = token
 
-    def _request(self, method: str, path: str, payload=None):
-        data = None if payload is None else json.dumps(payload).encode("utf-8")
-        req = request.Request(self._url(path), data=data, method=method)
-        if data is not None:
-            req.add_header("Content-Type", "application/json")
+    def request(
+        self,
+        method: str,
+        path: str,
+        callback: ApiCallback,
+        payload: dict | None = None,
+    ) -> None:
+        url = QUrl(f"{self.base_url}/{path.lstrip('/')}")
+        if not url.isValid() or url.host() == "":
+            callback(None, "Некорректный адрес сервера")
+            return
 
-        try:
-            with self.opener.open(req, timeout=10) as response:
-                body = response.read().decode("utf-8")
-                return json.loads(body) if body else None
-        except error.HTTPError as exc:
-            details = exc.read().decode("utf-8", errors="replace")
+        req = QNetworkRequest(url)
+        req.setTransferTimeout(REQUEST_TIMEOUT_MS)
+        req.setHeader(QNetworkRequest.KnownHeaders.ContentTypeHeader, "application/json")
+        if self.access_token:
+            req.setRawHeader(b"Authorization", f"Bearer {self.access_token}".encode("ascii"))
+
+        body = (
+            QJsonDocument.fromVariant(payload).toJson(QJsonDocument.JsonFormat.Compact)
+            if payload is not None
+            else QByteArray()
+        )
+        verb = method.upper()
+        if verb == "GET":
+            reply = self.manager.get(req)
+        elif verb == "POST":
+            reply = self.manager.post(req, body)
+        elif verb == "PUT":
+            reply = self.manager.put(req, body)
+        elif verb == "DELETE":
+            reply = self.manager.deleteResource(req)
+        else:
+            callback(None, f"Неподдерживаемый HTTP-метод: {method}")
+            return
+
+        reply.finished.connect(lambda: self._finish(reply, callback))
+
+    @staticmethod
+    def _finish(reply: QNetworkReply, callback: ApiCallback) -> None:
+        raw_body = bytes(reply.readAll())
+        data: object | None = None
+        error_message: str | None = None
+        if raw_body:
             try:
-                payload = json.loads(details)
-                message = payload.get("detail", details) if isinstance(payload, dict) else details
-            except json.JSONDecodeError:
-                message = details or str(exc)
-            raise RuntimeError(message) from exc
-        except Exception as exc:  # pragma: no cover
-            raise RuntimeError(f"Не удалось подключиться к серверу: {exc}") from exc
+                data = json.loads(raw_body.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                error_message = "Сервер вернул некорректный ответ"
 
-    def login_teacher(self, login: str, password: str):
-        return self._request(
-            "POST", "/api/auth/login", {"login": login, "password": password, "remember": True}
+        status = reply.attribute(QNetworkRequest.Attribute.HttpStatusCodeAttribute)
+        if reply.error() != QNetworkReply.NetworkError.NoError:
+            if isinstance(data, dict) and data.get("detail"):
+                error_message = str(data["detail"])
+            else:
+                error_message = reply.errorString()
+            if status:
+                error_message = f"{error_message} (HTTP {status})"
+
+        reply.deleteLater()
+        try:
+            callback(data, error_message)
+        except Exception:
+            import traceback
+
+            traceback.print_exc()
+
+    # --- Проверка связи и вход ---
+
+    def check_server(self, callback: ApiCallback) -> None:
+        self.request("GET", "/api/health", callback)
+
+    def login_student(
+        self, group_name: str, full_name: str, code: str, callback: ApiCallback
+    ) -> None:
+        self.request(
+            "POST",
+            "/api/student/session",
+            callback,
+            {"group_name": group_name, "full_name": full_name, "code": code},
         )
 
-    def get_groups(self):
-        return self._request("GET", "/api/groups")
+    def logout(self, callback: ApiCallback | None = None) -> None:
+        self.request("DELETE", "/api/student/session", callback or (lambda *_: None))
 
-    def get_group_students(self, group_id: int):
-        return self._request("GET", f"/api/groups/{group_id}/students")
+    # --- Профиль и оценки ---
 
-    def get_student(self, student_id: int):
-        return self._request("GET", f"/api/students/{student_id}")
+    def get_profile(self, callback: ApiCallback) -> None:
+        self.request("GET", "/api/student/me", callback)
 
-    def get_student_grades(self, student_id: int):
-        return self._request("GET", f"/api/students/{student_id}/grades")
+    def get_grades(self, callback: ApiCallback) -> None:
+        self.request("GET", "/api/student/grades", callback)
+
+    # --- Тесты ---
+
+    def get_available(self, callback: ApiCallback) -> None:
+        self.request("GET", "/api/student/available", callback)
+
+    def start_attempt(self, session_id: int, callback: ApiCallback) -> None:
+        self.request("POST", f"/api/student/sessions/{session_id}/attempt", callback)
+
+    def get_attempt(self, attempt_id: int, callback: ApiCallback) -> None:
+        self.request("GET", f"/api/student/attempts/{attempt_id}", callback)
+
+    def save_answer(
+        self,
+        attempt_id: int,
+        question_id: int,
+        selected_option_ids: list[int] | None,
+        text_value: str | None,
+        callback: ApiCallback,
+    ) -> None:
+        self.request(
+            "PUT",
+            f"/api/student/attempts/{attempt_id}/answers/{question_id}",
+            callback,
+            {"selected_option_ids": selected_option_ids, "text_value": text_value},
+        )
+
+    def submit_attempt(self, attempt_id: int, callback: ApiCallback) -> None:
+        self.request("POST", f"/api/student/attempts/{attempt_id}/submit", callback)
+
+    def report_event(
+        self, attempt_id: int, event_type: str, details: dict | None, callback: ApiCallback
+    ) -> None:
+        self.request(
+            "POST",
+            f"/api/student/attempts/{attempt_id}/events",
+            callback,
+            {"type": event_type, "details": details},
+        )

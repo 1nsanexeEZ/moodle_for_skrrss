@@ -12,7 +12,7 @@
 |---|---|---|
 | Сервер (`backend/`) | FastAPI, PostgreSQL, SQLAlchemy, Alembic | вход, группы, студенты, оценки |
 | Веб-кабинет преподавателя (`teacher-web/`) | React, TypeScript, Vite, Tailwind | группы, студенты, оценки |
-| Приложение студента (`student-app/`) | PySide6 (Qt for Python), античит под Windows | планируется |
+| Приложение студента (`student-app/`) | PySide6 (Qt for Python) | тесты, автосохранение ответов и оценки; Windows |
 | Старая версия Easy2 (`legacy/`) | customtkinter, Flask | архив |
 
 План разработки и принятые решения: [docs/PLAN.md](docs/PLAN.md).

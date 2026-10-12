@@ -1,0 +1,41 @@
+[project]
+name = "heimdall-student"
+version = "0.1.0"
+description = "Heimdall — приложение студента (Piminov M.A. 333gr, Parshikov R.E. 333gr, Ostrikov V.A. 333gr)"
+readme = "README.md"
+authors = [
+    { name = "Piminov M.A. 333gr" },
+    { name = "Parshikov R.E. 333gr" },
+    { name = "Ostrikov V.A. 333gr" },
+]
+requires-python = ">=3.12"
+dependencies = [
+    "pyside6-essentials>=6.12.0",
+    "psutil>=7.2.2",
+]
+
+[tool.uv]
+# Приложение, а не библиотека: не собираем и не устанавливаем сам пакет, запускаем из исходников.
+package = false
+default-groups = ["dev"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+    "ruff>=0.17.0",
+]
+build = [
+    "pyinstaller>=6.11.0",
+    "pillow>=11.0.0",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

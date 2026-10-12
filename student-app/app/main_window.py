@@ -1,126 +1,283 @@
-from PySide6.QtWidgets import QMessageBox, QStackedWidget, QVBoxLayout, QWidget
+from urllib.parse import urlsplit
+
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtWidgets import QStackedWidget, QVBoxLayout, QWidget
 
 from app.api_client import ApiClient
-from app.config import AppConfig
-from app.models import StudentSession
+from app.controllers import StudentController
+from app.discovery import ServerDiscovery
+from app.models import AttemptState, AvailableTest, StudentSession
 from app.ui.dashboard_screen import DashboardScreen
+from app.ui.exam_screen import ExamScreen
 from app.ui.login_screen import LoginScreen
+from app.ui.resources import app_icon, app_pixmap
 
 
 class HeimdallStudentWindow(QWidget):
     def __init__(self):
         super().__init__()
-        self.current_session: StudentSession | None = None
+        self.api_client: ApiClient | None = None
+        self.controller: StudentController | None = None
+        self.server_url: str | None = None
+        self.student_session: StudentSession | None = None
+        self.discovery = ServerDiscovery(self)
+        self._request_generation = 0
 
-        self.resize(860, 620)
-        self.setWindowTitle("Heimdall Student")
+        self.setWindowTitle("Heimdall — студент")
+        self.setWindowIcon(app_icon())
+        self.setMinimumSize(620, 660)
+        self.resize(760, 780)
 
         self.stack = QStackedWidget(self)
         self.login_screen = LoginScreen(self)
-        self.dashboard_screen = DashboardScreen(self)
-        self.stack.addWidget(self.login_screen)
-        self.stack.addWidget(self.dashboard_screen)
-        self.stack.setCurrentWidget(self.login_screen)
+        self.dashboard_screen = DashboardScreen()
+        self.exam_screen = ExamScreen()
+        self.login_screen.set_icon(app_pixmap(52))
+        self.dashboard_screen.set_icon(app_pixmap(46))
+        for screen in (self.login_screen, self.dashboard_screen, self.exam_screen):
+            self.stack.addWidget(screen)
+
+        self.dashboard_screen.start_test.connect(self.open_test)
+        self.dashboard_screen.refresh_requested.connect(self.refresh_dashboard)
+        self.dashboard_screen.logout_requested.connect(self.logout)
+        self.exam_screen.answer_changed.connect(self.save_answer)
+        self.exam_screen.submit_requested.connect(self.submit_attempt)
+        self.exam_screen.return_requested.connect(self.return_to_dashboard)
+
+        self.dashboard_refresh_timer = QTimer(self)
+        self.dashboard_refresh_timer.setInterval(15_000)
+        self.dashboard_refresh_timer.timeout.connect(self.refresh_dashboard)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.stack)
+        self.stack.setCurrentWidget(self.login_screen)
 
-    def set_api_client(self, base_url: str):
-        self.api_client = ApiClient(base_url)
+    def _connect_api(self, base_url: str) -> None:
+        self._request_generation += 1
+        if self.controller is not None:
+            self.controller.logout()
+            self.controller.deleteLater()
+        if self.api_client is not None:
+            self.api_client.set_access_token(None)
+            self.api_client.deleteLater()
+        self.server_url = base_url.rstrip("/")
+        self.api_client = ApiClient(self.server_url, self)
+        self.controller = StudentController(self.api_client, self)
+        self.controller.authenticated.connect(self._on_authenticated)
+        self.controller.dashboard_loaded.connect(self._on_dashboard_loaded)
+        self.controller.attempt_loaded.connect(self._on_attempt_loaded)
+        self.controller.attempt_changed.connect(self._on_attempt_changed)
+        self.controller.error.connect(self._on_error)
+        self.controller.connection_changed.connect(self._on_connection_changed)
 
-    def connect_to_server(self):
+    def connect_to_server(self) -> None:
         host = self.login_screen.host_edit.text().strip()
         port_text = self.login_screen.port_edit.text().strip()
-        login = self.login_screen.login_edit.text().strip()
-        password = self.login_screen.password_edit.text()
-
-        if not host:
-            self.login_screen.set_status("Укажите IP сервера", True)
+        if not host or "/" in host or "://" in host or " " in host:
+            self.login_screen.set_status("Введите IP-адрес или имя сервера без http://.", True)
             return
-
         try:
-            port = int(port_text or 8000)
+            port = int(port_text)
+            if not 1 <= port <= 65535:
+                raise ValueError
         except ValueError:
-            self.login_screen.set_status("Порт должен быть числом", True)
+            self.login_screen.set_status("Порт должен быть числом от 1 до 65535.", True)
             return
 
-        self.config = AppConfig.from_values(host, port, login, password)
-        self.set_api_client(self.config.base_url)
+        host = host.strip("[]")
+        host_part = f"[{host}]" if ":" in host else host
+        self._check_server(f"http://{host_part}:{port}")
 
-        try:
-            self.api_client.login_teacher(self.config.teacher_login, self.config.teacher_password)
-            groups = self.api_client.get_groups()
-        except RuntimeError as exc:
-            self.login_screen.set_status(str(exc), True)
+    def search_for_server(self) -> None:
+        self.login_screen.set_busy(True)
+        self.login_screen.set_status("Ищем Heimdall Server в локальной сети…")
+
+        def discovered(server) -> None:
+            self.login_screen.set_busy(False)
+            if server is None:
+                self.login_screen.set_status(
+                    "Сервер не найден. Проверьте, что он запущен в той же сети, "
+                    "или введите IP и порт вручную.",
+                    True,
+                )
+                return
+            parsed = urlsplit(server.base_url)
+            self.login_screen.host_edit.setText(parsed.hostname or "")
+            self.login_screen.port_edit.setText(str(parsed.port or 8000))
+            self._check_server(server.base_url)
+
+        self.discovery.search(discovered)
+
+    def _check_server(self, base_url: str) -> None:
+        self._connect_api(base_url)
+        assert self.api_client is not None
+        self.login_screen.set_busy(True)
+        self.login_screen.set_status(f"Проверяем сервер {base_url}…")
+        generation = self._request_generation
+
+        def checked(data: object | None, error: str | None) -> None:
+            if generation != self._request_generation:
+                return
+            self.login_screen.set_busy(False)
+            if error:
+                self._disconnect_api()
+                self.login_screen.set_status(
+                    f"Не удалось подключиться. Проверьте адрес и порт. {error}", True
+                )
+                return
+            if not isinstance(data, dict) or data.get("app") != "Heimdall":
+                self._disconnect_api()
+                self.login_screen.set_status(
+                    "По указанному адресу не найден сервер Heimdall.", True
+                )
+                return
+            self.login_screen.show_student_form(base_url)
+
+        self.api_client.check_server(checked)
+
+    def login_student(self) -> None:
+        if self.controller is None:
+            self.login_screen.set_status("Сначала подключитесь к серверу.", True)
             return
-
-        self.login_screen.set_group_options(groups)
-        self.login_screen.set_status(f"Подключено к {self.config.base_url}. Выберите группу и студента.")
-
-    def _group_id(self):
-        return self.login_screen.group_combo.currentData()
-
-    def _student_id(self):
-        return self.login_screen.student_combo.currentData()
-
-    def on_group_changed(self):
-        group_id = self._group_id()
-        if group_id is None:
-            self.login_screen.set_student_options([])
-            return
-        try:
-            students = self.api_client.get_group_students(int(group_id))
-        except RuntimeError as exc:
-            self.login_screen.show_error(str(exc))
-            return
-        self.login_screen.set_student_options(students)
-
-    def validate_student_access(self):
-        student_id = self._student_id()
-        if student_id is None:
-            self.login_screen.set_status("Сначала выберите студента", True)
-            return
-
+        group_name = self.login_screen.group_edit.text().strip()
+        full_name = " ".join(self.login_screen.name_edit.text().split())
         code = self.login_screen.code_edit.text().strip()
-        if len(code) != 4:
-            self.login_screen.set_status("Код доступа должен содержать 4 символа", True)
+        if not group_name or not full_name or not code:
+            self.login_screen.set_status("Заполните группу, ФИО и код доступа.", True)
+            return
+        if len(code) < 4:
+            self.login_screen.set_status("Код доступа должен содержать не менее 4 символов.", True)
             return
 
-        try:
-            student = self.api_client.get_student(int(student_id))
-        except RuntimeError as exc:
-            self.login_screen.set_status(str(exc), True)
+        self.login_screen.set_busy(True)
+        self.login_screen.set_status("Проверяем данные студента…")
+        self.controller.authenticate(group_name, full_name, code)
+
+    def _on_authenticated(self, session: StudentSession) -> None:
+        self.student_session = session
+        self.login_screen.set_status("Вход подтверждён. Загружаем личный кабинет…")
+
+    def _on_dashboard_loaded(self, tests: list, grades: list) -> None:
+        if self.student_session is None:
             return
-
-        if str(student["code"]).upper() != code.upper():
-            self.login_screen.set_status("Неверный код доступа", True)
-            return
-
-        group_name = self.login_screen.group_combo.currentText()
-        self.current_session = StudentSession(
-            student_id=int(student["id"]),
-            group_id=int(student["group"]["id"]),
-            full_name=student["full_name"],
-            code=str(student["code"]),
-            group_name=group_name,
-        )
-
-        try:
-            grades = self.api_client.get_student_grades(self.current_session.student_id)
-        except RuntimeError as exc:
-            QMessageBox.critical(self, "Ошибка", str(exc))
-            grades = []
-
-        self.dashboard_screen.render(self.current_session, grades)
+        self.dashboard_screen.render(self.student_session, tests, grades)
         self.stack.setCurrentWidget(self.dashboard_screen)
-        self.login_screen.set_status("Вход выполнен успешно")
+        self.dashboard_refresh_timer.start()
 
-    def logout(self):
-        self.current_session = None
+    def _on_attempt_loaded(self, state: AttemptState) -> None:
+        self.dashboard_refresh_timer.stop()
+        self._show_attempt_state(state, initial=True)
+
+    def _on_attempt_changed(self, state: AttemptState) -> None:
+        if self.stack.currentWidget() is not self.exam_screen:
+            return
+        if state.status == "locked":
+            if not self.exam_screen.is_locked:
+                self.exam_screen.show_locked()
+        elif state.is_finished:
+            self.exam_screen.show_result(state)
+        elif self.exam_screen.is_locked:
+            self._show_attempt_state(state, initial=True)
+        else:
+            self.exam_screen.update_state(state)
+
+    def _show_attempt_state(self, state: AttemptState, *, initial: bool) -> None:
+        if state.status == "locked":
+            self.exam_screen.show_locked()
+        elif state.is_finished:
+            self.exam_screen.show_result(state)
+        else:
+            self.exam_screen.show_attempt(state, reset=initial)
+        self.stack.setCurrentWidget(self.exam_screen)
+        self.setWindowFlag(Qt.WindowType.FramelessWindowHint, True)
+        self.showFullScreen()
+
+    def open_test(self, test: AvailableTest) -> None:
+        if self.controller is None:
+            return
+        self.dashboard_screen.set_status(f"Открываем тест «{test.test_title}»…")
+        self.dashboard_screen.setEnabled(False)
+        self.controller.open_attempt(test)
+
+    def save_answer(self, question_id: int, selected_ids, text_value) -> None:
+        if self.controller is not None:
+            self.exam_screen.set_save_status("Сохраняем ответ…")
+            self.controller.save_answer(question_id, selected_ids, text_value)
+
+    def submit_attempt(self) -> None:
+        if self.controller is None:
+            return
+        self.exam_screen.flush_pending_answers()
+        self.exam_screen.set_save_status("Сохраняем ответы и завершаем тест…")
+        self.exam_screen.set_interaction_enabled(False)
+        self.controller.submit_attempt()
+
+    def return_to_dashboard(self) -> None:
+        if self.controller is None:
+            return
+        self.dashboard_refresh_timer.stop()
+        self.setWindowFlag(Qt.WindowType.FramelessWindowHint, False)
+        self.showNormal()
+        self.stack.setCurrentWidget(self.dashboard_screen)
+        self.dashboard_screen.setEnabled(True)
+        self.dashboard_screen.set_status("Обновляем список тестов…")
+        self.controller.return_to_dashboard()
+
+    def refresh_dashboard(self) -> None:
+        if self.controller is not None and self.stack.currentWidget() is self.dashboard_screen:
+            self.dashboard_screen.set_status("Обновляем данные…")
+            self.controller.load_dashboard()
+
+    def _on_connection_changed(self, ok: bool, message: str) -> None:
+        if self.stack.currentWidget() is self.exam_screen:
+            self.exam_screen.set_save_status(message, error=not ok)
+
+    def _on_error(self, message: str) -> None:
+        if self.stack.currentWidget() is self.exam_screen:
+            self.exam_screen.set_save_status(message, error=True)
+            if self.controller and self.controller.attempt:
+                self.exam_screen.set_interaction_enabled(
+                    self.controller.attempt.status == "in_progress"
+                )
+            return
+        if self.stack.currentWidget() is self.dashboard_screen:
+            self.dashboard_screen.set_status(message, is_error=True)
+            self.dashboard_screen.setEnabled(True)
+            return
+        self.login_screen.set_busy(False)
+        self.login_screen.set_status(message, True)
+
+    def logout(self) -> None:
+        if self.api_client is not None:
+            self.api_client.logout()
+        if self.controller is not None:
+            self.controller.logout()
+        self.dashboard_refresh_timer.stop()
+        self.student_session = None
         self.login_screen.code_edit.clear()
+        self.dashboard_screen.setEnabled(True)
+        self.setWindowFlag(Qt.WindowType.FramelessWindowHint, False)
+        self.showNormal()
         self.stack.setCurrentWidget(self.login_screen)
-        self.login_screen.set_status("Вы вышли из аккаунта")
+        self.login_screen.set_busy(False)
+        self.login_screen.set_status("Вы вышли из личного кабинета.")
 
-    def show_error(self, message: str):
-        QMessageBox.critical(self, "Ошибка", message)
+    def _disconnect_api(self) -> None:
+        self._request_generation += 1
+        if self.controller is not None:
+            self.controller.deleteLater()
+        if self.api_client is not None:
+            self.api_client.deleteLater()
+        self.controller = None
+        self.api_client = None
+        self.server_url = None
+
+    def disconnect_from_server(self) -> None:
+        self._disconnect_api()
+        self.student_session = None
+
+    def closeEvent(self, event) -> None:
+        if self.api_client is not None and self.student_session is not None:
+            self.api_client.logout()
+        event.accept()
