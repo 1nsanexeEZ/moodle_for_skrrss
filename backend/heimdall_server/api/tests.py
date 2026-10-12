@@ -1,0 +1,307 @@
+from datetime import UTC, datetime, timedelta
+
+from fastapi import APIRouter, HTTPException, status
+from sqlalchemy import func, select
+from sqlalchemy.orm import selectinload
+
+from heimdall_server.api.common import get_or_404, teacher_required
+from heimdall_server.api.deps import DbSession
+from heimdall_server.models import (
+    Attempt,
+    Group,
+    Question,
+    QuestionOption,
+    Student,
+    Test,
+    TestSession,
+)
+from heimdall_server.schemas.tests import (
+    AddTime,
+    AttemptBrief,
+    QuestionIn,
+    TestCreate,
+    TestListItem,
+    TestOut,
+    TestSessionCreate,
+    TestSessionMonitor,
+    TestSessionOut,
+    TestUpdate,
+)
+from heimdall_server.services.attempts import finalize_attempt, is_expired
+
+router = APIRouter(prefix="/tests", tags=["Тесты"], dependencies=teacher_required)
+
+TEST_NOT_FOUND = "Тест не найден"
+SESSION_NOT_FOUND = "Запуск теста не найден"
+
+
+def _build_questions(questions: list[QuestionIn]) -> list[Question]:
+    result: list[Question] = []
+    for position, q in enumerate(questions):
+        options = [
+            QuestionOption(position=i, text=o.text, is_correct=o.is_correct)
+            for i, o in enumerate(q.options)
+        ]
+        result.append(
+            Question(
+                position=position,
+                type=q.type,
+                text=q.text,
+                points=q.points,
+                options=options,
+                accepted_answers=q.accepted_answers or None,
+                number_value=q.number_value,
+                tolerance=q.tolerance,
+                tolerance_mode=q.tolerance_mode,
+            )
+        )
+    return result
+
+
+async def _load_test(db: DbSession, test_id: int) -> Test:
+    test = await db.scalar(
+        select(Test)
+        .options(selectinload(Test.questions).selectinload(Question.options))
+        .where(Test.id == test_id)
+    )
+    if test is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, TEST_NOT_FOUND)
+    return test
+
+
+# --- CRUD тестов ---
+
+
+@router.get("", response_model=list[TestListItem])
+async def list_tests(db: DbSession) -> list[TestListItem]:
+    counts = (
+        select(Question.test_id, func.count(Question.id).label("cnt"))
+        .group_by(Question.test_id)
+        .subquery()
+    )
+    rows = await db.execute(
+        select(Test, func.coalesce(counts.c.cnt, 0))
+        .outerjoin(counts, counts.c.test_id == Test.id)
+        .order_by(Test.created_at.desc(), Test.id.desc())
+    )
+    return [
+        TestListItem(
+            id=t.id,
+            title=t.title,
+            status=t.status,  # type: ignore[arg-type]
+            question_count=cnt,
+            time_limit_sec=t.time_limit_sec,
+            created_at=t.created_at,
+        )
+        for t, cnt in rows.all()
+    ]
+
+
+@router.post("", response_model=TestOut, status_code=status.HTTP_201_CREATED)
+async def create_test(body: TestCreate, db: DbSession) -> TestOut:
+    test = Test(
+        title=body.title,
+        description=body.description,
+        time_limit_sec=body.time_limit_sec,
+        shuffle_questions=body.shuffle_questions,
+        shuffle_options=body.shuffle_options,
+        questions_per_attempt=body.questions_per_attempt,
+        show_result_to_student=body.show_result_to_student,
+        pass_thresholds=body.thresholds.to_db(),
+        questions=_build_questions(body.questions),
+    )
+    db.add(test)
+    await db.commit()
+    await db.refresh(test)
+    return TestOut.from_model(await _load_test(db, test.id))
+
+
+@router.get("/{test_id}", response_model=TestOut)
+async def get_test(test_id: int, db: DbSession) -> TestOut:
+    return TestOut.from_model(await _load_test(db, test_id))
+
+
+@router.put("/{test_id}", response_model=TestOut)
+async def update_test(test_id: int, body: TestUpdate, db: DbSession) -> TestOut:
+    test = await _load_test(db, test_id)
+    test.title = body.title
+    test.description = body.description
+    test.time_limit_sec = body.time_limit_sec
+    test.shuffle_questions = body.shuffle_questions
+    test.shuffle_options = body.shuffle_options
+    test.questions_per_attempt = body.questions_per_attempt
+    test.show_result_to_student = body.show_result_to_student
+    test.pass_thresholds = body.thresholds.to_db()
+    if body.status is not None:
+        test.status = body.status
+    # Вопросы перезаписываем целиком: редактор присылает полный актуальный список.
+    test.questions = _build_questions(body.questions)
+    await db.commit()
+    return TestOut.from_model(await _load_test(db, test_id))
+
+
+@router.delete("/{test_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_test(test_id: int, db: DbSession) -> None:
+    test = await get_or_404(db, Test, test_id, TEST_NOT_FOUND)
+    await db.delete(test)
+    await db.commit()
+
+
+# --- Запуск теста для группы ---
+
+
+def _session_out(session: TestSession) -> TestSessionOut:
+    return TestSessionOut(
+        id=session.id,
+        test_id=session.test_id,
+        test_title=session.test.title,
+        group_id=session.group_id,
+        group_name=session.group.name,
+        status=session.status,  # type: ignore[arg-type]
+        starts_at=session.starts_at,
+        ends_at=session.ends_at,
+        created_at=session.created_at,
+    )
+
+
+async def _load_session(db: DbSession, session_id: int) -> TestSession:
+    session = await db.scalar(
+        select(TestSession)
+        .options(selectinload(TestSession.test), selectinload(TestSession.group))
+        .where(TestSession.id == session_id)
+    )
+    if session is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, SESSION_NOT_FOUND)
+    return session
+
+
+@router.get("/sessions/list", response_model=list[TestSessionOut])
+async def list_sessions(db: DbSession) -> list[TestSessionOut]:
+    sessions = await db.scalars(
+        select(TestSession)
+        .options(selectinload(TestSession.test), selectinload(TestSession.group))
+        .order_by(TestSession.created_at.desc(), TestSession.id.desc())
+    )
+    return [_session_out(s) for s in sessions]
+
+
+@router.post("/sessions", response_model=TestSessionOut, status_code=status.HTTP_201_CREATED)
+async def launch_session(body: TestSessionCreate, db: DbSession) -> TestSessionOut:
+    test = await get_or_404(db, Test, body.test_id, TEST_NOT_FOUND)
+    if test.status != "published":
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, "Сначала опубликуйте тест, чтобы запустить его для группы"
+        )
+    await get_or_404(db, Group, body.group_id, "Группа не найдена")
+    if not await db.scalar(select(func.count()).where(Question.test_id == test.id)):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "В тесте нет вопросов")
+    session = TestSession(
+        test_id=body.test_id,
+        group_id=body.group_id,
+        status="open",
+        starts_at=datetime.now(UTC),
+    )
+    db.add(session)
+    await db.commit()
+    return _session_out(await _load_session(db, session.id))
+
+
+@router.get("/sessions/{session_id}", response_model=TestSessionMonitor)
+async def session_monitor(session_id: int, db: DbSession) -> TestSessionMonitor:
+    session = await _load_session(db, session_id)
+    attempts = await db.scalars(
+        select(Attempt)
+        .options(
+            selectinload(Attempt.student),
+            selectinload(Attempt.answers),
+            selectinload(Attempt.events),
+        )
+        .where(Attempt.session_id == session_id)
+        .order_by(Attempt.id)
+    )
+    student_total = await db.scalar(
+        select(func.count()).where(Student.group_id == session.group_id)
+    )
+    briefs = [
+        AttemptBrief(
+            id=a.id,
+            student_id=a.student_id,
+            student_name=a.student.short_name,
+            status=a.status,  # type: ignore[arg-type]
+            score=a.score,
+            max_score=a.max_score,
+            grade=a.grade,
+            answered=len(a.answers),
+            deadline_at=a.deadline_at,
+            finished_at=a.finished_at,
+            last_event=a.events[-1].type if a.events else None,
+        )
+        for a in attempts
+    ]
+    monitor = _session_out(session)
+    return TestSessionMonitor(
+        **monitor.model_dump(), student_total=student_total or 0, attempts=briefs
+    )
+
+
+@router.post("/sessions/{session_id}/close", response_model=TestSessionOut)
+async def close_session(session_id: int, db: DbSession) -> TestSessionOut:
+    """Завершает запуск: незаконченные попытки сдаются принудительно и получают оценку."""
+    session = await _load_session(db, session_id)
+    session.status = "closed"
+    session.ends_at = datetime.now(UTC)
+    attempts = await db.scalars(
+        select(Attempt)
+        .options(selectinload(Attempt.answers))
+        .where(Attempt.session_id == session_id, Attempt.status.in_(("in_progress", "locked")))
+    )
+    for attempt in attempts:
+        await finalize_attempt(db, attempt, session.test, status="timed_out")
+    await db.commit()
+    return _session_out(await _load_session(db, session_id))
+
+
+# --- Управление попыткой с монитора ---
+
+
+async def _load_attempt(db: DbSession, attempt_id: int) -> Attempt:
+    attempt = await db.scalar(
+        select(Attempt)
+        .options(selectinload(Attempt.answers), selectinload(Attempt.session))
+        .where(Attempt.id == attempt_id)
+    )
+    if attempt is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Попытка не найдена")
+    return attempt
+
+
+@router.post("/attempts/{attempt_id}/continue", status_code=status.HTTP_204_NO_CONTENT)
+async def continue_attempt(attempt_id: int, db: DbSession) -> None:
+    """После разбора нарушения: разблокировать попытку (таймер не останавливался)."""
+    attempt = await _load_attempt(db, attempt_id)
+    if attempt.status != "locked":
+        raise HTTPException(status.HTTP_409_CONFLICT, "Попытку уже нельзя продолжить")
+    attempt.status = "timed_out" if is_expired(attempt) else "in_progress"
+    await db.commit()
+
+
+@router.post("/attempts/{attempt_id}/finish", status_code=status.HTTP_204_NO_CONTENT)
+async def finish_attempt(attempt_id: int, db: DbSession) -> None:
+    """Аннулировать попытку (оценка 2): поймали на списывании и преподаватель завершил."""
+    attempt = await _load_attempt(db, attempt_id)
+    if attempt.status in ("submitted", "timed_out", "annulled"):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Попытка уже завершена")
+    test = await get_or_404(db, Test, attempt.session.test_id, TEST_NOT_FOUND)
+    await finalize_attempt(
+        db, attempt, test, status="annulled", annul_reason="Аннулировано: нарушение на тесте"
+    )
+    await db.commit()
+
+
+@router.post("/attempts/{attempt_id}/add-time", status_code=status.HTTP_204_NO_CONTENT)
+async def add_time(attempt_id: int, body: AddTime, db: DbSession) -> None:
+    attempt = await _load_attempt(db, attempt_id)
+    if attempt.status not in ("in_progress", "locked"):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Попытка уже завершена")
+    attempt.deadline_at = attempt.deadline_at.replace(tzinfo=UTC) + timedelta(seconds=body.seconds)
+    await db.commit()

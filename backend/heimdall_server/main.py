@@ -76,6 +76,7 @@ def create_app(settings: Settings | None = None, database_url: str | None = None
     app.state.engine = engine
     app.state.sessionmaker = create_sessionmaker(engine)
     app.state.login_limiter = FailureRateLimiter(max_failures=5, window_seconds=300)
+    app.state.student_login_limiter = FailureRateLimiter(max_failures=5, window_seconds=300)
 
     @app.middleware("http")
     async def origin_guard(
