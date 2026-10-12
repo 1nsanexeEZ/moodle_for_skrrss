@@ -6,6 +6,7 @@ readme = "README.md"
 authors = [
     { name = "Piminov M.A. 333gr" },
     { name = "Parshikov R.E. 333gr" },
+    { name = "Ostrikov V.A. 333gr" },
 ]
 requires-python = ">=3.12"
 dependencies = [

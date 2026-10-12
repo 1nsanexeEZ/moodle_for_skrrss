@@ -53,6 +53,29 @@ def test_pick_port_skips_busy_ports(monkeypatch: pytest.MonkeyPatch) -> None:
         pick_port(8000)
 
 
+def test_launcher_accepts_existing_frontend(tmp_path: Path) -> None:
+    web_dir = tmp_path / "web"
+    web_dir.mkdir()
+    (web_dir / "index.html").write_text("<html></html>", encoding="utf-8")
+    callbacks = RuntimeCallbacks(lambda _: None, lambda _: None, lambda _: None, lambda: None)
+    server_runtime = ServerRuntime(Settings(web_dir=web_dir), callbacks, require_web=True)
+
+    server_runtime._ensure_frontend()
+
+
+def test_packaged_launcher_requires_frontend_bundle(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(runtime.sys, "frozen", True, raising=False)
+    callbacks = RuntimeCallbacks(lambda _: None, lambda _: None, lambda _: None, lambda: None)
+    server_runtime = ServerRuntime(
+        Settings(web_dir=tmp_path / "missing-web"), callbacks, require_web=True
+    )
+
+    with pytest.raises(RuntimeError, match="Переустановите Heimdall Server"):
+        server_runtime._ensure_frontend()
+
+
 def test_runtime_starts_and_stops(database_url: str, tmp_path: Path) -> None:
     events: list[str] = []
     started = threading.Event()

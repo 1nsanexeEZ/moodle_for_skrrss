@@ -114,7 +114,7 @@ class LauncherWindow(QWidget):
         self.tray: QSystemTrayIcon | None = None
 
         self.bridge = RuntimeBridge()
-        self.runtime = ServerRuntime(settings, self.bridge.callbacks())
+        self.runtime = ServerRuntime(settings, self.bridge.callbacks(), require_web=True)
         self.bridge.status.connect(self._on_status)
         self.bridge.started.connect(self._on_started)
         self.bridge.error.connect(self._on_error)
