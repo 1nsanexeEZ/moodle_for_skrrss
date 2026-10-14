@@ -1,0 +1,199 @@
+from datetime import UTC, datetime
+
+from fastapi import APIRouter, HTTPException, status
+from sqlalchemy import func, select
+from sqlalchemy.orm import selectinload
+
+from heimdall_server.api.common import teacher_required
+from heimdall_server.api.deps import DbSession
+from heimdall_server.models import (
+    Group,
+    LabLaunch,
+    LabObservation,
+    LabPair,
+    LabParticipant,
+    Student,
+)
+from heimdall_server.schemas.labs import (
+    LabCatalogItem,
+    LabLaunchCreate,
+    LabLaunchOut,
+    LabMemberOut,
+    LabPairOut,
+    LabStudentOut,
+)
+
+router = APIRouter(prefix="/labs", tags=["Лабораторные"], dependencies=teacher_required)
+
+LAB_CATALOG = (
+    LabCatalogItem(
+        key="uhp-200-link-setup",
+        title="Настройка спутникового модема UHP-200",
+        description=(
+            "Учебная лабораторная по работе с оборудованием UHP-200. "
+            "Пока доступна только интеграция с симулятором; интерфейс устройства "
+            "будет уточнён по руководству и при доступе к оборудованию."
+        ),
+        equipment="UHP-200",
+        integration_status="simulator",
+    ),
+)
+
+_LABS_BY_KEY = {lab.key: lab for lab in LAB_CATALOG}
+
+
+@router.get("/catalog", response_model=list[LabCatalogItem])
+async def list_labs() -> list[LabCatalogItem]:
+    return list(LAB_CATALOG)
+
+
+@router.get("/groups/{group_id}/students", response_model=list[LabStudentOut])
+async def list_group_students(group_id: int, db: DbSession) -> list[LabStudentOut]:
+    if await db.get(Group, group_id) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Группа не найдена")
+    students = await db.scalars(
+        select(Student).where(Student.group_id == group_id).order_by(Student.last_name, Student.id)
+    )
+    return [LabStudentOut(id=student.id, full_name=student.full_name) for student in students]
+
+
+async def _load_launch(db: DbSession, launch_id: int) -> LabLaunchOut:
+    launch = await db.scalar(
+        select(LabLaunch)
+        .options(
+            selectinload(LabLaunch.group),
+            selectinload(LabLaunch.pairs)
+            .selectinload(LabPair.members)
+            .selectinload(LabParticipant.student),
+        )
+        .where(LabLaunch.id == launch_id)
+    )
+    if launch is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Запуск лабораторной не найден")
+    counts = await db.execute(
+        select(LabObservation.pair_id, func.count(LabObservation.id))
+        .join(LabPair, LabPair.id == LabObservation.pair_id)
+        .where(LabPair.launch_id == launch_id)
+        .group_by(LabObservation.pair_id)
+    )
+    observations = dict(counts.all())
+    lab = _LABS_BY_KEY.get(launch.lab_key)
+    if lab is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Лабораторная больше не поддерживается")
+    return LabLaunchOut(
+        id=launch.id,
+        lab_key=launch.lab_key,  # type: ignore[arg-type]
+        lab_title=lab.title,
+        group_id=launch.group_id,
+        group_name=launch.group.name,
+        status=launch.status,  # type: ignore[arg-type]
+        started_at=launch.started_at,
+        ended_at=launch.ended_at,
+        pairs=[
+            LabPairOut(
+                id=pair.id,
+                position=pair.position,
+                status=pair.status,  # type: ignore[arg-type]
+                stage=pair.stage,
+                last_report_at=pair.last_report_at,
+                observation_count=observations.get(pair.id, 0),
+                members=[
+                    LabMemberOut(
+                        student_id=member.student_id,
+                        full_name=member.student.full_name,
+                        last_seen_at=member.last_seen_at,
+                    )
+                    for member in sorted(pair.members, key=lambda item: item.student_id)
+                ],
+            )
+            for pair in sorted(launch.pairs, key=lambda item: item.position)
+        ],
+    )
+
+
+@router.post("/launches", response_model=LabLaunchOut, status_code=status.HTTP_201_CREATED)
+async def start_lab(body: LabLaunchCreate, db: DbSession) -> LabLaunchOut:
+    if body.lab_key not in _LABS_BY_KEY:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Лабораторная не найдена")
+    group = await db.get(Group, body.group_id)
+    if group is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Группа не найдена")
+
+    requested_ids = [student_id for pair in body.pairs for student_id in pair.student_ids]
+    students = list(
+        await db.scalars(
+            select(Student).where(Student.id.in_(requested_ids), Student.group_id == group.id)
+        )
+    )
+    if len(students) != len(requested_ids):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "Все участники пар должны быть студентами выбранной группы",
+        )
+    active_student = await db.scalar(
+        select(LabParticipant.id)
+        .join(LabPair, LabPair.id == LabParticipant.pair_id)
+        .join(LabLaunch, LabLaunch.id == LabPair.launch_id)
+        .where(
+            LabParticipant.student_id.in_(requested_ids),
+            LabLaunch.status == "active",
+        )
+        .limit(1)
+    )
+    if active_student is not None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Один из выбранных студентов уже участвует в активной лабораторной",
+        )
+
+    now = datetime.now(UTC)
+    launch = LabLaunch(
+        lab_key=body.lab_key,
+        group_id=group.id,
+        status="active",
+        started_at=now,
+        ended_at=None,
+        pairs=[
+            LabPair(
+                position=position,
+                status="waiting",
+                stage="waiting_for_client",
+                last_report_at=None,
+                members=[
+                    LabParticipant(student_id=student_id, last_seen_at=None)
+                    for student_id in pair.student_ids
+                ],
+            )
+            for position, pair in enumerate(body.pairs, start=1)
+        ],
+    )
+    db.add(launch)
+    await db.flush()
+    await db.commit()
+    return await _load_launch(db, launch.id)
+
+
+@router.get("/launches", response_model=list[LabLaunchOut])
+async def list_launches(db: DbSession) -> list[LabLaunchOut]:
+    launch_ids = await db.scalars(
+        select(LabLaunch.id).order_by(LabLaunch.created_at.desc(), LabLaunch.id.desc()).limit(100)
+    )
+    return [await _load_launch(db, launch_id) for launch_id in launch_ids]
+
+
+@router.get("/launches/{launch_id}", response_model=LabLaunchOut)
+async def get_launch(launch_id: int, db: DbSession) -> LabLaunchOut:
+    return await _load_launch(db, launch_id)
+
+
+@router.post("/launches/{launch_id}/close", response_model=LabLaunchOut)
+async def close_launch(launch_id: int, db: DbSession) -> LabLaunchOut:
+    launch = await db.get(LabLaunch, launch_id)
+    if launch is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Запуск лабораторной не найден")
+    if launch.status != "active":
+        raise HTTPException(status.HTTP_409_CONFLICT, "Запуск уже завершён")
+    launch.status = "completed"
+    launch.ended_at = datetime.now(UTC)
+    await db.commit()
+    return await _load_launch(db, launch_id)

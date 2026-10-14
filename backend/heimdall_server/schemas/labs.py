@@ -1,0 +1,95 @@
+import json
+from datetime import datetime
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
+
+LabKey = Literal["uhp-200-link-setup"]
+StudentName = Annotated[str, StringConstraints(max_length=302)]
+
+
+class LabCatalogItem(BaseModel):
+    key: LabKey
+    title: str
+    description: str
+    equipment: str
+    integration_status: Literal["simulator"]
+
+
+class LabStudentOut(BaseModel):
+    id: int
+    full_name: StudentName
+
+
+class LabPairIn(BaseModel):
+    student_ids: Annotated[list[int], Field(min_length=2, max_length=2)]
+
+
+class LabLaunchCreate(BaseModel):
+    lab_key: LabKey
+    group_id: int
+    pairs: Annotated[list[LabPairIn], Field(min_length=1, max_length=100)]
+
+    @model_validator(mode="after")
+    def _students_are_unique(self) -> "LabLaunchCreate":
+        student_ids = [student_id for pair in self.pairs for student_id in pair.student_ids]
+        if len(student_ids) != len(set(student_ids)):
+            raise ValueError("Каждый студент может состоять только в одной паре")
+        return self
+
+
+class LabMemberOut(BaseModel):
+    student_id: int
+    full_name: StudentName
+    last_seen_at: datetime | None
+
+
+class LabPairOut(BaseModel):
+    id: int
+    position: int
+    status: Literal["waiting", "monitoring", "completed"]
+    stage: str
+    last_report_at: datetime | None
+    observation_count: int
+    members: list[LabMemberOut]
+
+
+class LabLaunchOut(BaseModel):
+    id: int
+    lab_key: LabKey
+    lab_title: str
+    group_id: int
+    group_name: str
+    status: Literal["active", "completed", "cancelled"]
+    started_at: datetime
+    ended_at: datetime | None
+    pairs: list[LabPairOut]
+
+
+class LabObservationIn(BaseModel):
+    event_type: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)
+    ]
+    payload: dict[str, object] = Field(max_length=50)
+
+    @field_validator("payload")
+    @classmethod
+    def _payload_is_bounded_json(cls, payload: dict[str, object]) -> dict[str, object]:
+        try:
+            serialized = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode()
+        except (TypeError, ValueError) as error:
+            raise ValueError("Отчёт должен содержать только корректные JSON-значения") from error
+        if len(serialized) > 16_384:
+            raise ValueError("Отчёт превышает 16 КиБ")
+        return payload
+
+
+class LabCommandOut(BaseModel):
+    launch_id: int
+    lab_key: LabKey
+    lab_title: str
+    pair_id: int
+    pair_position: int
+    pair_status: Literal["waiting", "monitoring", "completed"]
+    action: Literal["collect_observation"] = "collect_observation"
+    next_poll_after_seconds: int = 3
