@@ -1,6 +1,9 @@
-from httpx import AsyncClient
+from datetime import UTC, datetime, timedelta
 
-from heimdall_server.models import Group, Student
+from httpx import AsyncClient
+from sqlalchemy import select
+
+from heimdall_server.models import Group, LabParticipant, Student
 
 
 async def _make_group(app, student_count: int = 4) -> tuple[int, list[dict[str, int | str]]]:
@@ -70,6 +73,16 @@ async def test_teacher_can_start_lab_with_selected_pairs_and_students_receive_co
     assert len(launch_data["pairs"]) == 1
     assert len(launch_data["pairs"][0]["members"]) == 2
 
+    conflicting_launch = await teacher_client.post(
+        "/api/labs/launches",
+        json={
+            "lab_key": "uhp-200-link-setup",
+            "group_id": group_id,
+            "pairs": [{"student_ids": [students[0]["id"], students[2]["id"]]}],
+        },
+    )
+    assert conflicting_launch.status_code == 409
+
     headers = await _student_headers(teacher_client, students[0])
     command = await teacher_client.get("/api/student/labs/command", headers=headers)
     assert command.status_code == 200
@@ -88,8 +101,22 @@ async def test_teacher_can_start_lab_with_selected_pairs_and_students_receive_co
     assert pair["status"] == "monitoring"
     assert pair["stage"] == "observation_received"
     assert pair["observation_count"] == 1
+    assert pair["members"][0]["is_online"]
+
+    async with app.state.sessionmaker() as db:
+        participant = await db.scalar(
+            select(LabParticipant).where(LabParticipant.student_id == students[0]["id"])
+        )
+        assert participant is not None
+        participant.last_seen_at = datetime.now(UTC) - timedelta(seconds=20)
+        await db.commit()
+    offline_monitor = await teacher_client.get(f"/api/labs/launches/{launch_data['id']}")
+    assert offline_monitor.json()["pairs"][0]["status"] == "waiting"
+    assert not offline_monitor.json()["pairs"][0]["members"][0]["is_online"]
 
     stranger_headers = await _student_headers(teacher_client, students[2])
+    no_assignment = await teacher_client.get("/api/student/labs/command", headers=stranger_headers)
+    assert no_assignment.status_code == 204
     forbidden_report = await teacher_client.post(
         f"/api/student/labs/launches/{launch_data['id']}/observations",
         headers=stranger_headers,

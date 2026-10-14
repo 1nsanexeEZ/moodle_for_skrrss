@@ -42,6 +42,7 @@ class LabMemberOut(BaseModel):
     student_id: int
     full_name: StudentName
     last_seen_at: datetime | None
+    is_online: bool
 
 
 class LabPairOut(BaseModel):

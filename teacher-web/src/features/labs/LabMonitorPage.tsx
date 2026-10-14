@@ -88,7 +88,11 @@ export function LabMonitorPage() {
       {data.pairs.length ? (
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {data.pairs.map((pair) => {
-            const meta = PAIR_STATUS[pair.status]
+            const meta = active
+              ? PAIR_STATUS[pair.status]
+              : pair.status === "completed"
+                ? PAIR_STATUS.completed
+                : { label: "Запуск завершён", icon: Square, color: "text-muted-foreground" }
             const Icon = meta.icon
             return (
               <article key={pair.id} className="rounded-2xl border bg-card p-4 shadow-xs">
@@ -121,9 +125,15 @@ export function LabMonitorPage() {
                     >
                       <span className="truncate text-sm font-medium">{member.full_name}</span>
                       <span className="shrink-0 text-xs text-muted-foreground">
-                        {member.last_seen_at
-                          ? `на связи ${formatDateTime(member.last_seen_at)}`
-                          : "не подключался"}
+                        {!active
+                          ? member.last_seen_at
+                            ? `последний контакт ${formatDateTime(member.last_seen_at)}`
+                            : "не подключался"
+                          : member.is_online
+                            ? "на связи"
+                            : member.last_seen_at
+                              ? `не в сети · ${formatDateTime(member.last_seen_at)}`
+                              : "не подключался"}
                       </span>
                     </div>
                   ))}

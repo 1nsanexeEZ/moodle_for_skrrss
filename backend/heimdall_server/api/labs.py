@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import func, select
@@ -40,6 +40,7 @@ LAB_CATALOG = (
 )
 
 _LABS_BY_KEY = {lab.key: lab for lab in LAB_CATALOG}
+CLIENT_ONLINE_WINDOW = timedelta(seconds=15)
 
 
 @router.get("/catalog", response_model=list[LabCatalogItem])
@@ -77,6 +78,7 @@ async def _load_launch(db: DbSession, launch_id: int) -> LabLaunchOut:
         .group_by(LabObservation.pair_id)
     )
     observations = dict(counts.all())
+    now = datetime.now(UTC)
     lab = _LABS_BY_KEY.get(launch.lab_key)
     if lab is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Лабораторная больше не поддерживается")
@@ -93,7 +95,18 @@ async def _load_launch(db: DbSession, launch_id: int) -> LabLaunchOut:
             LabPairOut(
                 id=pair.id,
                 position=pair.position,
-                status=pair.status,  # type: ignore[arg-type]
+                status=(
+                    "completed"
+                    if pair.status == "completed"
+                    else "monitoring"
+                    if any(
+                        launch.status == "active"
+                        and member.last_seen_at is not None
+                        and now - member.last_seen_at <= CLIENT_ONLINE_WINDOW
+                        for member in pair.members
+                    )
+                    else "waiting"
+                ),
                 stage=pair.stage,
                 last_report_at=pair.last_report_at,
                 observation_count=observations.get(pair.id, 0),
@@ -102,6 +115,11 @@ async def _load_launch(db: DbSession, launch_id: int) -> LabLaunchOut:
                         student_id=member.student_id,
                         full_name=member.student.full_name,
                         last_seen_at=member.last_seen_at,
+                        is_online=(
+                            launch.status == "active"
+                            and member.last_seen_at is not None
+                            and now - member.last_seen_at <= CLIENT_ONLINE_WINDOW
+                        ),
                     )
                     for member in sorted(pair.members, key=lambda item: item.student_id)
                 ],

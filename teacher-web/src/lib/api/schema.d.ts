@@ -1158,6 +1158,8 @@ export interface components {
             full_name: string;
             /** Last Seen At */
             last_seen_at: string | null;
+            /** Is Online */
+            is_online: boolean;
         };
         /** LabObservationIn */
         LabObservationIn: {
