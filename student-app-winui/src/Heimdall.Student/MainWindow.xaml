@@ -242,6 +242,7 @@
 
                         <StackPanel
                             Spacing="15"
+                            IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
                             Visibility="{x:Bind ViewModel.AccountStageVisibility, Mode=OneWay}">
                             <Border
                                 Padding="16"
@@ -377,6 +378,7 @@
 
                         <StackPanel
                             Spacing="14"
+                            IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
                             Visibility="{x:Bind ViewModel.AttemptStageVisibility, Mode=OneWay}">
                             <Grid>
                                 <Grid.ColumnDefinitions>

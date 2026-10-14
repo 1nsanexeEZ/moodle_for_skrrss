@@ -37,17 +37,18 @@ public sealed partial class MainWindow : Window
         }
 
         AppWindow.Resize(new SizeInt32(1180, 780));
-        _attemptClock = DispatcherQueue.CreateTimer();
+        var dispatcherQueue = DispatcherQueue.GetForCurrentThread();
+        _attemptClock = dispatcherQueue.CreateTimer();
         _attemptClock.Interval = TimeSpan.FromSeconds(1);
         _attemptClock.Tick += AttemptClock_Tick;
         _attemptClock.Start();
 
-        _attemptPoller = DispatcherQueue.CreateTimer();
+        _attemptPoller = dispatcherQueue.CreateTimer();
         _attemptPoller.Interval = TimeSpan.FromSeconds(5);
         _attemptPoller.Tick += AttemptPoller_Tick;
         _attemptPoller.Start();
 
-        _answerSaveDebounce = DispatcherQueue.CreateTimer();
+        _answerSaveDebounce = dispatcherQueue.CreateTimer();
         _answerSaveDebounce.Interval = TimeSpan.FromMilliseconds(650);
         _answerSaveDebounce.IsRepeating = false;
         _answerSaveDebounce.Tick += AnswerSaveDebounce_Tick;
@@ -120,14 +121,22 @@ public sealed partial class MainWindow : Window
 
     private async void PreviousQuestionButton_Click(object sender, RoutedEventArgs e)
     {
-        await SaveCurrentAnswerAsync();
+        if (!await SaveCurrentAnswerAsync())
+        {
+            return;
+        }
+
         ViewModel.MoveToQuestion(-1);
         RenderCurrentQuestion();
     }
 
     private async void NextQuestionButton_Click(object sender, RoutedEventArgs e)
     {
-        await SaveCurrentAnswerAsync();
+        if (!await SaveCurrentAnswerAsync())
+        {
+            return;
+        }
+
         ViewModel.MoveToQuestion(1);
         RenderCurrentQuestion();
     }
@@ -137,7 +146,7 @@ public sealed partial class MainWindow : Window
         await SaveCurrentAnswerAsync();
     }
 
-    private async Task SaveCurrentAnswerAsync()
+    private async Task<bool> SaveCurrentAnswerAsync()
     {
         var question = ViewModel.ActiveQuestion;
         var attempt = ViewModel.ActiveAttempt;
@@ -147,7 +156,7 @@ public sealed partial class MainWindow : Window
             attempt.Status != "in_progress" ||
             ViewModel.IsBusy)
         {
-            return;
+            return question is null || attempt is null || attempt.Status != "in_progress";
         }
 
         IReadOnlyList<int>? selectedIds = null;
@@ -180,7 +189,7 @@ public sealed partial class MainWindow : Window
         SetAnswerInputsEnabled(false);
         try
         {
-            await ViewModel.SaveAnswerAsync(question.Id, selectedIds, textValue);
+            return await ViewModel.SaveAnswerAsync(question.Id, selectedIds, textValue);
         }
         finally
         {
@@ -201,8 +210,10 @@ public sealed partial class MainWindow : Window
         };
         if (await dialog.ShowAsync() == ContentDialogResult.Primary)
         {
-            await SaveCurrentAnswerAsync();
-            await ViewModel.SubmitAttemptAsync();
+            if (await SaveCurrentAnswerAsync())
+            {
+                await ViewModel.SubmitAttemptAsync();
+            }
         }
     }
 
@@ -333,8 +344,14 @@ public sealed partial class MainWindow : Window
 
     private async Task SubmitAfterTimeExpiresAsync()
     {
-        await SaveCurrentAnswerAsync();
-        await ViewModel.SubmitAttemptAsync();
+        if (await SaveCurrentAnswerAsync())
+        {
+            await ViewModel.SubmitAttemptAsync();
+        }
+        else
+        {
+            _autoSubmitStarted = false;
+        }
     }
 
     private void ViewModel_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)

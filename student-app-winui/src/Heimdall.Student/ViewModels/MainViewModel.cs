@@ -5,10 +5,10 @@ using System.Net.Sockets;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Heimdall.Student.Models;
+using Heimdall.Student.Services;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
-using Heimdall.Student.Services;
 
 namespace Heimdall.Student.ViewModels;
 
@@ -34,7 +34,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private string _dashboardStatus = "Загрузка личного кабинета…";
     private AttemptState? _activeAttempt;
     private int _currentQuestionIndex;
-    private DateTimeOffset _attemptStartedLocally;
+    private DateTimeOffset _attemptDeadlineLocally;
     private string _gradesStatus = "Загрузка оценок…";
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -48,7 +48,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             if (SetField(ref _activeAttempt, value))
             {
-                _attemptStartedLocally = DateTimeOffset.UtcNow;
+                _attemptDeadlineLocally = value is null
+                    ? default
+                    : DateTimeOffset.UtcNow + (value.DeadlineAt - value.ServerTime);
                 OnPropertyChanged(nameof(ActiveQuestion));
                 OnPropertyChanged(nameof(ActiveQuestionPointsText));
                 OnPropertyChanged(nameof(QuestionCounter));
@@ -149,8 +151,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 return "--:--";
             }
 
-            var remaining = ActiveAttempt.DeadlineAt - ActiveAttempt.ServerTime -
-                (DateTimeOffset.UtcNow - _attemptStartedLocally);
+            var remaining = _attemptDeadlineLocally - DateTimeOffset.UtcNow;
             if (remaining < TimeSpan.Zero)
             {
                 remaining = TimeSpan.Zero;
@@ -319,7 +320,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public async Task LoginAsync(string groupName, string fullName, string code)
     {
-        if (!_isConnected || _apiClient is null)
+        var apiClient = _apiClient;
+        if (!_isConnected || apiClient is null)
         {
             SetStatus("Сначала подключитесь к серверу.", true);
             return;
@@ -339,7 +341,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         await RunOperationAsync(async cancellationToken =>
         {
             SetStatus("Проверяем данные студента…");
-            _session = await _apiClient.LoginAsync(groupName, fullName, code, cancellationToken);
+            _session = await apiClient.LoginAsync(groupName, fullName, code, cancellationToken);
             StudentName = _session.FullName;
             StudentGroup = _session.GroupName;
             _isAuthenticated = true;
@@ -353,12 +355,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public async Task RefreshDashboardAsync()
     {
-        if (!_isAuthenticated || _apiClient is null)
+        var apiClient = _apiClient;
+        if (!_isAuthenticated || apiClient is null)
         {
             return;
         }
 
-        await RunOperationAsync(LoadDashboardAsync);
+        await RunOperationAsync(cancellationToken => LoadDashboardAsync(apiClient, cancellationToken));
     }
 
     public async Task StartAttemptAsync(int sessionId)
@@ -377,7 +380,6 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 sessionId,
                 cancellationToken);
             _currentQuestionIndex = 0;
-            _attemptStartedLocally = DateTimeOffset.UtcNow;
             OnPropertyChanged(nameof(ActiveQuestion));
             OnPropertyChanged(nameof(ActiveQuestionPointsText));
             OnPropertyChanged(nameof(QuestionCounter));
@@ -386,7 +388,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         });
     }
 
-    public async Task SaveAnswerAsync(
+    public async Task<bool> SaveAnswerAsync(
         int questionId,
         IReadOnlyList<int>? selectedOptionIds,
         string? textValue)
@@ -395,10 +397,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         var apiClient = _apiClient;
         if (attempt is null || apiClient is null || attempt.Status != "in_progress" || IsBusy)
         {
-            return;
+            return false;
         }
 
-        await RunOperationAsync(async cancellationToken =>
+        return await RunOperationAsync(async cancellationToken =>
         {
             var answer = new SaveAnswerRequest(selectedOptionIds, textValue);
             ActiveAttempt = await apiClient.SaveAnswerAsync(
@@ -442,7 +444,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 attempt.AttemptId,
                 cancellationToken);
             SetStatus(AttemptStatusMessage);
-            await LoadDashboardAsync(cancellationToken);
+            await LoadDashboardAsync(apiClient, cancellationToken);
         });
     }
 
@@ -469,13 +471,14 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public async Task LogoutAsync()
     {
-        if (_apiClient is not null && _session is not null)
+        var apiClient = _apiClient;
+        if (apiClient is not null && _session is not null)
         {
             await RunOperationAsync(async cancellationToken =>
             {
                 try
                 {
-                    await _apiClient.LogoutAsync(cancellationToken);
+                    await apiClient.LogoutAsync(cancellationToken);
                 }
                 finally
                 {
@@ -497,21 +500,31 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         NotifyStagesChanged();
     }
 
-    private async Task RunOperationAsync(Func<CancellationToken, Task> action)
+    private async Task<bool> RunOperationAsync(Func<CancellationToken, Task> action)
     {
-        _operationSource?.Cancel();
-        _operationSource?.Dispose();
-        _operationSource = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        if (IsBusy)
+        {
+            return false;
+        }
+
+        using var operationSource = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        _operationSource = operationSource;
         IsBusy = true;
         _hasError = false;
+        var succeeded = false;
         OnPropertyChanged(nameof(StatusBrush));
         try
         {
-            await action(_operationSource.Token);
+            await action(operationSource.Token);
+            succeeded = true;
         }
-        catch (OperationCanceledException) when (_operationSource.IsCancellationRequested)
+        catch (OperationCanceledException) when (operationSource.IsCancellationRequested)
         {
             SetStatus("Операция отменена или превысила время ожидания.", true);
+        }
+        catch (OperationCanceledException)
+        {
+            SetStatus("Сервер не ответил вовремя.", true);
         }
         catch (HttpRequestException exception)
         {
@@ -531,8 +544,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
         finally
         {
+            _operationSource = null;
             IsBusy = false;
         }
+
+        return succeeded;
     }
 
     private static bool TryBuildServerUri(
@@ -579,14 +595,22 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private async Task LoadDashboardAsync(CancellationToken cancellationToken)
     {
-        if (_apiClient is null)
+        var apiClient = _apiClient;
+        if (apiClient is null)
         {
             throw new InvalidOperationException("Подключение к серверу отсутствует.");
         }
 
+        await LoadDashboardAsync(apiClient, cancellationToken);
+    }
+
+    private async Task LoadDashboardAsync(
+        HeimdallApiClient apiClient,
+        CancellationToken cancellationToken)
+    {
         DashboardStatus = "Загружаем тесты и оценки…";
-        var testsTask = _apiClient.GetAvailableTestsAsync(cancellationToken);
-        var gradesTask = _apiClient.GetGradesAsync(cancellationToken);
+        var testsTask = apiClient.GetAvailableTestsAsync(cancellationToken);
+        var gradesTask = apiClient.GetGradesAsync(cancellationToken);
         await Task.WhenAll(testsTask, gradesTask);
 
         AvailableTests.Clear();
@@ -653,7 +677,6 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
         _disposed = true;
         _operationSource?.Cancel();
-        _operationSource?.Dispose();
         _apiClient?.Dispose();
     }
 }

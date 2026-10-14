@@ -10,13 +10,22 @@
 - Асинхронный UDP-автопоиск по протоколу существующего backend.
 - Вход студента через группу, ФИО и код; bearer-токен хранится только в памяти.
 - Выход и явное удаление серверной сессии.
-- загрузка доступных тестов и оценок;
-- начало/продолжение попытки, четыре вида ответов и автосохранение с debounce;
+- Загрузка доступных тестов и оценок.
+- Начало/продолжение попытки, четыре вида ответов и автосохранение с debounce.
 - серверный таймер, опрос статуса попытки, сдача и отображение результата, если он разрешён;
 - ограничение времени сетевых операций и отображение сетевых/API-ошибок.
 
 Античит намеренно не включён. До готового релиза осталось проверить приложение сборкой и на
-реальном backend, добавить тесты клиента и отполировать упаковку/доступность интерфейса.
+реальном backend и отполировать упаковку/доступность интерфейса.
+
+## Тесты API-ядра
+
+HTTP-клиент и модели вынесены в обычную .NET-библиотеку, чтобы проверять API-контракты без
+Windows SDK и UI:
+
+```powershell
+dotnet test .\tests\Heimdall.Student.Core.Tests\Heimdall.Student.Core.Tests.csproj
+```
 
 ## Сборка
 
@@ -27,6 +36,7 @@ Windows App SDK:
 cd student-app-winui
 dotnet restore .\Heimdall.Student.sln
 dotnet build .\Heimdall.Student.sln -c Release -p:Platform=x64
+dotnet test .\tests\Heimdall.Student.Core.Tests\Heimdall.Student.Core.Tests.csproj
 dotnet publish .\src\Heimdall.Student\Heimdall.Student.csproj -c Release -r win-x64
 ```
 

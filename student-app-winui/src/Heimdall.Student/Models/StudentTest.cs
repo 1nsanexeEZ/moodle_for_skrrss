@@ -11,29 +11,29 @@ public sealed record AvailableTest(
     [property: JsonPropertyName("attempt_id")] int? AttemptId,
     [property: JsonPropertyName("attempt_status")] string? AttemptStatus)
 {
-    public string ActionLabel => AttemptStatus switch
-    {
-        "in_progress" => "Продолжить",
-        "locked" => "Ожидание",
-        "submitted" => "Результат",
-        "timed_out" => "Результат",
-        "annulled" => "Завершён",
-        _ => "Начать"
-    };
+  public string ActionLabel => AttemptStatus switch
+  {
+    "in_progress" => "Продолжить",
+    "locked" => "Ожидание",
+    "submitted" => "Результат",
+    "timed_out" => "Результат",
+    "annulled" => "Завершён",
+    _ => "Начать"
+  };
 
-    public string StatusLabel => AttemptStatus switch
-    {
-        "in_progress" => "Попытка не завершена",
-        "locked" => "Ожидает решения преподавателя",
-        "submitted" => "Тест сдан",
-        "timed_out" => "Время вышло",
-        "annulled" => "Попытка завершена",
-        _ => "Доступен"
-    };
+  public string StatusLabel => AttemptStatus switch
+  {
+    "in_progress" => "Попытка не завершена",
+    "locked" => "Ожидает решения преподавателя",
+    "submitted" => "Тест сдан",
+    "timed_out" => "Время вышло",
+    "annulled" => "Попытка завершена",
+    _ => "Доступен"
+  };
 
-    public string DurationLabel => $"{Math.Max(1, TimeLimitSeconds / 60)} мин · {QuestionCount} вопросов";
+  public string DurationLabel => $"{Math.Max(1, TimeLimitSeconds / 60)} мин · {QuestionCount} вопросов";
 
-    public bool CanOpenAttempt => true;
+  public bool CanOpenAttempt => true;
 }
 
 public sealed record StudentOption(
@@ -42,30 +42,30 @@ public sealed record StudentOption(
 
 public sealed class StudentQuestion
 {
-    [JsonPropertyName("id")]
-    public int Id { get; init; }
+  [JsonPropertyName("id")]
+  public int Id { get; init; }
 
-    [JsonPropertyName("type")]
-    public string Type { get; init; } = string.Empty;
+  [JsonPropertyName("type")]
+  public string Type { get; init; } = string.Empty;
 
-    [JsonPropertyName("text")]
-    public string Text { get; init; } = string.Empty;
+  [JsonPropertyName("text")]
+  public string Text { get; init; } = string.Empty;
 
-    [JsonPropertyName("points")]
-    public int Points { get; init; }
+  [JsonPropertyName("points")]
+  public int Points { get; init; }
 
-    [JsonPropertyName("options")]
-    public List<StudentOption> Options { get; init; } = [];
+  [JsonPropertyName("options")]
+  public List<StudentOption> Options { get; init; } = [];
 
-    [JsonPropertyName("selected_option_ids")]
-    public List<int>? SelectedOptionIds { get; set; }
+  [JsonPropertyName("selected_option_ids")]
+  public List<int>? SelectedOptionIds { get; set; }
 
-    [JsonPropertyName("text_value")]
-    public string? TextValue { get; set; }
+  [JsonPropertyName("text_value")]
+  public string? TextValue { get; set; }
 
-    public bool IsAnswered => Type is "single" or "multiple"
-        ? SelectedOptionIds is { Count: > 0 }
-        : !string.IsNullOrWhiteSpace(TextValue);
+  public bool IsAnswered => Type is "single" or "multiple"
+      ? SelectedOptionIds is { Count: > 0 }
+      : !string.IsNullOrWhiteSpace(TextValue);
 }
 
 public sealed record AttemptState(
