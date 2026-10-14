@@ -195,7 +195,8 @@ function EditorForm({ testId, initial }: { testId?: number; initial: TestFormVal
 
 export function TestEditorPage() {
   const params = useParams()
-  const isNew = params.testId === "new"
+  // Маршрут /tests/new не задаёт :testId, поэтому новый тест — это и «new», и отсутствие параметра.
+  const isNew = !params.testId || params.testId === "new" || Number.isNaN(Number(params.testId))
   const testId = isNew ? undefined : Number(params.testId)
   const query = useTest(testId)
 
