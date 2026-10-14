@@ -1,0 +1,134 @@
+from PySide6.QtCore import QObject, QTimer, Signal
+
+from app.api_client import ApiClient
+from app.config import LAB_POLL_INTERVAL_MS
+from app.labs.router_client import RouterClient
+
+
+class LabAgent(QObject):
+    """Опрос backend и оборудования по event loop Qt; сетевые операции не блокируют UI."""
+
+    status_changed = Signal(str)
+
+    def __init__(
+        self,
+        api: ApiClient,
+        router: RouterClient | None = None,
+        parent: QObject | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.api = api
+        self.router = router or RouterClient(parent=self)
+        self._timer = QTimer(self)
+        self._timer.setInterval(LAB_POLL_INTERVAL_MS)
+        self._timer.timeout.connect(self._poll)
+        self._running = False
+        self._request_inflight = False
+        self._poll_interval_ms = LAB_POLL_INTERVAL_MS
+        self._generation = 0
+
+    def start(self) -> None:
+        if self._running:
+            return
+        self._running = True
+        self.status_changed.emit("Лабораторный клиент запущен; ожидаем задание преподавателя.")
+        self._poll()
+
+    def stop(self) -> None:
+        self._running = False
+        self._generation += 1
+        self._timer.stop()
+        self._request_inflight = False
+        self.status_changed.emit("Лабораторный клиент остановлен.")
+
+    def _poll(self) -> None:
+        if not self._running or self._request_inflight:
+            return
+        self._request_inflight = True
+        generation = self._generation
+        self.api.get_lab_command(lambda data, error: self._handle_command(generation, data, error))
+
+    def _handle_command(self, generation: int, data: object | None, error: str | None) -> None:
+        if generation != self._generation or not self._running:
+            return
+        if error:
+            self.status_changed.emit(f"Связь с лабораторным сервером потеряна: {error}")
+            self._finish_cycle()
+            return
+        if data is None:
+            self.status_changed.emit("Ожидаем, пока преподаватель запустит лабораторную.")
+            self._finish_cycle()
+            return
+        if not isinstance(data, dict) or data.get("action") != "collect_observation":
+            self.status_changed.emit("Сервер прислал неизвестную лабораторную команду.")
+            self._finish_cycle()
+            return
+
+        try:
+            launch_id = int(data["launch_id"])
+            poll_seconds = int(data.get("next_poll_after_seconds", 3))
+        except (KeyError, TypeError, ValueError):
+            self.status_changed.emit("Сервер прислал неполное лабораторное задание.")
+            self._finish_cycle()
+            return
+        if launch_id <= 0:
+            self.status_changed.emit("Сервер прислал некорректный запуск лабораторной.")
+            self._finish_cycle()
+            return
+
+        self._poll_interval_ms = min(max(poll_seconds, 1), 60) * 1000
+        self.status_changed.emit(
+            "Получено задание. Запрашиваем состояние лабораторного устройства…"
+        )
+        self.router.fetch_status(
+            lambda payload, router_error: self._handle_observation(
+                generation, launch_id, payload, router_error
+            )
+        )
+
+    def _handle_observation(
+        self,
+        generation: int,
+        launch_id: int,
+        payload: dict | None,
+        router_error: str | None,
+    ) -> None:
+        if generation != self._generation or not self._running:
+            return
+        if router_error:
+            self.status_changed.emit(f"Лабораторное устройство недоступно: {router_error}")
+            event_type = "router_unreachable"
+            observation = {"error": router_error[:500]}
+        elif payload is not None:
+            self.status_changed.emit(
+                "Состояние устройства получено; отправляем отчёт преподавателю."
+            )
+            event_type = "router_observation"
+            observation = payload
+        else:
+            self.status_changed.emit("Устройство вернуло пустое состояние.")
+            event_type = "router_unreachable"
+            observation = {"error": "Устройство вернуло пустое состояние"}
+
+        self.api.report_lab_observation(
+            launch_id,
+            event_type,
+            observation,
+            lambda _data, error: self._report_finished(generation, event_type, error),
+        )
+
+    def _report_finished(self, generation: int, event_type: str, error: str | None) -> None:
+        if generation != self._generation or not self._running:
+            return
+        if error:
+            self.status_changed.emit(f"Не удалось передать лабораторный отчёт: {error}")
+        elif event_type == "router_unreachable":
+            self.status_changed.emit("Отчёт об ошибке устройства передан преподавателю.")
+        else:
+            self.status_changed.emit("Лабораторные данные отправлены преподавателю.")
+        self._finish_cycle()
+
+    def _finish_cycle(self) -> None:
+        self._request_inflight = False
+        if self._running:
+            self._timer.start(self._poll_interval_ms)

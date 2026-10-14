@@ -6,6 +6,7 @@ from PySide6.QtWidgets import QStackedWidget, QVBoxLayout, QWidget
 from app.api_client import ApiClient
 from app.controllers import StudentController
 from app.discovery import ServerDiscovery
+from app.labs.agent import LabAgent
 from app.models import AttemptState, AvailableTest, StudentSession
 from app.ui.dashboard_screen import DashboardScreen
 from app.ui.exam_screen import ExamScreen
@@ -18,6 +19,7 @@ class HeimdallStudentWindow(QWidget):
         super().__init__()
         self.api_client: ApiClient | None = None
         self.controller: StudentController | None = None
+        self.lab_agent: LabAgent | None = None
         self.server_url: str | None = None
         self.student_session: StudentSession | None = None
         self.discovery = ServerDiscovery(self)
@@ -164,8 +166,13 @@ class HeimdallStudentWindow(QWidget):
         self.dashboard_screen.render(self.student_session, tests, grades)
         self.stack.setCurrentWidget(self.dashboard_screen)
         self.dashboard_refresh_timer.start()
+        if self.api_client is not None and self.lab_agent is None:
+            self.lab_agent = LabAgent(self.api_client, parent=self)
+            self.lab_agent.status_changed.connect(self.dashboard_screen.set_status)
+            self.lab_agent.start()
 
     def _on_attempt_loaded(self, state: AttemptState) -> None:
+        self._stop_lab_agent()
         self.dashboard_refresh_timer.stop()
         self._show_attempt_state(state, initial=True)
 
@@ -249,6 +256,7 @@ class HeimdallStudentWindow(QWidget):
         self.login_screen.set_status(message, True)
 
     def logout(self) -> None:
+        self._stop_lab_agent()
         if self.api_client is not None:
             self.api_client.logout()
         if self.controller is not None:
@@ -265,6 +273,7 @@ class HeimdallStudentWindow(QWidget):
 
     def _disconnect_api(self) -> None:
         self._request_generation += 1
+        self._stop_lab_agent()
         if self.controller is not None:
             self.controller.deleteLater()
         if self.api_client is not None:
@@ -278,6 +287,14 @@ class HeimdallStudentWindow(QWidget):
         self.student_session = None
 
     def closeEvent(self, event) -> None:
+        self._stop_lab_agent()
         if self.api_client is not None and self.student_session is not None:
             self.api_client.logout()
         event.accept()
+
+    def _stop_lab_agent(self) -> None:
+        if self.lab_agent is None:
+            return
+        self.lab_agent.stop()
+        self.lab_agent.deleteLater()
+        self.lab_agent = None
