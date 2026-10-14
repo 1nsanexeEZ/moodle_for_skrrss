@@ -178,6 +178,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/student/labs/command": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Next Command */
+        get: operations["next_command_api_student_labs_command_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/student/labs/launches/{launch_id}/observations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Report Observation */
+        post: operations["report_observation_api_student_labs_launches__launch_id__observations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/status": {
         parameters: {
             query?: never;
@@ -696,6 +730,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/labs/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Labs */
+        get: operations["list_labs_api_labs_catalog_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/labs/groups/{group_id}/students": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Group Students */
+        get: operations["list_group_students_api_labs_groups__group_id__students_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/labs/launches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Launches */
+        get: operations["list_launches_api_labs_launches_get"];
+        put?: never;
+        /** Start Lab */
+        post: operations["start_lab_api_labs_launches_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/labs/launches/{launch_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Launch */
+        get: operations["get_launch_api_labs_launches__launch_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/labs/launches/{launch_id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close Launch */
+        post: operations["close_launch_api_labs_launches__launch_id__close_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -936,6 +1056,149 @@ export interface components {
             version: string;
             /** Authors */
             authors: string[];
+        };
+        /** LabCatalogItem */
+        LabCatalogItem: {
+            /**
+             * Key
+             * @constant
+             */
+            key: "uhp-200-link-setup";
+            /** Title */
+            title: string;
+            /** Description */
+            description: string;
+            /** Equipment */
+            equipment: string;
+            /**
+             * Integration Status
+             * @constant
+             */
+            integration_status: "simulator";
+        };
+        /** LabCommandOut */
+        LabCommandOut: {
+            /** Launch Id */
+            launch_id: number;
+            /**
+             * Lab Key
+             * @constant
+             */
+            lab_key: "uhp-200-link-setup";
+            /** Lab Title */
+            lab_title: string;
+            /** Pair Id */
+            pair_id: number;
+            /** Pair Position */
+            pair_position: number;
+            /**
+             * Pair Status
+             * @enum {string}
+             */
+            pair_status: "waiting" | "monitoring" | "completed";
+            /**
+             * Action
+             * @default collect_observation
+             * @constant
+             */
+            action: "collect_observation";
+            /**
+             * Next Poll After Seconds
+             * @default 3
+             */
+            next_poll_after_seconds: number;
+        };
+        /** LabLaunchCreate */
+        LabLaunchCreate: {
+            /**
+             * Lab Key
+             * @constant
+             */
+            lab_key: "uhp-200-link-setup";
+            /** Group Id */
+            group_id: number;
+            /** Pairs */
+            pairs: components["schemas"]["LabPairIn"][];
+        };
+        /** LabLaunchOut */
+        LabLaunchOut: {
+            /** Id */
+            id: number;
+            /**
+             * Lab Key
+             * @constant
+             */
+            lab_key: "uhp-200-link-setup";
+            /** Lab Title */
+            lab_title: string;
+            /** Group Id */
+            group_id: number;
+            /** Group Name */
+            group_name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "completed" | "cancelled";
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Ended At */
+            ended_at: string | null;
+            /** Pairs */
+            pairs: components["schemas"]["LabPairOut"][];
+        };
+        /** LabMemberOut */
+        LabMemberOut: {
+            /** Student Id */
+            student_id: number;
+            /** Full Name */
+            full_name: string;
+            /** Last Seen At */
+            last_seen_at: string | null;
+        };
+        /** LabObservationIn */
+        LabObservationIn: {
+            /** Event Type */
+            event_type: string;
+            /** Payload */
+            payload: {
+                [key: string]: unknown;
+            };
+        };
+        /** LabPairIn */
+        LabPairIn: {
+            /** Student Ids */
+            student_ids: number[];
+        };
+        /** LabPairOut */
+        LabPairOut: {
+            /** Id */
+            id: number;
+            /** Position */
+            position: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "waiting" | "monitoring" | "completed";
+            /** Stage */
+            stage: string;
+            /** Last Report At */
+            last_report_at: string | null;
+            /** Observation Count */
+            observation_count: number;
+            /** Members */
+            members: components["schemas"]["LabMemberOut"][];
+        };
+        /** LabStudentOut */
+        LabStudentOut: {
+            /** Id */
+            id: number;
+            /** Full Name */
+            full_name: string;
         };
         /** LoginRequest */
         LoginRequest: {
@@ -1808,6 +2071,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttemptState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    next_command_api_student_labs_command_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabCommandOut"];
+                };
+            };
+            /** @description Нет активной команды */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    report_observation_api_student_labs_launches__launch_id__observations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                launch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LabObservationIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
                 };
             };
             /** @description Validation Error */
@@ -3006,6 +3333,172 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_labs_api_labs_catalog_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabCatalogItem"][];
+                };
+            };
+        };
+    };
+    list_group_students_api_labs_groups__group_id__students_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabStudentOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_launches_api_labs_launches_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabLaunchOut"][];
+                };
+            };
+        };
+    };
+    start_lab_api_labs_launches_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LabLaunchCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabLaunchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_launch_api_labs_launches__launch_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                launch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabLaunchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    close_launch_api_labs_launches__launch_id__close_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                launch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabLaunchOut"];
+                };
             };
             /** @description Validation Error */
             422: {
