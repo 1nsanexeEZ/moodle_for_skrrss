@@ -4,7 +4,7 @@ import { FullscreenLoader, ServerUnavailable } from "@/components/StatusScreens"
 
 import { useAuthStatus, useMe } from "./api"
 
-/** Пропускает дальше только вошедшего преподавателя; иначе — на настройку или вход. */
+/** Пропускает дальше только вошедшего преподавателя; иначе — на регистрацию или вход. */
 export function RequireAuth() {
   const status = useAuthStatus()
   const me = useMe()
@@ -21,7 +21,7 @@ export function RequireAuth() {
       />
     )
   }
-  if (status.data.setup_required) return <Navigate to="/setup" replace />
+  if (status.data.setup_required) return <Navigate to="/register" replace />
   if (!me.data) return <Navigate to="/login" replace state={{ from: location.pathname }} />
   return <Outlet />
 }

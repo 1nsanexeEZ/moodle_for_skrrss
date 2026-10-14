@@ -11,14 +11,18 @@ async def _new_client(app: FastAPI) -> AsyncClient:
 async def test_health_contains_authors(client: AsyncClient) -> None:
     response = await client.get("/api/health")
     assert response.status_code == 200
-    assert response.json()["authors"] == ["Piminov M.A. 333gr", "Parshikov R.E. 333gr"]
+    assert response.json()["authors"] == [
+        "Piminov M.A. 333gr",
+        "Parshikov R.E. 333gr",
+        "Ostrikov V.A. 333gr",
+    ]
 
 
-async def test_setup_flow(client: AsyncClient) -> None:
+async def test_register_flow(client: AsyncClient) -> None:
     assert (await client.get("/api/auth/status")).json() == {"setup_required": True}
     assert (await client.get("/api/auth/me")).status_code == 401
 
-    response = await client.post("/api/auth/setup", json=TEACHER)
+    response = await client.post("/api/auth/register", json=TEACHER)
     assert response.status_code == 201
     assert response.json()["login"] == "teacher"
     assert "heimdall_session" in response.cookies
@@ -29,15 +33,36 @@ async def test_setup_flow(client: AsyncClient) -> None:
     assert (await client.get("/api/auth/status")).json() == {"setup_required": False}
 
 
-async def test_setup_only_once(teacher_client: AsyncClient) -> None:
-    response = await teacher_client.post("/api/auth/setup", json={**TEACHER, "login": "another"})
+async def test_several_teachers_can_register_and_log_in(
+    teacher_client: AsyncClient, app: FastAPI
+) -> None:
+    second = {"login": "petrov", "full_name": "Петров Пётр Петрович", "password": "petrov-pass"}
+    async with await _new_client(app) as other:
+        response = await other.post("/api/auth/register", json=second)
+        assert response.status_code == 201, response.text
+        assert (await other.get("/api/auth/me")).json()["login"] == "petrov"
+
+    async with await _new_client(app) as fresh:
+        login = await fresh.post(
+            "/api/auth/login", json={"login": "petrov", "password": second["password"]}
+        )
+        assert login.status_code == 200
+    assert (await teacher_client.get("/api/auth/me")).json()["login"] == "teacher"
+
+
+async def test_register_rejects_taken_login(teacher_client: AsyncClient) -> None:
+    response = await teacher_client.post(
+        "/api/auth/register", json={**TEACHER, "full_name": "Другой Человек"}
+    )
     assert response.status_code == 409
 
 
-async def test_setup_validation(client: AsyncClient) -> None:
-    short = await client.post("/api/auth/setup", json={**TEACHER, "password": "123"})
+async def test_register_validation(client: AsyncClient) -> None:
+    short = await client.post("/api/auth/register", json={**TEACHER, "password": "123"})
     assert short.status_code == 422
-    bad_login = await client.post("/api/auth/setup", json={**TEACHER, "login": "логин с пробелом"})
+    bad_login = await client.post(
+        "/api/auth/register", json={**TEACHER, "login": "логин с пробелом"}
+    )
     assert bad_login.status_code == 422
 
 

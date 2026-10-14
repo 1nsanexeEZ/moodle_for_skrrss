@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import CheckConstraint, ForeignKey, String, true
+from sqlalchemy import ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from heimdall_server.models.base import Base, CreatedAtMixin
@@ -11,13 +11,11 @@ if TYPE_CHECKING:
 
 
 class Teacher(CreatedAtMixin, Base):
-    """Аккаунт преподавателя. В системе он ровно один — это гарантирует singleton-ограничение."""
+    """Аккаунт преподавателя. Преподавателей может быть несколько, логин уникален."""
 
     __tablename__ = "teacher"
-    __table_args__ = (CheckConstraint("singleton", name="single_row"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    singleton: Mapped[bool] = mapped_column(default=True, server_default=true(), unique=True)
     login: Mapped[str] = mapped_column(String(50), unique=True)
     full_name: Mapped[str] = mapped_column(String(200))
     password_hash: Mapped[str] = mapped_column(String(255))

@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { LoaderCircle, Sparkles } from "lucide-react"
 import { useForm } from "react-hook-form"
-import { Navigate, useNavigate } from "react-router"
+import { Link, Navigate, useNavigate } from "react-router"
 import { z } from "zod"
 
 import { FormField } from "@/components/FormField"
@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { errorText } from "@/lib/api/client"
 
-import { useAuthStatus, useSetup } from "./api"
+import { useAuthStatus, useMe, useRegister } from "./api"
 import { AuthLayout } from "./AuthLayout"
 
 const schema = z
@@ -29,9 +29,10 @@ const schema = z
 
 type FormValues = z.infer<typeof schema>
 
-export function SetupPage() {
+export function RegisterPage() {
   const status = useAuthStatus()
-  const setup = useSetup()
+  const me = useMe()
+  const signUp = useRegister()
   const navigate = useNavigate()
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -39,23 +40,26 @@ export function SetupPage() {
   })
   const { errors } = form.formState
 
-  if (status.isPending) return <FullscreenLoader />
-  if (status.data && !status.data.setup_required) return <Navigate to="/login" replace />
+  if (status.isPending || me.isPending) return <FullscreenLoader />
+  if (me.data) return <Navigate to="/" replace />
 
+  const firstAccount = status.data?.setup_required ?? false
   const onSubmit = form.handleSubmit(({ confirm: _, ...body }) =>
-    setup.mutate(body, { onSuccess: () => navigate("/", { replace: true }) }),
+    signUp.mutate(body, { onSuccess: () => navigate("/", { replace: true }) }),
   )
 
   return (
     <AuthLayout>
       <div className="mb-8 space-y-2">
-        <div className="inline-flex items-center gap-1.5 rounded-full bg-accent px-2.5 py-1 text-xs font-medium text-accent-foreground">
-          <Sparkles className="size-3.5" />
-          Первый запуск
-        </div>
-        <h1 className="text-2xl font-semibold tracking-tight">Создайте аккаунт преподавателя</h1>
+        {firstAccount && (
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-accent px-2.5 py-1 text-xs font-medium text-accent-foreground">
+            <Sparkles className="size-3.5" />
+            Первый запуск
+          </div>
+        )}
+        <h1 className="text-2xl font-semibold tracking-tight">Регистрация преподавателя</h1>
         <p className="text-sm text-muted-foreground">
-          Аккаунт в Heimdall один — он нужен, чтобы никто, кроме вас, не открыл кабинет.
+          У каждого преподавателя свой логин и пароль для входа в кабинет.
         </p>
       </div>
 
@@ -93,17 +97,26 @@ export function SetupPage() {
           />
         </FormField>
 
-        {setup.isError && (
+        {signUp.isError && (
           <div className="rounded-lg bg-destructive/10 px-3 py-2.5 text-sm text-destructive">
-            {errorText(setup.error)}
+            {errorText(signUp.error)}
           </div>
         )}
 
-        <Button type="submit" className="mt-2 h-10 w-full" disabled={setup.isPending}>
-          {setup.isPending && <LoaderCircle className="animate-spin" />}
-          Создать аккаунт и войти
+        <Button type="submit" className="mt-2 h-10 w-full" disabled={signUp.isPending}>
+          {signUp.isPending && <LoaderCircle className="animate-spin" />}
+          Зарегистрироваться и войти
         </Button>
       </form>
+
+      {!firstAccount && (
+        <p className="mt-8 text-sm text-muted-foreground">
+          Уже есть аккаунт?{" "}
+          <Link to="/login" className="font-medium text-primary hover:underline">
+            Войти
+          </Link>
+        </p>
+      )}
     </AuthLayout>
   )
 }

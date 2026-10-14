@@ -10,7 +10,7 @@ import { AboutPage } from "@/features/about/AboutPage"
 import { authKeys } from "@/features/auth/api"
 import { LoginPage } from "@/features/auth/LoginPage"
 import { RequireAuth } from "@/features/auth/RequireAuth"
-import { SetupPage } from "@/features/auth/SetupPage"
+import { RegisterPage } from "@/features/auth/RegisterPage"
 import { DashboardPage } from "@/features/dashboard/DashboardPage"
 import { GroupPage } from "@/features/groups/GroupPage"
 import { GroupsPage } from "@/features/groups/GroupsPage"
@@ -49,7 +49,7 @@ const queryClient = new QueryClient({
 })
 
 const router = createBrowserRouter([
-  { path: "/setup", element: <SetupPage /> },
+  { path: "/register", element: <RegisterPage /> },
   { path: "/login", element: <LoginPage /> },
   {
     element: <RequireAuth />,

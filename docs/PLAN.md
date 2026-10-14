@@ -207,7 +207,7 @@ lab_submissions    id, lesson_id, student_id, check_id, value, is_correct,
 **Преподаватель** (cookie-сессия)
 ```
 GET  /api/auth/status          → нужна ли первичная настройка
-POST /api/auth/setup | /login | /logout     GET /api/auth/me    POST /api/auth/password
+POST /api/auth/register | /login | /logout     GET /api/auth/me    POST /api/auth/password
 CRUD /api/groups, /api/students             POST /api/groups/{id}/students/import
 POST /api/students/{id}/regenerate-code     GET /api/groups/{id}/codes (печать)
 GET  /api/students/{id}/grades              POST /api/students/{id}/grades

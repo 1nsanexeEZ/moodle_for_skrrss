@@ -17,7 +17,7 @@ class AuthStatus(BaseModel):
     setup_required: bool
 
 
-class SetupRequest(BaseModel):
+class RegisterRequest(BaseModel):
     login: Login
     full_name: FullName
     password: NewPassword

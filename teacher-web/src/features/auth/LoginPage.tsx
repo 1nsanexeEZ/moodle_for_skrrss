@@ -2,7 +2,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { Eye, EyeOff, LoaderCircle, LogIn } from "lucide-react"
 import { useState } from "react"
 import { Controller, useForm } from "react-hook-form"
-import { Navigate, useLocation, useNavigate } from "react-router"
+import { Link, Navigate, useLocation, useNavigate } from "react-router"
 import { z } from "zod"
 
 import { FormField } from "@/components/FormField"
@@ -38,7 +38,7 @@ export function LoginPage() {
   })
 
   if (status.isPending || me.isPending) return <FullscreenLoader />
-  if (status.data?.setup_required) return <Navigate to="/setup" replace />
+  if (status.data?.setup_required) return <Navigate to="/register" replace />
   if (me.data) return <Navigate to="/" replace />
 
   const from = (location.state as { from?: string } | null)?.from ?? "/"
@@ -52,7 +52,7 @@ export function LoginPage() {
       <div className="mb-8 space-y-2">
         <h1 className="text-2xl font-semibold tracking-tight">Вход в кабинет</h1>
         <p className="text-sm text-muted-foreground">
-          Введите логин и пароль, которые вы задали при первом запуске Heimdall.
+          Введите логин и пароль, которые вы задали при регистрации.
         </p>
       </div>
 
@@ -114,9 +114,18 @@ export function LoginPage() {
         </Button>
       </form>
 
-      <p className="mt-8 text-xs text-muted-foreground">
+      <p className="mt-8 text-sm text-muted-foreground">
+        Нет аккаунта?{" "}
+        <Link to="/register" className="font-medium text-primary hover:underline">
+          Зарегистрироваться
+        </Link>
+      </p>
+      <p className="mt-3 text-xs text-muted-foreground">
         Забыли пароль? Сбросьте его на компьютере с сервером командой{" "}
-        <code className="rounded bg-muted px-1 py-0.5">heimdall-server reset-password</code>.
+        <code className="rounded bg-muted px-1 py-0.5">
+          heimdall-server reset-password --login &lt;логин&gt;
+        </code>
+        .
       </p>
     </AuthLayout>
   )

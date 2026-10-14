@@ -229,7 +229,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/auth/setup": {
+    "/api/auth/register": {
         parameters: {
             query?: never;
             header?: never;
@@ -239,10 +239,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Setup
-         * @description Первичная настройка: создание единственного аккаунта преподавателя.
+         * Register
+         * @description Регистрация преподавателя. Аккаунтов может быть несколько, логин уникален.
          */
-        post: operations["setup_api_auth_setup_post"];
+        post: operations["register_api_auth_register_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1338,8 +1338,8 @@ export interface components {
             /** Group Name */
             group_name: string;
         };
-        /** SetupRequest */
-        SetupRequest: {
+        /** RegisterRequest */
+        RegisterRequest: {
             /** Login */
             login: string;
             /** Full Name */
@@ -2199,7 +2199,7 @@ export interface operations {
             };
         };
     };
-    setup_api_auth_setup_post: {
+    register_api_auth_register_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -2208,7 +2208,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SetupRequest"];
+                "application/json": components["schemas"]["RegisterRequest"];
             };
         };
         responses: {
