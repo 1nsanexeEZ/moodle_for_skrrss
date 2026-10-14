@@ -1,28 +1,24 @@
-from dataclasses import dataclass
+"""Константы приложения студента."""
+
 from typing import Final
 
-DEFAULT_SERVER_HOST: Final[str] = "127.0.0.1"
-DEFAULT_SERVER_PORT: Final[int] = 8000
-DEFAULT_TEACHER_LOGIN: Final[str] = "demo"
-DEFAULT_TEACHER_PASSWORD: Final[str] = "demo-pass-123"
+APP_NAME: Final = "Heimdall"
+APP_VERSION: Final = "0.1.0"
+AUTHORS: Final = ("Piminov M.A. 333gr", "Parshikov R.E. 333gr", "Ostrikov V.A. 333gr")
 
+DEFAULT_SERVER_PORT: Final = 8000
 
-@dataclass
-class AppConfig:
-    server_host: str = DEFAULT_SERVER_HOST
-    server_port: int = DEFAULT_SERVER_PORT
-    teacher_login: str = DEFAULT_TEACHER_LOGIN
-    teacher_password: str = DEFAULT_TEACHER_PASSWORD
+# Автопоиск сервера в локальной сети (см. app/discovery.py и backend discovery.py).
+DISCOVERY_PORT: Final = 41333
+DISCOVERY_REQUEST: Final = b"HEIMDALL_DISCOVER"
+DISCOVERY_TIMEOUT_MS: Final = 1500
 
-    @property
-    def base_url(self) -> str:
-        return f"http://{self.server_host}:{self.server_port}"
+# Сетевые таймауты и интервалы.
+REQUEST_TIMEOUT_MS: Final = 10_000
+# Как часто автосохранять/опрашивать статус попытки, пока идёт тест.
+POLL_INTERVAL_MS: Final = 3_000
+# Как часто опрашивать статус, пока попытка заблокирована (ждём решения преподавателя).
+LOCKED_POLL_INTERVAL_MS: Final = 1_500
 
-    @classmethod
-    def from_values(cls, host: str, port: int, login: str, password: str) -> "AppConfig":
-        return cls(
-            server_host=(host or DEFAULT_SERVER_HOST).strip(),
-            server_port=int(port or DEFAULT_SERVER_PORT),
-            teacher_login=(login or DEFAULT_TEACHER_LOGIN).strip(),
-            teacher_password=password or DEFAULT_TEACHER_PASSWORD,
-        )
+# Текст на весь экран при поимке на списывании.
+CHEAT_BANNER: Final = "НЕ УМЕЕШЬ СПИСЫВАТЬ — НЕ ПРОБУЙ!"

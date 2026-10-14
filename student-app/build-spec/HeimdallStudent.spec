@@ -2,10 +2,10 @@
 
 
 a = Analysis(
-    ['../main.py'],
+    ['C:/Users/1nsanexe/Desktop/Projects/skrrss/moodle_for_skrrss/student-app/main.py'],
     pathex=[],
     binaries=[],
-    datas=[],
+    datas=[('C:/Users/1nsanexe/Desktop/Projects/skrrss/moodle_for_skrrss/student-app/assets/heimdall.svg', 'assets')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},
@@ -35,4 +35,5 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
+    icon=['C:/Users/1nsanexe/Desktop/Projects/skrrss/moodle_for_skrrss/student-app/assets/heimdall.ico'],
 )

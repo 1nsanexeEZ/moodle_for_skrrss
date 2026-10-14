@@ -1,5 +1,29 @@
 from heimdall_server.models.base import Base
 from heimdall_server.models.student import Grade, Group, Student
-from heimdall_server.models.teacher import Teacher, TeacherSession
+from heimdall_server.models.teacher import StudentAppSession, Teacher, TeacherSession
+from heimdall_server.models.test import (
+    Attempt,
+    AttemptAnswer,
+    IntegrityEvent,
+    Question,
+    QuestionOption,
+    Test,
+    TestSession,
+)
 
-__all__ = ["Base", "Grade", "Group", "Student", "Teacher", "TeacherSession"]
+__all__ = [
+    "Attempt",
+    "AttemptAnswer",
+    "Base",
+    "Grade",
+    "Group",
+    "IntegrityEvent",
+    "Question",
+    "QuestionOption",
+    "Student",
+    "StudentAppSession",
+    "Teacher",
+    "TeacherSession",
+    "Test",
+    "TestSession",
+]

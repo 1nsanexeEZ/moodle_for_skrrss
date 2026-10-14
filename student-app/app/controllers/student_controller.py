@@ -1,0 +1,271 @@
+from collections import deque
+
+from PySide6.QtCore import QObject, QTimer, Signal
+
+from app.api_client import ApiClient
+from app.config import LOCKED_POLL_INTERVAL_MS, POLL_INTERVAL_MS
+from app.models import AttemptState, AvailableTest, Grade, StudentSession
+
+
+class StudentController(QObject):
+    """Orchestrates authentication, test attempts, answer autosave and status polling."""
+
+    authenticated = Signal(object)
+    dashboard_loaded = Signal(object, object)
+    attempt_loaded = Signal(object)
+    attempt_changed = Signal(object)
+    error = Signal(str)
+    connection_changed = Signal(bool, str)
+
+    def __init__(self, api: ApiClient, parent: QObject | None = None):
+        super().__init__(parent)
+        self.api = api
+        self.session: StudentSession | None = None
+        self.attempt: AttemptState | None = None
+        self._generation = 0
+        self._answers: deque[tuple[int, list[int] | None, str | None]] = deque()
+        self._saving = False
+        self._submit_when_saved = False
+        self._poll_inflight = False
+        self._dashboard_loading = False
+        self._retry_timer = QTimer(self)
+        self._retry_timer.setSingleShot(True)
+        self._retry_timer.timeout.connect(self._save_next)
+        self._poll_timer = QTimer(self)
+        self._poll_timer.timeout.connect(self.refresh_attempt)
+
+    def authenticate(self, group_name: str, full_name: str, code: str) -> None:
+        generation = self._generation
+
+        def authenticated(data: object | None, error: str | None) -> None:
+            if generation != self._generation:
+                return
+            if error:
+                self.error.emit(error)
+                return
+            if not isinstance(data, dict):
+                self.error.emit("Сервер вернул некорректный ответ при входе.")
+                return
+            try:
+                session = StudentSession(
+                    access_token=str(data["access_token"]),
+                    student_id=int(data["student_id"]),
+                    group_id=int(data["group_id"]),
+                    full_name=str(data["full_name"]),
+                    group_name=str(data["group_name"]),
+                    expires_at=str(data["expires_at"]),
+                )
+            except (KeyError, TypeError, ValueError) as exc:
+                self.error.emit(f"Сервер вернул неполные данные сессии: {exc}")
+                return
+            self.api.set_access_token(session.access_token)
+            self.session = session
+            self.authenticated.emit(session)
+            self.load_dashboard()
+
+        self.api.login_student(group_name, full_name, code, authenticated)
+
+    def load_dashboard(self) -> None:
+        if self.session is None or self._dashboard_loading:
+            return
+        self._dashboard_loading = True
+        generation = self._generation
+        received: dict[str, object] = {}
+        completed: set[str] = set()
+        failures: list[str] = []
+
+        def receive(key: str, data: object | None, error: str | None) -> None:
+            if generation != self._generation:
+                return
+            completed.add(key)
+            if error:
+                failures.append(error)
+            else:
+                received[key] = data
+            if len(completed) == 2:
+                self._dashboard_loading = False
+                if failures:
+                    self.error.emit(failures[0])
+                    return
+                tests_data = received.get("tests")
+                grades_data = received.get("grades")
+                if not isinstance(tests_data, list) or not isinstance(grades_data, list):
+                    self.error.emit("Сервер вернул некорректные данные кабинета.")
+                    return
+                try:
+                    tests = [AvailableTest.from_json(item) for item in tests_data]
+                    grades = [Grade.from_json(item) for item in grades_data]
+                except (KeyError, TypeError, ValueError) as exc:
+                    self.error.emit(f"Не удалось прочитать данные кабинета: {exc}")
+                    return
+                self.dashboard_loaded.emit(tests, grades)
+
+        self.api.get_available(lambda data, err: receive("tests", data, err))
+        self.api.get_grades(lambda data, err: receive("grades", data, err))
+
+    def open_attempt(self, test: AvailableTest) -> None:
+        self._answers.clear()
+        self._saving = False
+        self._submit_when_saved = False
+        generation = self._generation
+
+        def opened(data: object | None, error: str | None) -> None:
+            if generation != self._generation:
+                return
+            if error:
+                self.error.emit(error)
+                return
+            try:
+                self.attempt = AttemptState.from_json(data)
+            except (KeyError, TypeError, ValueError) as exc:
+                self.error.emit(f"Сервер вернул некорректную попытку: {exc}")
+                return
+            self.attempt_loaded.emit(self.attempt)
+            self._start_polling()
+
+        self.api.start_attempt(test.session_id, opened)
+
+    def refresh_attempt(self) -> None:
+        if self.attempt is None or self._poll_inflight:
+            return
+        self._poll_inflight = True
+        generation = self._generation
+        attempt_id = self.attempt.attempt_id
+
+        def refreshed(data: object | None, error: str | None) -> None:
+            if generation != self._generation:
+                return
+            self._poll_inflight = False
+            if error:
+                self.connection_changed.emit(False, error)
+                return
+            try:
+                state = AttemptState.from_json(data)
+            except (KeyError, TypeError, ValueError) as exc:
+                self.error.emit(f"Сервер вернул некорректный статус попытки: {exc}")
+                return
+            self.attempt = state
+            if state.status != "in_progress":
+                self._answers.clear()
+                self._submit_when_saved = False
+            if state.is_finished:
+                self._poll_timer.stop()
+            self._set_poll_interval(state)
+            self.attempt_changed.emit(state)
+
+        self.api.get_attempt(attempt_id, refreshed)
+
+    def save_answer(
+        self, question_id: int, selected_option_ids: list[int] | None, text_value: str | None
+    ) -> None:
+        if self.attempt is None or self.attempt.status != "in_progress":
+            return
+        question = next((q for q in self.attempt.questions if q.id == question_id), None)
+        if question is not None:
+            question.selected_option_ids = selected_option_ids or []
+            question.text_value = text_value or ""
+        answer = (question_id, selected_option_ids, text_value)
+        for index, pending in enumerate(self._answers):
+            if pending[0] == question_id:
+                self._answers[index] = answer
+                break
+        else:
+            self._answers.append(answer)
+        self._save_next()
+
+    def _save_next(self) -> None:
+        if self.attempt is not None and self.attempt.status != "in_progress":
+            self._answers.clear()
+            self._submit_when_saved = False
+            return
+        if self._saving or not self._answers or self.attempt is None:
+            if not self._saving and not self._answers and self._submit_when_saved:
+                self._send_submit()
+            return
+
+        self._saving = True
+        question_id, selected_ids, text_value = self._answers[0]
+        generation = self._generation
+
+        def saved(data: object | None, error: str | None) -> None:
+            if generation != self._generation:
+                return
+            self._saving = False
+            if error:
+                self.connection_changed.emit(False, error)
+                if self.attempt is not None and self.attempt.status == "in_progress":
+                    self._retry_timer.start(1_000)
+                else:
+                    self._answers.clear()
+                return
+            self._answers.popleft()
+            self.connection_changed.emit(True, "Ответ сохранён")
+            try:
+                self.attempt = AttemptState.from_json(data)
+            except (KeyError, TypeError, ValueError) as exc:
+                self.error.emit(f"Сервер вернул некорректный ответ при сохранении: {exc}")
+                return
+            self._set_poll_interval(self.attempt)
+            self.attempt_changed.emit(self.attempt)
+            self._save_next()
+
+        self.api.save_answer(self.attempt.attempt_id, question_id, selected_ids, text_value, saved)
+
+    def submit_attempt(self) -> None:
+        self._submit_when_saved = True
+        self._save_next()
+
+    def _send_submit(self) -> None:
+        if self.attempt is None:
+            return
+        self._submit_when_saved = False
+        generation = self._generation
+
+        def submitted(data: object | None, error: str | None) -> None:
+            if generation != self._generation:
+                return
+            if error:
+                self.error.emit(error)
+                return
+            try:
+                self.attempt = AttemptState.from_json(data)
+            except (KeyError, TypeError, ValueError) as exc:
+                self.error.emit(f"Сервер вернул некорректный результат: {exc}")
+                return
+            self._poll_timer.stop()
+            self.attempt_changed.emit(self.attempt)
+
+        self.api.submit_attempt(self.attempt.attempt_id, submitted)
+
+    def _start_polling(self) -> None:
+        self._set_poll_interval(self.attempt)
+        self._poll_timer.start()
+
+    def _set_poll_interval(self, state: AttemptState | None) -> None:
+        interval = (
+            LOCKED_POLL_INTERVAL_MS
+            if state is not None and state.status == "locked"
+            else POLL_INTERVAL_MS
+        )
+        self._poll_timer.setInterval(interval)
+
+    def return_to_dashboard(self) -> None:
+        self._poll_timer.stop()
+        self._retry_timer.stop()
+        self._generation += 1
+        self._answers.clear()
+        self._saving = False
+        self._submit_when_saved = False
+        self.attempt = None
+        self.load_dashboard()
+
+    def logout(self) -> None:
+        self._poll_timer.stop()
+        self._retry_timer.stop()
+        self._generation += 1
+        self._answers.clear()
+        self._saving = False
+        self._submit_when_saved = False
+        self.attempt = None
+        self.session = None
+        self.api.set_access_token(None)

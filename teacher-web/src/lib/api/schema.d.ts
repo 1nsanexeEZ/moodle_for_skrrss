@@ -21,6 +21,163 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/student/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Student Session */
+        post: operations["create_student_session_api_student_session_post"];
+        /** Delete Student Session */
+        delete: operations["delete_student_session_api_student_session_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/student/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Current Student */
+        get: operations["current_student_api_student_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/student/grades": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Student Grades */
+        get: operations["student_grades_api_student_grades_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/student/available": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Available Tests */
+        get: operations["available_tests_api_student_available_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/student/sessions/{session_id}/attempt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Or Resume */
+        post: operations["start_or_resume_api_student_sessions__session_id__attempt_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/student/attempts/{attempt_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Attempt State */
+        get: operations["attempt_state_api_student_attempts__attempt_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/student/attempts/{attempt_id}/answers/{question_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save Answer */
+        put: operations["save_answer_api_student_attempts__attempt_id__answers__question_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/student/attempts/{attempt_id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit Attempt */
+        post: operations["submit_attempt_api_student_attempts__attempt_id__submit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/student/attempts/{attempt_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report Event
+         * @description Приложение сообщает о нарушении. Попытка блокируется — решает преподаватель.
+         */
+        post: operations["report_event_api_student_attempts__attempt_id__events_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/status": {
         parameters: {
             query?: never;
@@ -374,14 +531,276 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Tests */
+        get: operations["list_tests_api_tests_get"];
+        put?: never;
+        /** Create Test */
+        post: operations["create_test_api_tests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tests/{test_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Test */
+        get: operations["get_test_api_tests__test_id__get"];
+        /** Update Test */
+        put: operations["update_test_api_tests__test_id__put"];
+        post?: never;
+        /** Delete Test */
+        delete: operations["delete_test_api_tests__test_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tests/sessions/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Sessions */
+        get: operations["list_sessions_api_tests_sessions_list_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tests/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Launch Session */
+        post: operations["launch_session_api_tests_sessions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tests/sessions/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Session Monitor */
+        get: operations["session_monitor_api_tests_sessions__session_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tests/sessions/{session_id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close Session
+         * @description Завершает запуск: незаконченные попытки сдаются принудительно и получают оценку.
+         */
+        post: operations["close_session_api_tests_sessions__session_id__close_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tests/attempts/{attempt_id}/continue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Continue Attempt
+         * @description После разбора нарушения: разблокировать попытку (таймер не останавливался).
+         */
+        post: operations["continue_attempt_api_tests_attempts__attempt_id__continue_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tests/attempts/{attempt_id}/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish Attempt
+         * @description Аннулировать попытку (оценка 2): поймали на списывании и преподаватель завершил.
+         */
+        post: operations["finish_attempt_api_tests_attempts__attempt_id__finish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tests/attempts/{attempt_id}/add-time": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Time */
+        post: operations["add_time_api_tests_attempts__attempt_id__add_time_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AddTime */
+        AddTime: {
+            /** Seconds */
+            seconds: number;
+        };
+        /** AnswerIn */
+        AnswerIn: {
+            /** Selected Option Ids */
+            selected_option_ids?: number[] | null;
+            /** Text Value */
+            text_value?: string | null;
+        };
+        /** AttemptBrief */
+        AttemptBrief: {
+            /** Id */
+            id: number;
+            /** Student Id */
+            student_id: number;
+            /** Student Name */
+            student_name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "in_progress" | "locked" | "submitted" | "timed_out" | "annulled";
+            /** Score */
+            score: number | null;
+            /** Max Score */
+            max_score: number | null;
+            /** Grade */
+            grade: number | null;
+            /** Answered */
+            answered: number;
+            /**
+             * Deadline At
+             * Format: date-time
+             */
+            deadline_at: string;
+            /** Finished At */
+            finished_at: string | null;
+            /** Last Event */
+            last_event: string | null;
+        };
+        /** AttemptState */
+        AttemptState: {
+            /** Attempt Id */
+            attempt_id: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "in_progress" | "locked" | "submitted" | "timed_out" | "annulled";
+            /**
+             * Deadline At
+             * Format: date-time
+             */
+            deadline_at: string;
+            /**
+             * Server Time
+             * Format: date-time
+             */
+            server_time: string;
+            /** Test Title */
+            test_title: string;
+            /** Time Limit Sec */
+            time_limit_sec: number;
+            /** Show Result To Student */
+            show_result_to_student: boolean;
+            /** Questions */
+            questions: components["schemas"]["StudentQuestion"][];
+            /** Grade */
+            grade?: number | null;
+            /** Score */
+            score?: number | null;
+            /** Max Score */
+            max_score?: number | null;
+        };
         /** AuthStatus */
         AuthStatus: {
             /** Setup Required */
             setup_required: boolean;
+        };
+        /**
+         * AvailableTest
+         * @description Тест, запущенный для группы студента (одна карточка на главном экране).
+         */
+        AvailableTest: {
+            /** Session Id */
+            session_id: number;
+            /** Test Title */
+            test_title: string;
+            /** Description */
+            description: string | null;
+            /** Question Count */
+            question_count: number;
+            /** Time Limit Sec */
+            time_limit_sec: number;
+            /** Attempt Id */
+            attempt_id: number | null;
+            /** Attempt Status */
+            attempt_status: ("in_progress" | "locked" | "submitted" | "timed_out" | "annulled") | null;
         };
         /** Body_parse_file_api_import_parse_file_post */
         Body_parse_file_api_import_parse_file_post: {
@@ -415,6 +834,15 @@ export interface components {
             average_grade: number | null;
             /** Recent Grades */
             recent_grades: components["schemas"]["RecentGrade"][];
+        };
+        /** EventIn */
+        EventIn: {
+            /** Type */
+            type: string;
+            /** Details */
+            details?: {
+                [key: string]: unknown;
+            } | null;
         };
         /** GradeCreate */
         GradeCreate: {
@@ -521,6 +949,25 @@ export interface components {
              */
             remember: boolean;
         };
+        /** OptionIn */
+        OptionIn: {
+            /** Text */
+            text: string;
+            /**
+             * Is Correct
+             * @default false
+             */
+            is_correct: boolean;
+        };
+        /** OptionOut */
+        OptionOut: {
+            /** Id */
+            id: number;
+            /** Text */
+            text: string;
+            /** Is Correct */
+            is_correct: boolean;
+        };
         /** ParseTextRequest */
         ParseTextRequest: {
             /** Text */
@@ -546,6 +993,64 @@ export interface components {
             login?: string | null;
             /** Full Name */
             full_name?: string | null;
+        };
+        /** QuestionIn */
+        QuestionIn: {
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "single" | "multiple" | "text" | "number";
+            /** Text */
+            text: string;
+            /**
+             * Points
+             * @default 1
+             */
+            points: number;
+            /** Options */
+            options?: components["schemas"]["OptionIn"][];
+            /** Accepted Answers */
+            accepted_answers?: string[];
+            /** Number Value */
+            number_value?: number | null;
+            /** Tolerance */
+            tolerance?: number | null;
+            /**
+             * Tolerance Mode
+             * @default abs
+             * @enum {string}
+             */
+            tolerance_mode: "abs" | "percent";
+        };
+        /** QuestionOut */
+        QuestionOut: {
+            /** Id */
+            id: number;
+            /** Position */
+            position: number;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "single" | "multiple" | "text" | "number";
+            /** Text */
+            text: string;
+            /** Points */
+            points: number;
+            /** Options */
+            options: components["schemas"]["OptionOut"][];
+            /** Accepted Answers */
+            accepted_answers: string[] | null;
+            /** Number Value */
+            number_value: number | null;
+            /** Tolerance */
+            tolerance: number | null;
+            /**
+             * Tolerance Mode
+             * @enum {string}
+             */
+            tolerance_mode: "abs" | "percent";
         };
         /** RecentGrade */
         RecentGrade: {
@@ -625,6 +1130,13 @@ export interface components {
             /** Middle Name */
             middle_name?: string | null;
         };
+        /** StudentOption */
+        StudentOption: {
+            /** Id */
+            id: number;
+            /** Text */
+            text: string;
+        };
         /** StudentOut */
         StudentOut: {
             /** Id */
@@ -648,6 +1160,69 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** StudentProfileOut */
+        StudentProfileOut: {
+            /** Id */
+            id: number;
+            /** Group Id */
+            group_id: number;
+            /** Full Name */
+            full_name: string;
+            /** Group Name */
+            group_name: string;
+        };
+        /** StudentQuestion */
+        StudentQuestion: {
+            /** Id */
+            id: number;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "single" | "multiple" | "text" | "number";
+            /** Text */
+            text: string;
+            /** Points */
+            points: number;
+            /** Options */
+            options: components["schemas"]["StudentOption"][];
+            /** Selected Option Ids */
+            selected_option_ids?: number[] | null;
+            /** Text Value */
+            text_value?: string | null;
+        };
+        /** StudentSessionCreate */
+        StudentSessionCreate: {
+            /** Group Name */
+            group_name: string;
+            /** Full Name */
+            full_name: string;
+            /** Code */
+            code: string;
+        };
+        /** StudentSessionOut */
+        StudentSessionOut: {
+            /** Access Token */
+            access_token: string;
+            /**
+             * Token Type
+             * @default bearer
+             */
+            token_type: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Student Id */
+            student_id: number;
+            /** Group Id */
+            group_id: number;
+            /** Group Name */
+            group_name: string;
+            /** Full Name */
+            full_name: string;
         };
         /** StudentUpdate */
         StudentUpdate: {
@@ -706,6 +1281,229 @@ export interface components {
              */
             created_at: string;
         };
+        /** TestCreate */
+        TestCreate: {
+            /** Title */
+            title: string;
+            /** Description */
+            description?: string | null;
+            /**
+             * Time Limit Sec
+             * @default 1800
+             */
+            time_limit_sec: number;
+            /**
+             * Shuffle Questions
+             * @default true
+             */
+            shuffle_questions: boolean;
+            /**
+             * Shuffle Options
+             * @default true
+             */
+            shuffle_options: boolean;
+            /** Questions Per Attempt */
+            questions_per_attempt?: number | null;
+            /**
+             * Show Result To Student
+             * @default true
+             */
+            show_result_to_student: boolean;
+            thresholds?: components["schemas"]["Thresholds"];
+            /** Questions */
+            questions?: components["schemas"]["QuestionIn"][];
+        };
+        /** TestListItem */
+        TestListItem: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "published" | "archived";
+            /** Question Count */
+            question_count: number;
+            /** Time Limit Sec */
+            time_limit_sec: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** TestOut */
+        TestOut: {
+            /** Title */
+            title: string;
+            /** Description */
+            description?: string | null;
+            /**
+             * Time Limit Sec
+             * @default 1800
+             */
+            time_limit_sec: number;
+            /**
+             * Shuffle Questions
+             * @default true
+             */
+            shuffle_questions: boolean;
+            /**
+             * Shuffle Options
+             * @default true
+             */
+            shuffle_options: boolean;
+            /** Questions Per Attempt */
+            questions_per_attempt?: number | null;
+            /**
+             * Show Result To Student
+             * @default true
+             */
+            show_result_to_student: boolean;
+            thresholds?: components["schemas"]["Thresholds"];
+            /** Id */
+            id: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "published" | "archived";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Questions */
+            questions: components["schemas"]["QuestionOut"][];
+        };
+        /** TestSessionCreate */
+        TestSessionCreate: {
+            /** Test Id */
+            test_id: number;
+            /** Group Id */
+            group_id: number;
+        };
+        /** TestSessionMonitor */
+        TestSessionMonitor: {
+            /** Id */
+            id: number;
+            /** Test Id */
+            test_id: number;
+            /** Test Title */
+            test_title: string;
+            /** Group Id */
+            group_id: number;
+            /** Group Name */
+            group_name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "closed";
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /** Ends At */
+            ends_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Student Total */
+            student_total: number;
+            /** Attempts */
+            attempts: components["schemas"]["AttemptBrief"][];
+        };
+        /** TestSessionOut */
+        TestSessionOut: {
+            /** Id */
+            id: number;
+            /** Test Id */
+            test_id: number;
+            /** Test Title */
+            test_title: string;
+            /** Group Id */
+            group_id: number;
+            /** Group Name */
+            group_name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "closed";
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /** Ends At */
+            ends_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** TestUpdate */
+        TestUpdate: {
+            /** Title */
+            title: string;
+            /** Description */
+            description?: string | null;
+            /**
+             * Time Limit Sec
+             * @default 1800
+             */
+            time_limit_sec: number;
+            /**
+             * Shuffle Questions
+             * @default true
+             */
+            shuffle_questions: boolean;
+            /**
+             * Shuffle Options
+             * @default true
+             */
+            shuffle_options: boolean;
+            /** Questions Per Attempt */
+            questions_per_attempt?: number | null;
+            /**
+             * Show Result To Student
+             * @default true
+             */
+            show_result_to_student: boolean;
+            thresholds?: components["schemas"]["Thresholds"];
+            /** Questions */
+            questions?: components["schemas"]["QuestionIn"][];
+            /** Status */
+            status?: ("draft" | "published" | "archived") | null;
+        };
+        /**
+         * Thresholds
+         * @description Минимальный процент правильных для каждой оценки. Должно быть 5 > 4 > 3.
+         */
+        Thresholds: {
+            /**
+             * Five
+             * @default 90
+             */
+            five: number;
+            /**
+             * Four
+             * @default 75
+             */
+            four: number;
+            /**
+             * Three
+             * @default 60
+             */
+            three: number;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -744,6 +1542,281 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthOut"];
+                };
+            };
+        };
+    };
+    create_student_session_api_student_session_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudentSessionCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentSessionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_student_session_api_student_session_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    current_student_api_student_me_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentProfileOut"];
+                };
+            };
+        };
+    };
+    student_grades_api_student_grades_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GradeOut"][];
+                };
+            };
+        };
+    };
+    available_tests_api_student_available_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvailableTest"][];
+                };
+            };
+        };
+    };
+    start_or_resume_api_student_sessions__session_id__attempt_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttemptState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    attempt_state_api_student_attempts__attempt_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attempt_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttemptState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_answer_api_student_attempts__attempt_id__answers__question_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attempt_id: number;
+                question_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttemptState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_attempt_api_student_attempts__attempt_id__submit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attempt_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttemptState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    report_event_api_student_attempts__attempt_id__events_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attempt_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttemptState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -1587,6 +2660,360 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DashboardSummary"];
+                };
+            };
+        };
+    };
+    list_tests_api_tests_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestListItem"][];
+                };
+            };
+        };
+    };
+    create_test_api_tests_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_test_api_tests__test_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_test_api_tests__test_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_test_api_tests__test_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_sessions_api_tests_sessions_list_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestSessionOut"][];
+                };
+            };
+        };
+    };
+    launch_session_api_tests_sessions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestSessionCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestSessionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    session_monitor_api_tests_sessions__session_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestSessionMonitor"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    close_session_api_tests_sessions__session_id__close_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestSessionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    continue_attempt_api_tests_attempts__attempt_id__continue_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attempt_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    finish_attempt_api_tests_attempts__attempt_id__finish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attempt_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_time_api_tests_attempts__attempt_id__add_time_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attempt_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddTime"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

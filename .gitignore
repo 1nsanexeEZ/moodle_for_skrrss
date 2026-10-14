@@ -9,6 +9,8 @@ venv/
 *.egg-info/
 build/
 dist/
+**/bin/
+**/obj/
 
 # --- Node / web ---
 node_modules/

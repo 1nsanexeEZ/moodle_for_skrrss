@@ -1,9 +1,13 @@
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import CheckConstraint, ForeignKey, String, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from heimdall_server.models.base import Base, CreatedAtMixin
+
+if TYPE_CHECKING:
+    from heimdall_server.models.student import Student
 
 
 class Teacher(CreatedAtMixin, Base):
@@ -35,3 +39,17 @@ class TeacherSession(CreatedAtMixin, Base):
     ip: Mapped[str | None] = mapped_column(String(64))
 
     teacher: Mapped[Teacher] = relationship(back_populates="sessions")
+
+
+class StudentAppSession(CreatedAtMixin, Base):
+    __tablename__ = "student_app_sessions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    student_id: Mapped[int] = mapped_column(
+        ForeignKey("students.id", ondelete="CASCADE"), index=True
+    )
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime]
+    last_seen_at: Mapped[datetime]
+
+    student: Mapped["Student"] = relationship()

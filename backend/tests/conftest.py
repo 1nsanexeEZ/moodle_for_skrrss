@@ -51,6 +51,7 @@ def app(database_url: str, tmp_path_factory: pytest.TempPathFactory) -> FastAPI:
 @pytest.fixture(autouse=True)
 async def _clean_state(app: FastAPI) -> AsyncIterator[None]:
     app.state.login_limiter = FailureRateLimiter(max_failures=5, window_seconds=300)
+    app.state.student_login_limiter = FailureRateLimiter(max_failures=5, window_seconds=300)
     yield
     tables = ", ".join(f'"{t.name}"' for t in Base.metadata.sorted_tables)
     async with app.state.engine.begin() as conn:

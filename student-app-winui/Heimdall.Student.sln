@@ -1,0 +1,30 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Heimdall.Student", "src\Heimdall.Student\Heimdall.Student.csproj", "{B911F2E3-60B8-48D9-B212-7F3EFBC8A4C8}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Heimdall.Student.Core", "src\Heimdall.Student.Core\Heimdall.Student.Core.csproj", "{D6A02B56-2E38-4A2F-A581-EBF08C3FC958}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Heimdall.Student.Core.Tests", "tests\Heimdall.Student.Core.Tests\Heimdall.Student.Core.Tests.csproj", "{41869B88-6B34-470B-AF79-95BE4C29A3F3}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|x64 = Debug|x64
+		Release|x64 = Release|x64
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{B911F2E3-60B8-48D9-B212-7F3EFBC8A4C8}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{B911F2E3-60B8-48D9-B212-7F3EFBC8A4C8}.Debug|x64.Build.0 = Debug|Any CPU
+		{B911F2E3-60B8-48D9-B212-7F3EFBC8A4C8}.Release|x64.ActiveCfg = Release|Any CPU
+		{B911F2E3-60B8-48D9-B212-7F3EFBC8A4C8}.Release|x64.Build.0 = Release|Any CPU
+		{D6A02B56-2E38-4A2F-A581-EBF08C3FC958}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{D6A02B56-2E38-4A2F-A581-EBF08C3FC958}.Debug|x64.Build.0 = Debug|Any CPU
+		{D6A02B56-2E38-4A2F-A581-EBF08C3FC958}.Release|x64.ActiveCfg = Release|Any CPU
+		{D6A02B56-2E38-4A2F-A581-EBF08C3FC958}.Release|x64.Build.0 = Release|Any CPU
+		{41869B88-6B34-470B-AF79-95BE4C29A3F3}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{41869B88-6B34-470B-AF79-95BE4C29A3F3}.Debug|x64.Build.0 = Debug|Any CPU
+		{41869B88-6B34-470B-AF79-95BE4C29A3F3}.Release|x64.ActiveCfg = Release|Any CPU
+		{41869B88-6B34-470B-AF79-95BE4C29A3F3}.Release|x64.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal

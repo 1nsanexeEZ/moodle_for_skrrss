@@ -2,7 +2,7 @@
   "name": "heimdall-teacher-web",
   "private": true,
   "version": "0.1.0",
-  "description": "Heimdall — кабинет преподавателя (Piminov M.A. 333gr, Parshikov R.E. 333gr)",
+  "description": "Heimdall — кабинет преподавателя (Piminov M.A. 333gr, Parshikov R.E. 333gr, Ostrkov V.A. 333gr)",
   "type": "module",
   "scripts": {
     "dev": "vite",

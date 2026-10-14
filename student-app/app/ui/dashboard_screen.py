@@ -1,70 +1,176 @@
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
     QListWidget,
+    QListWidgetItem,
     QPushButton,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
 
+from app.models import AvailableTest, Grade, StudentSession
 from app.ui.styles import APP_STYLES
 
 
 class DashboardScreen(QWidget):
-    def __init__(self, app_window):
+    start_test = Signal(object)
+    refresh_requested = Signal()
+    logout_requested = Signal()
+
+    def __init__(self):
         super().__init__()
-        self.app_window = app_window
         self.setStyleSheet(APP_STYLES)
+        self.setObjectName("dashboardRoot")
 
-        self.main_layout = QVBoxLayout(self)
-        self.main_layout.setContentsMargins(24, 20, 24, 20)
-        self.main_layout.setSpacing(16)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(34, 26, 34, 30)
+        outer.setSpacing(18)
 
-        top = QHBoxLayout()
-        self.student_title = QLabel("Студент")
-        self.student_title.setStyleSheet("font-size: 28px; font-weight: 700;")
-        top.addWidget(self.student_title)
-        top.addStretch()
+        header = QHBoxLayout()
+        self.brand_icon = QLabel()
+        self.brand_icon.setFixedSize(46, 46)
+        header.addWidget(self.brand_icon)
+        heading = QVBoxLayout()
+        heading.setSpacing(1)
+        heading.addWidget(QLabel("Личный кабинет", objectName="pageTitle"))
+        heading.addWidget(QLabel("Heimdall · приложение студента", objectName="subtitle"))
+        header.addLayout(heading)
+        header.addStretch()
+        self.refresh_button = QPushButton("Обновить")
+        self.refresh_button.setObjectName("secondary")
+        self.refresh_button.clicked.connect(self.refresh_requested.emit)
+        header.addWidget(self.refresh_button)
         self.logout_button = QPushButton("Выйти")
-        self.logout_button.clicked.connect(self.app_window.logout)
-        top.addWidget(self.logout_button)
-        self.main_layout.addLayout(top)
+        self.logout_button.setObjectName("secondary")
+        self.logout_button.clicked.connect(self.logout_requested.emit)
+        header.addWidget(self.logout_button)
+        outer.addLayout(header)
 
-        info_card = QFrame()
-        info_card.setObjectName("card")
-        info_card_layout = QVBoxLayout(info_card)
-        info_card_layout.setContentsMargins(18, 14, 18, 14)
+        summary = QFrame(objectName="summaryCard")
+        summary_layout = QHBoxLayout(summary)
+        summary_layout.setContentsMargins(22, 17, 22, 17)
+        identity = QVBoxLayout()
+        identity.setSpacing(4)
+        identity.addWidget(QLabel("СТУДЕНТ", objectName="eyebrow"))
+        self.student_name = QLabel("—", objectName="pageTitle")
+        identity.addWidget(self.student_name)
+        self.group_label = QLabel("Группа —", objectName="subtitle")
+        identity.addWidget(self.group_label)
+        summary_layout.addLayout(identity)
+        summary_layout.addStretch()
+        self.grade_count = QLabel("0", objectName="gradeValue")
+        self.grade_count.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        summary_layout.addWidget(self.grade_count)
+        summary_layout.addWidget(QLabel("оценок", objectName="subtitle"))
+        outer.addWidget(summary)
 
-        self.info_label = QLabel()
-        self.info_label.setWordWrap(True)
-        self.info_label.setStyleSheet("line-height: 1.5; color: #cbd5e1;")
-        info_card_layout.addWidget(self.info_label)
-        self.main_layout.addWidget(info_card)
+        test_card = QFrame(objectName="gradeCard")
+        test_layout = QVBoxLayout(test_card)
+        test_layout.setContentsMargins(20, 16, 20, 14)
+        test_layout.setSpacing(8)
+        test_header = QHBoxLayout()
+        test_header.addWidget(QLabel("Доступные тесты", objectName="sectionTitle"))
+        test_header.addStretch()
+        self.test_hint = QLabel("", objectName="subtitle")
+        test_header.addWidget(self.test_hint)
+        test_layout.addLayout(test_header)
+        self.test_scroll = QScrollArea()
+        self.test_scroll.setWidgetResizable(True)
+        self.test_container = QWidget()
+        self.test_list_layout = QVBoxLayout(self.test_container)
+        self.test_list_layout.setContentsMargins(0, 0, 0, 0)
+        self.test_list_layout.setSpacing(8)
+        self.test_scroll.setWidget(self.test_container)
+        test_layout.addWidget(self.test_scroll, 1)
+        outer.addWidget(test_card, 1)
 
-        grades_label = QLabel("Оценки")
-        grades_label.setStyleSheet("font-size: 18px; font-weight: 700;")
-        self.main_layout.addWidget(grades_label)
-
+        grades_card = QFrame(objectName="gradeCard")
+        grades_layout = QVBoxLayout(grades_card)
+        grades_layout.setContentsMargins(20, 14, 20, 12)
+        grades_layout.setSpacing(8)
+        grades_layout.addWidget(QLabel("Последние оценки", objectName="sectionTitle"))
         self.grades_list = QListWidget()
-        self.main_layout.addWidget(self.grades_list)
+        self.grades_list.setMaximumHeight(160)
+        grades_layout.addWidget(self.grades_list)
+        outer.addWidget(grades_card)
 
-    def render(self, session, grades):
-        self.student_title.setText(session.full_name)
-        self.info_label.setText(
-            f"Группа: {session.group_name}\n"
-            f"Код доступа: {session.code}\n"
-            f"ID студента: {session.student_id}"
-        )
+        self.status_label = QLabel("Готово", objectName="subtitle")
+        outer.addWidget(self.status_label)
 
+    def set_icon(self, pixmap) -> None:
+        self.brand_icon.setPixmap(pixmap)
+
+    def render(
+        self, session: StudentSession, tests: list[AvailableTest], grades: list[Grade]
+    ) -> None:
+        self.student_name.setText(session.full_name)
+        self.group_label.setText(f"Группа {session.group_name}")
+        self.grade_count.setText(str(len(grades)))
+        self.set_tests(tests)
+        self.set_status("Данные обновлены")
         self.grades_list.clear()
         if not grades:
-            self.grades_list.addItem("Оценок пока нет")
+            empty = QListWidgetItem("Оценок пока нет")
+            empty.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            empty.setFlags(empty.flags() & ~Qt.ItemFlag.ItemIsEnabled)
+            self.grades_list.addItem(empty)
+        else:
+            for grade in grades[:5]:
+                text = f"{grade.value}  ·  {grade.title}"
+                item = QListWidgetItem(text)
+                if grade.comment:
+                    item.setToolTip(grade.comment)
+                self.grades_list.addItem(item)
+
+    def set_tests(self, tests: list[AvailableTest]) -> None:
+        while self.test_list_layout.count():
+            item = self.test_list_layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+
+        if not tests:
+            self.test_hint.setText("")
+            empty = QLabel("Пока нет тестов, запущенных для вашей группы.")
+            empty.setObjectName("emptyState")
+            empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.test_list_layout.addWidget(empty)
             return
 
-        for grade in grades:
-            text = (
-                f"[{grade['value']}] {grade['title']} — "
-                f"{grade['source_type']}"
-            )
-            self.grades_list.addItem(text)
+        self.test_hint.setText(f"{len(tests)} доступно")
+        for test in tests:
+            card = QFrame()
+            card.setObjectName("formCard")
+            row = QHBoxLayout(card)
+            row.setContentsMargins(14, 10, 14, 10)
+            details = QVBoxLayout()
+            details.setSpacing(3)
+            details.addWidget(QLabel(test.test_title, objectName="sectionTitle"))
+            description = test.description or f"{test.question_count} вопросов"
+            if test.attempt_status == "in_progress":
+                description += " · можно продолжить"
+            elif test.attempt_status == "locked":
+                description += " · ожидайте преподавателя"
+            details.addWidget(QLabel(description, objectName="subtitle"))
+            row.addLayout(details, 1)
+            if test.attempt_status in ("submitted", "timed_out", "annulled"):
+                button_text = "Посмотреть результат"
+            elif test.attempt_status == "in_progress":
+                button_text = "Продолжить"
+            else:
+                button_text = "Начать тест"
+            button = QPushButton(button_text)
+            button.setEnabled(True)
+            if test.attempt_status == "locked":
+                button.setText("Ожидать решения")
+            button.clicked.connect(lambda _checked=False, t=test: self.start_test.emit(t))
+            row.addWidget(button)
+            self.test_list_layout.addWidget(card)
+        self.test_list_layout.addStretch()
+
+    def set_status(self, text: str, is_error: bool = False) -> None:
+        self.status_label.setText(text)
+        self.status_label.setStyleSheet("color: #b54748;" if is_error else "")

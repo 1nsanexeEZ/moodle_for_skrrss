@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>Heimdall.Student</RootNamespace>
+    <AssemblyName>Heimdall.Student.Core</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Heimdall.Student\Models\*.cs" Link="Models\%(Filename)%(Extension)" />
+    <Compile Include="..\Heimdall.Student\Services\HeimdallApiClient.cs" Link="Services\HeimdallApiClient.cs" />
+    <Compile Include="..\Heimdall.Student\Services\ServerDiscovery.cs" Link="Services\ServerDiscovery.cs" />
+  </ItemGroup>
+</Project>

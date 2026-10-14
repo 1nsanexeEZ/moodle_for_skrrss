@@ -9,7 +9,15 @@ import random
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from heimdall_server.models import Grade, Group, Student, Teacher
+from heimdall_server.models import (
+    Grade,
+    Group,
+    Question,
+    QuestionOption,
+    Student,
+    Teacher,
+    Test,
+)
 from heimdall_server.security import hash_password
 from heimdall_server.services.codes import generate_unique_codes
 
@@ -51,6 +59,85 @@ GRADE_TITLES = [
     "Контрольная: распространение радиоволн",
 ]
 
+# Готовый тест для показа: уже опубликован, его можно сразу запустить для группы.
+DEMO_TEST_TITLE = "Основы радиосвязи"
+DEMO_TEST_QUESTIONS = [
+    {
+        "type": "single",
+        "text": "Что характеризует коэффициент стоячей волны (КСВ)?",
+        "options": [
+            ("Согласование антенны с фидером", True),
+            ("Несущую частоту передатчика", False),
+            ("Глубину модуляции", False),
+            ("Девиацию частоты", False),
+        ],
+    },
+    {
+        "type": "multiple",
+        "text": "Какие из перечисленных диапазонов относятся к коротким волнам (КВ)?",
+        "options": [
+            ("Диапазон 40 метров", True),
+            ("Диапазон 20 метров", True),
+            ("Диапазон 2 метра", False),
+            ("Диапазон 80 метров", True),
+        ],
+    },
+    {
+        "type": "text",
+        "text": "Как называется вид модуляции с изменением амплитуды несущей? (аббревиатура)",
+        "accepted": ["АМ", "AM", "амплитудная модуляция"],
+    },
+    {
+        "type": "number",
+        "text": "Чему равна длина волны (в метрах) при частоте 100 МГц? Скорость света 3·10⁸ м/с.",
+        "number_value": 3.0,
+        "tolerance": 5.0,
+        "tolerance_mode": "percent",
+    },
+    {
+        "type": "single",
+        "text": "Каким прибором измеряют мощность радиосигнала в тракте?",
+        "options": [
+            ("Ваттметр проходящей мощности", True),
+            ("Частотомер", False),
+            ("Осциллограф", False),
+        ],
+    },
+]
+
+
+async def _seed_demo_test(db: AsyncSession) -> str | None:
+    if await db.scalar(select(Test).where(Test.title == DEMO_TEST_TITLE)):
+        return "демо-тест уже есть — пропущен"
+    test = Test(
+        title=DEMO_TEST_TITLE,
+        description="Короткий тест по основам радиосвязи. Опубликован, можно запускать для группы.",
+        time_limit_sec=900,
+        shuffle_questions=True,
+        shuffle_options=True,
+        show_result_to_student=True,
+        status="published",
+        questions=[
+            Question(
+                position=position,
+                type=q["type"],
+                text=q["text"],
+                points=1,
+                accepted_answers=q.get("accepted"),
+                number_value=q.get("number_value"),
+                tolerance=q.get("tolerance"),
+                tolerance_mode=q.get("tolerance_mode", "abs"),
+                options=[
+                    QuestionOption(position=i, text=text, is_correct=is_correct)
+                    for i, (text, is_correct) in enumerate(q.get("options", []))
+                ],
+            )
+            for position, q in enumerate(DEMO_TEST_QUESTIONS)
+        ],
+    )
+    db.add(test)
+    return f"создан демо-тест «{DEMO_TEST_TITLE}» ({len(DEMO_TEST_QUESTIONS)} вопросов)"
+
 
 async def seed_demo(db: AsyncSession) -> str:
     rng = random.Random(333)
@@ -85,6 +172,9 @@ async def seed_demo(db: AsyncSession) -> str:
                 value = rng.choices([5, 4, 3, 2], weights=[4, 4, 2, 1])[0]
                 db.add(Grade(student_id=student.id, value=value, title=title))
         messages.append(f"группа {group_name}: {len(names)} студентов")
+
+    if (test_message := await _seed_demo_test(db)) is not None:
+        messages.append(test_message)
 
     await db.commit()
     return "; ".join(messages)
