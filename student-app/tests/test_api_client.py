@@ -80,6 +80,34 @@ class RouterHandler(BaseHTTPRequestHandler):
         pass
 
 
+class Uhp20xHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.server.paths.append(self.path)
+        if self.path == "/ss40?dJ=1":
+            body = b"""
+                <html><body>
+                SW: UHP-20X Software Ver: 3.5.0.43 Profile: UP
+                </body></html>
+            """
+        elif self.path == "/ss37":
+            body = b"""
+                <html><body>
+                Mode: SCPC modem State: Operation Identification Inroute: 0
+                </body></html>
+            """
+        else:
+            self.send_error(404)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *_args):
+        pass
+
+
 def _run_request(start_request) -> tuple[object | None, str | None]:
     QCoreApplication.instance() or QCoreApplication([])
     loop = QEventLoop()
@@ -175,6 +203,33 @@ def test_router_client_fetches_json_without_blocking_the_ui():
         assert error is None
         assert data == {"device": "test-simulator", "sample": 7}
         assert server.path == "/status"
+        client.deleteLater()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+
+
+def test_uhp20x_client_reads_only_captured_status_pages():
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Uhp20xHandler)
+    server.paths = []
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        client = RouterClient(
+            f"http://127.0.0.1:{server.server_port}",
+            protocol="uhp20x",
+        )
+        data, error = _run_request(client.fetch_status)
+        assert error is None
+        assert data["protocol"] == "uhp20x"
+        assert data["device_model"] == "UHP-20X"
+        assert data["software_version"] == "3.5.0.43"
+        assert data["mode"] == "SCPC modem"
+        assert data["unit_state"] == "Operation"
+        assert data["profile_state"] == "UP"
+        assert data["inroute"] == "0"
+        assert set(server.paths) == {"/ss40?dJ=1", "/ss37"}
         client.deleteLater()
     finally:
         server.shutdown()

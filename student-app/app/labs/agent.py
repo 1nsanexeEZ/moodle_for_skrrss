@@ -100,10 +100,12 @@ class LabAgent(QObject):
             event_type = "router_unreachable"
             observation = {"error": router_error[:500]}
         elif payload is not None:
+            event_type = (
+                "uhp_status" if payload.get("protocol") == "uhp20x" else "router_observation"
+            )
             self.status_changed.emit(
                 "Состояние устройства получено; отправляем отчёт преподавателю."
             )
-            event_type = "router_observation"
             observation = payload
         else:
             self.status_changed.emit("Устройство вернуло пустое состояние.")

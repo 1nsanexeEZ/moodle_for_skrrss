@@ -10,7 +10,10 @@ from heimdall_server.models import LabLaunch, LabObservation, LabPair, LabPartic
 from heimdall_server.schemas.labs import LabCommandOut, LabObservationIn
 
 router = APIRouter(prefix="/student/labs", tags=["Приложение студента: лабораторные"])
-LAB_TITLES = {"uhp-200-link-setup": "Настройка спутникового модема UHP-200"}
+LAB_TITLES = {
+    "uhp-20x-link-setup": "Проверка пары спутниковых модемов UHP-20X",
+    "uhp-200-link-setup": "Проверка пары спутниковых модемов UHP-20X",
+}
 
 
 async def _participant_for_launch(

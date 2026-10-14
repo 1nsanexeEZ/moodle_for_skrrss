@@ -11,6 +11,9 @@ DEFAULT_SERVER_PORT: Final = 8000
 LAB_ROUTER_URL: Final = os.environ.get("HEIMDALL_LAB_ROUTER_URL", "http://127.0.0.1:8765").rstrip(
     "/"
 )
+LAB_DEVICE_PROTOCOL: Final = (
+    os.environ.get("HEIMDALL_LAB_DEVICE_PROTOCOL", "simulator").strip().lower()
+)
 
 # Автопоиск сервера в локальной сети (см. app/discovery.py и backend discovery.py).
 DISCOVERY_PORT: Final = 41333

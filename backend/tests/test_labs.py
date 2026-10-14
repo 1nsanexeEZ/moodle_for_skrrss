@@ -52,8 +52,8 @@ async def test_teacher_can_start_lab_with_selected_pairs_and_students_receive_co
     group_id, students = await _make_group(app)
     catalog = await teacher_client.get("/api/labs/catalog")
     assert catalog.status_code == 200
-    assert catalog.json()[0]["key"] == "uhp-200-link-setup"
-    assert catalog.json()[0]["integration_status"] == "simulator"
+    assert catalog.json()[0]["key"] == "uhp-20x-link-setup"
+    assert catalog.json()[0]["integration_status"] == "read_only"
 
     roster = await teacher_client.get(f"/api/labs/groups/{group_id}/students")
     assert roster.status_code == 200
@@ -62,7 +62,7 @@ async def test_teacher_can_start_lab_with_selected_pairs_and_students_receive_co
     launch = await teacher_client.post(
         "/api/labs/launches",
         json={
-            "lab_key": "uhp-200-link-setup",
+            "lab_key": "uhp-20x-link-setup",
             "group_id": group_id,
             "pairs": [{"student_ids": [students[0]["id"], students[1]["id"]]}],
         },
@@ -76,7 +76,7 @@ async def test_teacher_can_start_lab_with_selected_pairs_and_students_receive_co
     conflicting_launch = await teacher_client.post(
         "/api/labs/launches",
         json={
-            "lab_key": "uhp-200-link-setup",
+            "lab_key": "uhp-20x-link-setup",
             "group_id": group_id,
             "pairs": [{"student_ids": [students[0]["id"], students[2]["id"]]}],
         },
@@ -137,7 +137,7 @@ async def test_lab_launch_rejects_duplicate_or_foreign_group_students(
     duplicate = await teacher_client.post(
         "/api/labs/launches",
         json={
-            "lab_key": "uhp-200-link-setup",
+            "lab_key": "uhp-20x-link-setup",
             "group_id": group_id,
             "pairs": [
                 {"student_ids": [students[0]["id"], students[1]["id"]]},
@@ -150,7 +150,7 @@ async def test_lab_launch_rejects_duplicate_or_foreign_group_students(
     foreign_group = await teacher_client.post(
         "/api/labs/launches",
         json={
-            "lab_key": "uhp-200-link-setup",
+            "lab_key": "uhp-20x-link-setup",
             "group_id": group_id,
             "pairs": [{"student_ids": [students[0]["id"], 999999]}],
         },
@@ -159,3 +159,73 @@ async def test_lab_launch_rejects_duplicate_or_foreign_group_students(
 
     unpaired = await teacher_client.get("/api/student/labs/command")
     assert unpaired.status_code == 401
+
+
+async def test_uhp_status_is_visible_for_both_pair_members_without_claiming_link(
+    teacher_client: AsyncClient, app
+) -> None:
+    group_id, students = await _make_group(app, student_count=2)
+    launch = await teacher_client.post(
+        "/api/labs/launches",
+        json={
+            "lab_key": "uhp-20x-link-setup",
+            "group_id": group_id,
+            "pairs": [{"student_ids": [student["id"] for student in students]}],
+        },
+    )
+    assert launch.status_code == 201, launch.text
+    launch_id = launch.json()["id"]
+
+    invalid_status = await teacher_client.post(
+        f"/api/student/labs/launches/{launch_id}/observations",
+        headers=await _student_headers(teacher_client, students[0]),
+        json={"event_type": "uhp_status", "payload": {"device_model": "UHP-20X"}},
+    )
+    assert invalid_status.status_code == 422
+
+    for student in students:
+        report = await teacher_client.post(
+            f"/api/student/labs/launches/{launch_id}/observations",
+            headers=await _student_headers(teacher_client, student),
+            json={
+                "event_type": "uhp_status",
+                "payload": {
+                    "protocol": "uhp20x",
+                    "device_model": "UHP-20X",
+                    "software_version": "3.5.0.43",
+                    "mode": "SCPC modem",
+                    "unit_state": "Operation",
+                    "profile_state": "UP",
+                    "inroute": "0",
+                    "observed_at": datetime.now(UTC).isoformat(),
+                },
+            },
+        )
+        assert report.status_code == 202, report.text
+
+    monitor = await teacher_client.get(f"/api/labs/launches/{launch_id}")
+    pair = monitor.json()["pairs"][0]
+    assert pair["stage"] == "both_reports_operational"
+    assert pair["status"] == "monitoring"
+    assert all(member["device_status"]["device_model"] == "UHP-20X" for member in pair["members"])
+
+    async with app.state.sessionmaker() as db:
+        participant = await db.scalar(
+            select(LabParticipant).where(LabParticipant.student_id == students[0]["id"])
+        )
+        assert participant is not None
+        participant.last_seen_at = datetime.now(UTC) - timedelta(seconds=20)
+        await db.commit()
+    stale_monitor = await teacher_client.get(f"/api/labs/launches/{launch_id}")
+    assert stale_monitor.json()["pairs"][0]["stage"] != "both_reports_operational"
+
+    client_failure = await teacher_client.post(
+        f"/api/student/labs/launches/{launch_id}/observations",
+        headers=await _student_headers(teacher_client, students[0]),
+        json={"event_type": "router_unreachable", "payload": {"error": "device offline"}},
+    )
+    assert client_failure.status_code == 202
+    failed_monitor = await teacher_client.get(f"/api/labs/launches/{launch_id}")
+    failed_members = failed_monitor.json()["pairs"][0]["members"]
+    assert failed_members[0]["device_status"] is None
+    assert failed_monitor.json()["pairs"][0]["stage"] != "both_reports_operational"

@@ -24,6 +24,7 @@ const STAGE_LABELS: Record<string, string> = {
   waiting_for_client: "Ожидание подключения",
   client_connected: "Клиент подключён",
   observation_received: "Получены данные симулятора",
+  both_reports_operational: "Оба отчёта: Operation + UP · связь не доказана",
 }
 
 export function LabMonitorPage() {
@@ -123,7 +124,19 @@ export function LabMonitorPage() {
                       key={member.student_id}
                       className="flex items-center justify-between gap-2"
                     >
-                      <span className="truncate text-sm font-medium">{member.full_name}</span>
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-medium">
+                          {member.full_name}
+                        </span>
+                        {member.device_status && (
+                          <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                            {member.device_status.device_model} · {member.device_status.unit_state}
+                            {member.device_status.profile_state
+                              ? ` · профиль ${member.device_status.profile_state}`
+                              : ""}
+                          </span>
+                        )}
+                      </span>
                       <span className="shrink-0 text-xs text-muted-foreground">
                         {!active
                           ? member.last_seen_at

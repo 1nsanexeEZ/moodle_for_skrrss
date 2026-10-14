@@ -1061,9 +1061,9 @@ export interface components {
         LabCatalogItem: {
             /**
              * Key
-             * @constant
+             * @enum {string}
              */
-            key: "uhp-200-link-setup";
+            key: "uhp-20x-link-setup" | "uhp-200-link-setup";
             /** Title */
             title: string;
             /** Description */
@@ -1072,9 +1072,9 @@ export interface components {
             equipment: string;
             /**
              * Integration Status
-             * @constant
+             * @enum {string}
              */
-            integration_status: "simulator";
+            integration_status: "simulator" | "read_only";
         };
         /** LabCommandOut */
         LabCommandOut: {
@@ -1082,9 +1082,9 @@ export interface components {
             launch_id: number;
             /**
              * Lab Key
-             * @constant
+             * @enum {string}
              */
-            lab_key: "uhp-200-link-setup";
+            lab_key: "uhp-20x-link-setup" | "uhp-200-link-setup";
             /** Lab Title */
             lab_title: string;
             /** Pair Id */
@@ -1112,9 +1112,9 @@ export interface components {
         LabLaunchCreate: {
             /**
              * Lab Key
-             * @constant
+             * @enum {string}
              */
-            lab_key: "uhp-200-link-setup";
+            lab_key: "uhp-20x-link-setup" | "uhp-200-link-setup";
             /** Group Id */
             group_id: number;
             /** Pairs */
@@ -1126,9 +1126,9 @@ export interface components {
             id: number;
             /**
              * Lab Key
-             * @constant
+             * @enum {string}
              */
-            lab_key: "uhp-200-link-setup";
+            lab_key: "uhp-20x-link-setup" | "uhp-200-link-setup";
             /** Lab Title */
             lab_title: string;
             /** Group Id */
@@ -1160,6 +1160,7 @@ export interface components {
             last_seen_at: string | null;
             /** Is Online */
             is_online: boolean;
+            device_status?: components["schemas"]["UhpDeviceStatus"] | null;
         };
         /** LabObservationIn */
         LabObservationIn: {
@@ -1768,6 +1769,34 @@ export interface components {
              * @default 60
              */
             three: number;
+        };
+        /** UhpDeviceStatus */
+        UhpDeviceStatus: {
+            /**
+             * Protocol
+             * @constant
+             */
+            protocol: "uhp20x";
+            /**
+             * Device Model
+             * @constant
+             */
+            device_model: "UHP-20X";
+            /** Software Version */
+            software_version: string;
+            /** Mode */
+            mode: string;
+            /** Unit State */
+            unit_state: string;
+            /** Profile State */
+            profile_state?: string | null;
+            /** Inroute */
+            inroute?: string | null;
+            /**
+             * Observed At
+             * Format: date-time
+             */
+            observed_at: string;
         };
         /** ValidationError */
         ValidationError: {

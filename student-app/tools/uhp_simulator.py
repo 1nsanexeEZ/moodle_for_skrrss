@@ -1,4 +1,4 @@
-"""Локальный HTTP-симулятор статуса UHP-200 для проверки клиентского цикла."""
+"""Локальный HTTP-симулятор Heimdall для проверки клиентского цикла без UHP-эмуляции."""
 
 import argparse
 import json
@@ -23,7 +23,7 @@ class SimulatorHandler(BaseHTTPRequestHandler):
             sequence = next(_sequence)
         body = json.dumps(
             {
-                "device": "UHP-200-simulator",
+                "device": "Heimdall-lab-simulator",
                 "state": "simulated",
                 "sample_sequence": sequence,
                 "observed_at_unix": time(),
@@ -48,7 +48,7 @@ def main() -> None:
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     server = ThreadingHTTPServer((args.host, args.port), SimulatorHandler)
-    logging.info("UHP-200 simulator listening on http://%s:%s/status", args.host, args.port)
+    logging.info("Heimdall lab simulator listening on http://%s:%s/status", args.host, args.port)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

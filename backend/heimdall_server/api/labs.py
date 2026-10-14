@@ -21,25 +21,26 @@ from heimdall_server.schemas.labs import (
     LabMemberOut,
     LabPairOut,
     LabStudentOut,
+    UhpDeviceStatus,
 )
 
 router = APIRouter(prefix="/labs", tags=["Лабораторные"], dependencies=teacher_required)
 
 LAB_CATALOG = (
     LabCatalogItem(
-        key="uhp-200-link-setup",
-        title="Настройка спутникового модема UHP-200",
+        key="uhp-20x-link-setup",
+        title="Проверка пары спутниковых модемов UHP-20X",
         description=(
-            "Учебная лабораторная по работе с оборудованием UHP-200. "
-            "Пока доступна только интеграция с симулятором; интерфейс устройства "
-            "будет уточнён по руководству и при доступе к оборудованию."
+            "Только чтение состояния двух модемов по подтверждённым страницам веб-интерфейса. "
+            "Связь между модемами автоматически пока не подтверждается."
         ),
-        equipment="UHP-200",
-        integration_status="simulator",
+        equipment="UHP-20X (прошивка из предоставленного pcapng)",
+        integration_status="read_only",
     ),
 )
 
 _LABS_BY_KEY = {lab.key: lab for lab in LAB_CATALOG}
+_LABS_BY_KEY["uhp-200-link-setup"] = LAB_CATALOG[0]
 CLIENT_ONLINE_WINDOW = timedelta(seconds=15)
 
 
@@ -78,6 +79,34 @@ async def _load_launch(db: DbSession, launch_id: int) -> LabLaunchOut:
         .group_by(LabObservation.pair_id)
     )
     observations = dict(counts.all())
+    latest_statuses = (
+        select(
+            LabObservation.student_id.label("student_id"),
+            LabObservation.payload.label("payload"),
+            func.row_number()
+            .over(
+                partition_by=LabObservation.student_id,
+                order_by=(LabObservation.created_at.desc(), LabObservation.id.desc()),
+            )
+            .label("position"),
+            LabObservation.event_type.label("event_type"),
+        )
+        .join(LabPair, LabPair.id == LabObservation.pair_id)
+        .where(LabPair.launch_id == launch_id)
+        .subquery()
+    )
+    status_rows = await db.execute(
+        select(
+            latest_statuses.c.student_id,
+            latest_statuses.c.payload,
+            latest_statuses.c.event_type,
+        ).where(latest_statuses.c.position == 1)
+    )
+    device_statuses = {
+        student_id: UhpDeviceStatus.model_validate(payload)
+        for student_id, payload, event_type in status_rows
+        if event_type == "uhp_status"
+    }
     now = datetime.now(UTC)
     lab = _LABS_BY_KEY.get(launch.lab_key)
     if lab is None:
@@ -107,7 +136,20 @@ async def _load_launch(db: DbSession, launch_id: int) -> LabLaunchOut:
                     )
                     else "waiting"
                 ),
-                stage=pair.stage,
+                stage=(
+                    "both_reports_operational"
+                    if len(pair.members) == 2
+                    and all(
+                        (device_status := device_statuses.get(member.student_id)) is not None
+                        and member.last_seen_at is not None
+                        and now - member.last_seen_at <= CLIENT_ONLINE_WINDOW
+                        and device_status.unit_state.casefold() == "operation"
+                        and device_status.profile_state is not None
+                        and device_status.profile_state.casefold() == "up"
+                        for member in pair.members
+                    )
+                    else pair.stage
+                ),
                 last_report_at=pair.last_report_at,
                 observation_count=observations.get(pair.id, 0),
                 members=[
@@ -120,6 +162,7 @@ async def _load_launch(db: DbSession, launch_id: int) -> LabLaunchOut:
                             and member.last_seen_at is not None
                             and now - member.last_seen_at <= CLIENT_ONLINE_WINDOW
                         ),
+                        device_status=device_statuses.get(member.student_id),
                     )
                     for member in sorted(pair.members, key=lambda item: item.student_id)
                 ],

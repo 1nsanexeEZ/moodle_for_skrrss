@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 
-LabKey = Literal["uhp-200-link-setup"]
+LabKey = Literal["uhp-20x-link-setup", "uhp-200-link-setup"]
 StudentName = Annotated[str, StringConstraints(max_length=302)]
 
 
@@ -13,7 +13,7 @@ class LabCatalogItem(BaseModel):
     title: str
     description: str
     equipment: str
-    integration_status: Literal["simulator"]
+    integration_status: Literal["simulator", "read_only"]
 
 
 class LabStudentOut(BaseModel):
@@ -38,11 +38,23 @@ class LabLaunchCreate(BaseModel):
         return self
 
 
+class UhpDeviceStatus(BaseModel):
+    protocol: Literal["uhp20x"]
+    device_model: Literal["UHP-20X"]
+    software_version: Annotated[str, StringConstraints(min_length=1, max_length=40)]
+    mode: Annotated[str, StringConstraints(min_length=1, max_length=40)]
+    unit_state: Annotated[str, StringConstraints(min_length=1, max_length=40)]
+    profile_state: Annotated[str | None, StringConstraints(min_length=1, max_length=40)] = None
+    inroute: Annotated[str | None, StringConstraints(min_length=1, max_length=40)] = None
+    observed_at: datetime
+
+
 class LabMemberOut(BaseModel):
     student_id: int
     full_name: StudentName
     last_seen_at: datetime | None
     is_online: bool
+    device_status: UhpDeviceStatus | None = None
 
 
 class LabPairOut(BaseModel):
@@ -83,6 +95,12 @@ class LabObservationIn(BaseModel):
         if len(serialized) > 16_384:
             raise ValueError("Отчёт превышает 16 КиБ")
         return payload
+
+    @model_validator(mode="after")
+    def _validate_uhp_status(self) -> "LabObservationIn":
+        if self.event_type == "uhp_status":
+            UhpDeviceStatus.model_validate(self.payload)
+        return self
 
 
 class LabCommandOut(BaseModel):

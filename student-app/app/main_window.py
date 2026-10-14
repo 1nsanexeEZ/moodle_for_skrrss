@@ -167,7 +167,14 @@ class HeimdallStudentWindow(QWidget):
         self.stack.setCurrentWidget(self.dashboard_screen)
         self.dashboard_refresh_timer.start()
         if self.api_client is not None and self.lab_agent is None:
-            self.lab_agent = LabAgent(self.api_client, parent=self)
+            try:
+                self.lab_agent = LabAgent(self.api_client, parent=self)
+            except ValueError as error:
+                self.dashboard_screen.set_status(
+                    f"Не удалось запустить лабораторный клиент: {error}",
+                    is_error=True,
+                )
+                return
             self.lab_agent.status_changed.connect(self.dashboard_screen.set_status)
             self.lab_agent.start()
 
