@@ -39,7 +39,7 @@
 
 ```bash
 cd teacher-web && npm install && npm run build
-cd ../backend && uv sync && uv run heimdall-server seed-demo && uv run heimdall-server gui
+cd ../backend && uv sync && uv run heimdall-server gui
 ```
 
 Откроется окно «Heimdall Server», а кабинет — в браузере. Для разработки фронтенда с горячей перезагрузкой вместо `gui` запустите `uv run heimdall-server run`, а в `teacher-web` — `npm run dev`:
