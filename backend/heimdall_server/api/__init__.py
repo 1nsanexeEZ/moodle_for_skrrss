@@ -5,7 +5,9 @@ from heimdall_server.api import (
     dashboard,
     groups,
     imports,
+    labs,
     student_app,
+    student_labs,
     student_tests,
     students,
     system,
@@ -16,9 +18,11 @@ api_router = APIRouter()
 api_router.include_router(system.router)
 api_router.include_router(student_app.router)
 api_router.include_router(student_tests.router)
+api_router.include_router(student_labs.router)
 api_router.include_router(auth.router)
 api_router.include_router(groups.router)
 api_router.include_router(students.router)
 api_router.include_router(imports.router)
 api_router.include_router(dashboard.router)
 api_router.include_router(tests.router)
+api_router.include_router(labs.router)

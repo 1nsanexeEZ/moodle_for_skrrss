@@ -1,5 +1,5 @@
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { BookOpen, CalendarRange, FlaskConical } from "lucide-react"
+import { BookOpen, CalendarRange } from "lucide-react"
 import { createBrowserRouter, RouterProvider } from "react-router"
 
 import { AppLayout } from "@/components/layout/AppLayout"
@@ -10,7 +10,7 @@ import { AboutPage } from "@/features/about/AboutPage"
 import { authKeys } from "@/features/auth/api"
 import { LoginPage } from "@/features/auth/LoginPage"
 import { RequireAuth } from "@/features/auth/RequireAuth"
-import { SetupPage } from "@/features/auth/SetupPage"
+import { RegisterPage } from "@/features/auth/RegisterPage"
 import { DashboardPage } from "@/features/dashboard/DashboardPage"
 import { GroupPage } from "@/features/groups/GroupPage"
 import { GroupsPage } from "@/features/groups/GroupsPage"
@@ -19,6 +19,8 @@ import { NotFoundPage } from "@/features/misc/NotFoundPage"
 import { PrintCodesPage } from "@/features/print/PrintCodesPage"
 import { SettingsPage } from "@/features/settings/SettingsPage"
 import { StudentPage } from "@/features/students/StudentPage"
+import { LabMonitorPage } from "@/features/labs/LabMonitorPage"
+import { LabsPage } from "@/features/labs/LabsPage"
 import { MonitorPage } from "@/features/tests/MonitorPage"
 import { SessionsPage } from "@/features/tests/SessionsPage"
 import { TestEditorPage } from "@/features/tests/TestEditorPage"
@@ -47,7 +49,7 @@ const queryClient = new QueryClient({
 })
 
 const router = createBrowserRouter([
-  { path: "/setup", element: <SetupPage /> },
+  { path: "/register", element: <RegisterPage /> },
   { path: "/login", element: <LoginPage /> },
   {
     element: <RequireAuth />,
@@ -65,22 +67,8 @@ const router = createBrowserRouter([
           { path: "tests/sessions", element: <SessionsPage /> },
           { path: "tests/sessions/:sessionId", element: <MonitorPage /> },
           { path: "tests/:testId", element: <TestEditorPage /> },
-          {
-            path: "labs",
-            element: (
-              <ComingSoonPage
-                icon={FlaskConical}
-                title="Лабораторные"
-                description="Лабораторные работы с автоматической проверкой"
-                features={[
-                  "Шаги лабораторной: студент вводит полученное значение — частоту, КСВ, затухание",
-                  "Проверка чисел с допуском (абсолютным или в %) и текста",
-                  "Например: «Измерьте резонансную частоту контура, МГц» — верно в пределах ±0,5 %",
-                  "Результаты сразу видны в дашборде пары",
-                ]}
-              />
-            ),
-          },
+          { path: "labs", element: <LabsPage /> },
+          { path: "labs/launches/:launchId", element: <LabMonitorPage /> },
           {
             path: "plans",
             element: (

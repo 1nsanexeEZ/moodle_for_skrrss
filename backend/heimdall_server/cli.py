@@ -76,56 +76,50 @@ def cmd_db(args: argparse.Namespace) -> None:
         print(pg.start())
 
 
-def cmd_reset_password(_: argparse.Namespace) -> None:
+def cmd_reset_password(args: argparse.Namespace) -> None:
     from sqlalchemy import delete, select
 
     from heimdall_server.db import create_engine, create_sessionmaker
     from heimdall_server.models import Teacher, TeacherSession
     from heimdall_server.security import hash_password
 
-    password = getpass.getpass("Новый пароль преподавателя (не менее 8 символов): ")
-    if len(password) < 8:
-        sys.exit("Пароль слишком короткий")
-    if getpass.getpass("Повторите пароль: ") != password:
-        sys.exit("Пароли не совпадают")
+    async def find_teacher(db) -> Teacher:
+        if args.login:
+            teacher = await db.scalar(select(Teacher).where(Teacher.login == args.login))
+            if teacher is None:
+                sys.exit(f"Преподаватель с логином «{args.login}» не найден")
+            return teacher
+        teachers = list(await db.scalars(select(Teacher).order_by(Teacher.login)))
+        if not teachers:
+            sys.exit("Аккаунтов преподавателей ещё нет — зарегистрируйтесь в кабинете")
+        if len(teachers) > 1:
+            logins = ", ".join(t.login for t in teachers)
+            sys.exit(f"Преподавателей несколько, укажите логин: --login <логин> ({logins})")
+        return teachers[0]
 
-    async def reset() -> str | None:
+    async def reset() -> str:
         engine = create_engine(resolve_database_url(get_settings()))
         try:
             async with create_sessionmaker(engine)() as db:
-                teacher = await db.scalar(select(Teacher))
-                if teacher is None:
-                    return None
+                teacher = await find_teacher(db)
+                password = getpass.getpass(
+                    f"Новый пароль для «{teacher.login}» (не менее 8 символов): "
+                )
+                if len(password) < 8:
+                    sys.exit("Пароль слишком короткий")
+                if getpass.getpass("Повторите пароль: ") != password:
+                    sys.exit("Пароли не совпадают")
                 teacher.password_hash = hash_password(password)
-                await db.execute(delete(TeacherSession))
+                await db.execute(
+                    delete(TeacherSession).where(TeacherSession.teacher_id == teacher.id)
+                )
                 await db.commit()
                 return teacher.login
         finally:
             await engine.dispose()
 
     login = asyncio.run(reset())
-    if login is None:
-        sys.exit("Аккаунт преподавателя ещё не создан — откройте кабинет и пройдите настройку")
-    print(f"Пароль для «{login}» изменён, все сессии завершены")
-
-
-def cmd_seed_demo(_: argparse.Namespace) -> None:
-    from heimdall_server.db import create_engine, create_sessionmaker
-    from heimdall_server.demo import seed_demo
-    from heimdall_server.migrate import run_migrations
-
-    url = resolve_database_url(get_settings())
-    run_migrations(url)
-
-    async def seed() -> str:
-        engine = create_engine(url)
-        try:
-            async with create_sessionmaker(engine)() as db:
-                return await seed_demo(db)
-        finally:
-            await engine.dispose()
-
-    print(f"Демо-данные: {asyncio.run(seed())}")
+    print(f"Пароль для «{login}» изменён, все его сессии завершены")
 
 
 def cmd_gui(_: argparse.Namespace) -> None:
@@ -164,11 +158,10 @@ def main() -> None:
     db.add_argument("action", choices=["start", "stop", "status", "url"])
     db.set_defaults(func=cmd_db)
 
-    sub.add_parser("reset-password", help="Сбросить пароль преподавателя").set_defaults(
-        func=cmd_reset_password
-    )
+    reset_password = sub.add_parser("reset-password", help="Сбросить пароль преподавателя")
+    reset_password.add_argument("--login", help="Логин преподавателя, если их несколько")
+    reset_password.set_defaults(func=cmd_reset_password)
 
-    sub.add_parser("seed-demo", help="Заполнить БД демо-данными").set_defaults(func=cmd_seed_demo)
     sub.add_parser("gui", help="Окно сервера для преподавателя (лаунчер)").set_defaults(
         func=cmd_gui
     )

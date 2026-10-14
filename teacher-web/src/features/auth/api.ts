@@ -33,10 +33,11 @@ export function useMe() {
   })
 }
 
-export function useSetup() {
+export function useRegister() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (body: Schemas["SetupRequest"]) => unwrap(api.POST("/api/auth/setup", { body })),
+    mutationFn: (body: Schemas["RegisterRequest"]) =>
+      unwrap(api.POST("/api/auth/register", { body })),
     onSuccess: (teacher) => {
       queryClient.setQueryData(authKeys.status, { setup_required: false })
       queryClient.setQueryData(authKeys.me, teacher)

@@ -159,3 +159,22 @@ class ApiClient(QObject):
             callback,
             {"type": event_type, "details": details},
         )
+
+    # --- Лабораторные ---
+
+    def get_lab_command(self, callback: ApiCallback) -> None:
+        self.request("GET", "/api/student/labs/command", callback)
+
+    def report_lab_observation(
+        self,
+        launch_id: int,
+        event_type: str,
+        payload: dict,
+        callback: ApiCallback,
+    ) -> None:
+        self.request(
+            "POST",
+            f"/api/student/labs/launches/{launch_id}/observations",
+            callback,
+            {"event_type": event_type, "payload": payload},
+        )

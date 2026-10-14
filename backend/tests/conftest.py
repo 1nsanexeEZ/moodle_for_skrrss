@@ -48,14 +48,20 @@ def app(database_url: str, tmp_path_factory: pytest.TempPathFactory) -> FastAPI:
     return create_app(settings)
 
 
-@pytest.fixture(autouse=True)
-async def _clean_state(app: FastAPI) -> AsyncIterator[None]:
-    app.state.login_limiter = FailureRateLimiter(max_failures=5, window_seconds=300)
-    app.state.student_login_limiter = FailureRateLimiter(max_failures=5, window_seconds=300)
-    yield
+async def truncate_all(app: FastAPI) -> None:
     tables = ", ".join(f'"{t.name}"' for t in Base.metadata.sorted_tables)
     async with app.state.engine.begin() as conn:
         await conn.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
+
+
+@pytest.fixture(autouse=True)
+async def _clean_state(app: FastAPI) -> AsyncIterator[None]:
+    # Миграции заносят демо-данные — каждый тест начинает с пустой БД.
+    await truncate_all(app)
+    app.state.login_limiter = FailureRateLimiter(max_failures=5, window_seconds=300)
+    app.state.student_login_limiter = FailureRateLimiter(max_failures=5, window_seconds=300)
+    yield
+    await truncate_all(app)
 
 
 @pytest.fixture
@@ -67,6 +73,6 @@ async def client(app: FastAPI) -> AsyncIterator[AsyncClient]:
 @pytest.fixture
 async def teacher_client(client: AsyncClient) -> AsyncClient:
     """Клиент с созданным и залогиненным преподавателем."""
-    response = await client.post("/api/auth/setup", json=TEACHER)
+    response = await client.post("/api/auth/register", json=TEACHER)
     assert response.status_code == 201, response.text
     return client

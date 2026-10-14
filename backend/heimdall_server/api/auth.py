@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, HTTPException, Request, Response, status
-from sqlalchemy import delete, exists, func, select
+from sqlalchemy import delete, exists, select
 from sqlalchemy.exc import IntegrityError
 
 from heimdall_server.api.deps import (
@@ -17,7 +17,7 @@ from heimdall_server.schemas.auth import (
     LoginRequest,
     PasswordChange,
     ProfileUpdate,
-    SetupRequest,
+    RegisterRequest,
     TeacherOut,
 )
 from heimdall_server.security import (
@@ -72,17 +72,17 @@ async def auth_status(db: DbSession) -> AuthStatus:
     return AuthStatus(setup_required=not has_teacher)
 
 
-@router.post("/setup", response_model=TeacherOut, status_code=status.HTTP_201_CREATED)
-async def setup(
-    body: SetupRequest,
+@router.post("/register", response_model=TeacherOut, status_code=status.HTTP_201_CREATED)
+async def register(
+    body: RegisterRequest,
     request: Request,
     response: Response,
     db: DbSession,
     settings: AppSettings,
 ) -> Teacher:
-    """Первичная настройка: создание единственного аккаунта преподавателя."""
-    if await db.scalar(select(func.count()).select_from(Teacher)):
-        raise HTTPException(status.HTTP_409_CONFLICT, "Аккаунт преподавателя уже создан")
+    """Регистрация преподавателя. Аккаунтов может быть несколько, логин уникален."""
+    if await db.scalar(select(exists().where(Teacher.login == body.login))):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Этот логин уже занят")
     teacher = Teacher(
         login=body.login, full_name=body.full_name, password_hash=hash_password(body.password)
     )
@@ -90,7 +90,7 @@ async def setup(
     try:
         await db.flush()
     except IntegrityError:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Аккаунт преподавателя уже создан") from None
+        raise HTTPException(status.HTTP_409_CONFLICT, "Этот логин уже занят") from None
     await _start_session(db, teacher, request, response, settings, remember=True)
     return teacher
 
