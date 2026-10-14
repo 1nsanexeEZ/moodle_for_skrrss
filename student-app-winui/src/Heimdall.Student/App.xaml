@@ -6,7 +6,7 @@
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.ThemeDictionaries>
-                <ResourceDictionary x:Key="Default">
+                <ResourceDictionary x:Key="Light">
                     <Color x:Key="AccentColor">#FF5067E8</Color>
                     <Color x:Key="AccentSoftColor">#1A5067E8</Color>
                     <Color x:Key="CanvasColor">#FFF4F6FB</Color>
