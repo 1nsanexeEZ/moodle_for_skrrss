@@ -4,6 +4,8 @@ import { Link } from "react-router"
 import { EmptyState } from "@/components/EmptyState"
 import { PageHeader } from "@/components/PageHeader"
 import { InlineLoader } from "@/components/StatusScreens"
+import { useDiscipline } from "@/features/disciplines/DisciplineProvider"
+import { DisciplineTag } from "@/features/disciplines/DisciplineTag"
 import { formatDateTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
@@ -11,12 +13,14 @@ import { useTestSessions } from "./api"
 
 export function SessionsPage() {
   const { data: sessions, isPending } = useTestSessions()
+  const { discipline } = useDiscipline()
 
   return (
     <>
       <PageHeader
         back={{ to: "/tests", label: "К тестам" }}
         title="Запуски тестов"
+        tag={<DisciplineTag discipline={discipline} />}
         description="Открытые и завершённые запуски тестов для групп"
       />
 

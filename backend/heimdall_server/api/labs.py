@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import func, select
@@ -6,6 +6,7 @@ from sqlalchemy.orm import selectinload
 
 from heimdall_server.api.common import teacher_required
 from heimdall_server.api.deps import DbSession
+from heimdall_server.disciplines import Discipline
 from heimdall_server.models import (
     Group,
     LabLaunch,
@@ -21,32 +22,24 @@ from heimdall_server.schemas.labs import (
     LabMemberOut,
     LabPairOut,
     LabStudentOut,
+    RadioStationStatus,
+    RadioTransmission,
     UhpDeviceStatus,
+)
+from heimdall_server.services.lab_catalog import LAB_CATALOG, LABS_BY_KEY
+from heimdall_server.services.lab_stages import (
+    STATUS_EVENT_TYPES,
+    StageInputs,
+    is_fresh,
+    pair_stage,
 )
 
 router = APIRouter(prefix="/labs", tags=["Лабораторные"], dependencies=teacher_required)
 
-LAB_CATALOG = (
-    LabCatalogItem(
-        key="uhp-20x-link-setup",
-        title="Проверка пары спутниковых модемов UHP-20X",
-        description=(
-            "Только чтение состояния двух модемов по подтверждённым страницам веб-интерфейса. "
-            "Связь между модемами автоматически пока не подтверждается."
-        ),
-        equipment="UHP-20X (прошивка из предоставленного pcapng)",
-        integration_status="read_only",
-    ),
-)
-
-_LABS_BY_KEY = {lab.key: lab for lab in LAB_CATALOG}
-_LABS_BY_KEY["uhp-200-link-setup"] = LAB_CATALOG[0]
-CLIENT_ONLINE_WINDOW = timedelta(seconds=15)
-
 
 @router.get("/catalog", response_model=list[LabCatalogItem])
-async def list_labs() -> list[LabCatalogItem]:
-    return list(LAB_CATALOG)
+async def list_labs(discipline: Discipline | None = None) -> list[LabCatalogItem]:
+    return [lab for lab in LAB_CATALOG if discipline is None or lab.discipline == discipline]
 
 
 @router.get("/groups/{group_id}/students", response_model=list[LabStudentOut])
@@ -79,6 +72,8 @@ async def _load_launch(db: DbSession, launch_id: int) -> LabLaunchOut:
         .group_by(LabObservation.pair_id)
     )
     observations = dict(counts.all())
+
+    # Последнее событие состояния каждого студента. Передачи сюда не входят.
     latest_statuses = (
         select(
             LabObservation.student_id.label("student_id"),
@@ -92,7 +87,10 @@ async def _load_launch(db: DbSession, launch_id: int) -> LabLaunchOut:
             LabObservation.event_type.label("event_type"),
         )
         .join(LabPair, LabPair.id == LabObservation.pair_id)
-        .where(LabPair.launch_id == launch_id)
+        .where(
+            LabPair.launch_id == launch_id,
+            LabObservation.event_type.in_(sorted(STATUS_EVENT_TYPES)),
+        )
         .subquery()
     )
     status_rows = await db.execute(
@@ -102,19 +100,56 @@ async def _load_launch(db: DbSession, launch_id: int) -> LabLaunchOut:
             latest_statuses.c.event_type,
         ).where(latest_statuses.c.position == 1)
     )
-    device_statuses = {
-        student_id: UhpDeviceStatus.model_validate(payload)
-        for student_id, payload, event_type in status_rows
-        if event_type == "uhp_status"
+    device_statuses: dict[int, UhpDeviceStatus | RadioStationStatus] = {}
+    for student_id, payload, event_type in status_rows:
+        if event_type == "uhp_status":
+            device_statuses[student_id] = UhpDeviceStatus.model_validate(payload)
+        elif event_type == "radio_state":
+            device_statuses[student_id] = RadioStationStatus.model_validate(payload)
+
+    # Последняя передача каждой пары.
+    transmissions = (
+        select(
+            LabObservation.pair_id.label("pair_id"),
+            LabObservation.payload.label("payload"),
+            LabObservation.created_at.label("created_at"),
+            func.row_number()
+            .over(
+                partition_by=LabObservation.pair_id,
+                order_by=(LabObservation.created_at.desc(), LabObservation.id.desc()),
+            )
+            .label("position"),
+        )
+        .join(LabPair, LabPair.id == LabObservation.pair_id)
+        .where(LabPair.launch_id == launch_id, LabObservation.event_type == "radio_tx")
+        .subquery()
+    )
+    transmission_rows = await db.execute(
+        select(
+            transmissions.c.pair_id,
+            transmissions.c.payload,
+            transmissions.c.created_at,
+        ).where(transmissions.c.position == 1)
+    )
+    last_transmissions = {
+        pair_id: (created_at, RadioTransmission.model_validate(payload))
+        for pair_id, payload, created_at in transmission_rows
     }
+
     now = datetime.now(UTC)
-    lab = _LABS_BY_KEY.get(launch.lab_key)
+    lab = LABS_BY_KEY.get(launch.lab_key)
     if lab is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Лабораторная больше не поддерживается")
+    inputs = StageInputs(
+        device_statuses=device_statuses,
+        last_transmissions=last_transmissions,
+        now=now,
+    )
     return LabLaunchOut(
         id=launch.id,
         lab_key=launch.lab_key,  # type: ignore[arg-type]
         lab_title=lab.title,
+        discipline=launch.discipline,  # type: ignore[arg-type]
         group_id=launch.group_id,
         group_name=launch.group.name,
         status=launch.status,  # type: ignore[arg-type]
@@ -129,27 +164,12 @@ async def _load_launch(db: DbSession, launch_id: int) -> LabLaunchOut:
                     if pair.status == "completed"
                     else "monitoring"
                     if any(
-                        launch.status == "active"
-                        and member.last_seen_at is not None
-                        and now - member.last_seen_at <= CLIENT_ONLINE_WINDOW
+                        launch.status == "active" and is_fresh(member.last_seen_at, now)
                         for member in pair.members
                     )
                     else "waiting"
                 ),
-                stage=(
-                    "both_reports_operational"
-                    if len(pair.members) == 2
-                    and all(
-                        (device_status := device_statuses.get(member.student_id)) is not None
-                        and member.last_seen_at is not None
-                        and now - member.last_seen_at <= CLIENT_ONLINE_WINDOW
-                        and device_status.unit_state.casefold() == "operation"
-                        and device_status.profile_state is not None
-                        and device_status.profile_state.casefold() == "up"
-                        for member in pair.members
-                    )
-                    else pair.stage
-                ),
+                stage=pair_stage(launch.discipline, pair, inputs),
                 last_report_at=pair.last_report_at,
                 observation_count=observations.get(pair.id, 0),
                 members=[
@@ -157,11 +177,7 @@ async def _load_launch(db: DbSession, launch_id: int) -> LabLaunchOut:
                         student_id=member.student_id,
                         full_name=member.student.full_name,
                         last_seen_at=member.last_seen_at,
-                        is_online=(
-                            launch.status == "active"
-                            and member.last_seen_at is not None
-                            and now - member.last_seen_at <= CLIENT_ONLINE_WINDOW
-                        ),
+                        is_online=launch.status == "active" and is_fresh(member.last_seen_at, now),
                         device_status=device_statuses.get(member.student_id),
                     )
                     for member in sorted(pair.members, key=lambda item: item.student_id)
@@ -174,8 +190,14 @@ async def _load_launch(db: DbSession, launch_id: int) -> LabLaunchOut:
 
 @router.post("/launches", response_model=LabLaunchOut, status_code=status.HTTP_201_CREATED)
 async def start_lab(body: LabLaunchCreate, db: DbSession) -> LabLaunchOut:
-    if body.lab_key not in _LABS_BY_KEY:
+    lab = LABS_BY_KEY.get(body.lab_key)
+    if lab is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Лабораторная не найдена")
+    if any(len(pair.student_ids) != lab.team_size for pair in body.pairs):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            f"Для этой лабораторной в каждой паре должно быть участников: {lab.team_size}",
+        )
     group = await db.get(Group, body.group_id)
     if group is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Группа не найдена")
@@ -210,6 +232,7 @@ async def start_lab(body: LabLaunchCreate, db: DbSession) -> LabLaunchOut:
     now = datetime.now(UTC)
     launch = LabLaunch(
         lab_key=body.lab_key,
+        discipline=lab.discipline,
         group_id=group.id,
         status="active",
         started_at=now,
@@ -235,10 +258,13 @@ async def start_lab(body: LabLaunchCreate, db: DbSession) -> LabLaunchOut:
 
 
 @router.get("/launches", response_model=list[LabLaunchOut])
-async def list_launches(db: DbSession) -> list[LabLaunchOut]:
-    launch_ids = await db.scalars(
+async def list_launches(db: DbSession, discipline: Discipline | None = None) -> list[LabLaunchOut]:
+    query = (
         select(LabLaunch.id).order_by(LabLaunch.created_at.desc(), LabLaunch.id.desc()).limit(100)
     )
+    if discipline is not None:
+        query = query.where(LabLaunch.discipline == discipline)
+    launch_ids = list(await db.scalars(query))
     return [await _load_launch(db, launch_id) for launch_id in launch_ids]
 
 

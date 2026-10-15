@@ -100,9 +100,11 @@ class ExamScreen(QWidget):
         self._banner_phase = False
         self._text_save_timers: dict[int, QTimer] = {}
 
-    def show_attempt(self, state: AttemptState) -> None:
+    def show_attempt(self, state: AttemptState, *, reset: bool = False) -> None:
         self._state = state
         self.is_locked = False
+        if reset:
+            self._question_index = 0
         self._question_index = min(self._question_index, max(0, len(state.questions) - 1))
         self.test_title.setText(state.test_title)
         self.status_banner.hide()

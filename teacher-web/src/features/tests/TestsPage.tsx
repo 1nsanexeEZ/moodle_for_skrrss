@@ -24,6 +24,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Skeleton } from "@/components/ui/skeleton"
+import { useDiscipline } from "@/features/disciplines/DisciplineProvider"
+import { DisciplineTag } from "@/features/disciplines/DisciplineTag"
 import { errorText } from "@/lib/api/client"
 import { formatDate, pluralize } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -123,11 +125,13 @@ export function TestsPage() {
   const navigate = useNavigate()
   const [launching, setLaunching] = useState<TestListItem>()
   const [deleting, setDeleting] = useState<TestListItem>()
+  const { discipline } = useDiscipline()
 
   return (
     <>
       <PageHeader
         title="Тесты"
+        tag={<DisciplineTag discipline={discipline} />}
         description={
           tests?.length
             ? pluralize(tests.length, ["тест", "теста", "тестов"])

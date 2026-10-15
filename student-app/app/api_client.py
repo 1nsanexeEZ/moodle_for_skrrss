@@ -123,8 +123,11 @@ class ApiClient(QObject):
 
     # --- Тесты ---
 
-    def get_available(self, callback: ApiCallback) -> None:
-        self.request("GET", "/api/student/available", callback)
+    def get_available(self, callback: ApiCallback, discipline: str | None = None) -> None:
+        path = "/api/student/available"
+        if discipline is not None:
+            path = f"{path}?discipline={discipline}"
+        self.request("GET", path, callback)
 
     def start_attempt(self, session_id: int, callback: ApiCallback) -> None:
         self.request("POST", f"/api/student/sessions/{session_id}/attempt", callback)

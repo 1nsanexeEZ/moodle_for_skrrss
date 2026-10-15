@@ -1,6 +1,7 @@
 import { Navigate, Outlet, useLocation } from "react-router"
 
 import { FullscreenLoader, ServerUnavailable } from "@/components/StatusScreens"
+import { DisciplineProvider } from "@/features/disciplines/DisciplineProvider"
 
 import { useAuthStatus, useMe } from "./api"
 
@@ -23,5 +24,9 @@ export function RequireAuth() {
   }
   if (status.data.setup_required) return <Navigate to="/register" replace />
   if (!me.data) return <Navigate to="/login" replace state={{ from: location.pathname }} />
-  return <Outlet />
+  return (
+    <DisciplineProvider key={me.data.id} teacherId={me.data.id}>
+      <Outlet />
+    </DisciplineProvider>
+  )
 }

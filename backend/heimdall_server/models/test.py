@@ -43,6 +43,7 @@ class Test(CreatedAtMixin, Base):
         JSONB, default=lambda: dict(DEFAULT_THRESHOLDS)
     )
     status: Mapped[str] = mapped_column(String(20), default="draft")
+    discipline: Mapped[str] = mapped_column(String(20), default="skrs", server_default="skrs")
 
     questions: Mapped[list["Question"]] = relationship(
         back_populates="test",

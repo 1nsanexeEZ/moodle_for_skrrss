@@ -19,6 +19,8 @@ class DashboardScreen(QWidget):
     start_test = Signal(object)
     refresh_requested = Signal()
     logout_requested = Signal()
+    switch_discipline_requested = Signal()
+    open_station_requested = Signal()
 
     def __init__(self):
         super().__init__()
@@ -43,6 +45,10 @@ class DashboardScreen(QWidget):
         self.refresh_button.setObjectName("secondary")
         self.refresh_button.clicked.connect(self.refresh_requested.emit)
         header.addWidget(self.refresh_button)
+        self.discipline_button = QPushButton("Дисциплина")
+        self.discipline_button.setObjectName("secondary")
+        self.discipline_button.clicked.connect(self.switch_discipline_requested.emit)
+        header.addWidget(self.discipline_button)
         self.logout_button = QPushButton("Выйти")
         self.logout_button.setObjectName("secondary")
         self.logout_button.clicked.connect(self.logout_requested.emit)
@@ -66,6 +72,12 @@ class DashboardScreen(QWidget):
         summary_layout.addWidget(self.grade_count)
         summary_layout.addWidget(QLabel("оценок", objectName="subtitle"))
         outer.addWidget(summary)
+
+        # Появляется, когда преподаватель назначил студенту станцию СКРС.
+        self.station_button = QPushButton("Открыть станцию")
+        self.station_button.clicked.connect(self.open_station_requested.emit)
+        self.station_button.hide()
+        outer.addWidget(self.station_button)
 
         test_card = QFrame(objectName="gradeCard")
         test_layout = QVBoxLayout(test_card)
@@ -170,6 +182,12 @@ class DashboardScreen(QWidget):
             row.addWidget(button)
             self.test_list_layout.addWidget(card)
         self.test_list_layout.addStretch()
+
+    def set_discipline_title(self, title: str) -> None:
+        self.discipline_button.setText(f"Дисциплина: {title}")
+
+    def set_station_available(self, available: bool) -> None:
+        self.station_button.setVisible(available)
 
     def set_status(self, text: str, is_error: bool = False) -> None:
         self.status_label.setText(text)

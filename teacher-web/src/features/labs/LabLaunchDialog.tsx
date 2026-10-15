@@ -12,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { DISCIPLINES } from "@/features/disciplines/disciplines"
 import { useGroups } from "@/features/groups/api"
 import { errorText } from "@/lib/api/client"
 import { pluralize } from "@/lib/format"
@@ -48,14 +49,14 @@ function LaunchBody({ lab, onClose }: { lab: Lab; onClose: () => void }) {
     setSelectedIds((current) =>
       current.includes(studentId)
         ? current.filter((id) => id !== studentId)
-        : current.length < 2
+        : current.length < lab.team_size
           ? [...current, studentId]
           : current,
     )
   }
 
   function createPair() {
-    if (selectedIds.length !== 2) return
+    if (selectedIds.length !== lab.team_size) return
     setPairs((current) => [...current, selectedIds])
     setSelectedIds([])
   }
@@ -117,11 +118,12 @@ function LaunchBody({ lab, onClose }: { lab: Lab; onClose: () => void }) {
                 <div>
                   <h3 className="text-sm font-semibold">Участники</h3>
                   <p className="text-xs text-muted-foreground">
-                    Выберите двух студентов и соберите пару
+                    Выберите {pluralize(lab.team_size, ["студент", "студента", "студентов"])} и
+                    соберите пару
                   </p>
                 </div>
                 <span className="text-xs text-muted-foreground">
-                  {selectedIds.length}/2 выбрано
+                  {selectedIds.length}/{lab.team_size} выбрано
                 </span>
               </div>
 
@@ -168,7 +170,7 @@ function LaunchBody({ lab, onClose }: { lab: Lab; onClose: () => void }) {
                 type="button"
                 variant="outline"
                 className="w-full"
-                disabled={selectedIds.length !== 2 || startLab.isPending}
+                disabled={selectedIds.length !== lab.team_size || startLab.isPending}
                 onClick={createPair}
               >
                 <Plus />
@@ -255,7 +257,9 @@ export function LabLaunchDialog({ lab, open, onOpenChange }: LabLaunchDialogProp
             Подготовка лабораторной
           </DialogTitle>
           <DialogDescription>
-            {lab ? `${lab.title} · выберите группу и сформируйте пары` : ""}
+            {lab
+              ? `${DISCIPLINES[lab.discipline].title} · ${lab.title}. Выберите группу и сформируйте пары.`
+              : ""}
           </DialogDescription>
         </DialogHeader>
         {open && lab && <LaunchBody key={lab.key} lab={lab} onClose={() => onOpenChange(false)} />}

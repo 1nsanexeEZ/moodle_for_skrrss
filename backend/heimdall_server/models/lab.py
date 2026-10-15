@@ -20,6 +20,7 @@ class LabLaunch(CreatedAtMixin, Base):
     lab_key: Mapped[str] = mapped_column(String(80))
     group_id: Mapped[int] = mapped_column(ForeignKey("groups.id", ondelete="CASCADE"), index=True)
     status: Mapped[str] = mapped_column(String(20), default="active")
+    discipline: Mapped[str] = mapped_column(String(20), default="skrrss", server_default="skrrss")
     started_at: Mapped[datetime]
     ended_at: Mapped[datetime | None]
 

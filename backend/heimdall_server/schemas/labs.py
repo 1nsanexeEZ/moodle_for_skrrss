@@ -4,16 +4,24 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 
-LabKey = Literal["uhp-20x-link-setup", "uhp-200-link-setup"]
+from heimdall_server.disciplines import Discipline
+
+LabKey = Literal["uhp-20x-link-setup", "uhp-200-link-setup", "radio-net-basic"]
+CommandAction = Literal["collect_observation", "operate_station"]
+RadioMode = Literal["AM", "FM", "USB", "LSB", "CW"]
+FrequencyKhz = Annotated[int, Field(ge=1, le=300_000)]
 StudentName = Annotated[str, StringConstraints(max_length=302)]
 
 
 class LabCatalogItem(BaseModel):
     key: LabKey
+    discipline: Discipline
     title: str
     description: str
     equipment: str
     integration_status: Literal["simulator", "read_only"]
+    team_size: Annotated[int, Field(ge=2, le=8)]
+    command_action: CommandAction
 
 
 class LabStudentOut(BaseModel):
@@ -22,7 +30,8 @@ class LabStudentOut(BaseModel):
 
 
 class LabPairIn(BaseModel):
-    student_ids: Annotated[list[int], Field(min_length=2, max_length=2)]
+    # Точный размер пары проверяет сервер по каталогу: у разных лабораторных он разный.
+    student_ids: Annotated[list[int], Field(min_length=2, max_length=8)]
 
 
 class LabLaunchCreate(BaseModel):
@@ -49,12 +58,35 @@ class UhpDeviceStatus(BaseModel):
     observed_at: datetime
 
 
+class RadioStationStatus(BaseModel):
+    """Состояние эмулятора радиостанции у студента."""
+
+    protocol: Literal["radio-emulator"]
+    powered: bool
+    frequency_khz: FrequencyKhz
+    mode: RadioMode
+    ptt: bool
+    observed_at: datetime
+
+
+class RadioTransmission(BaseModel):
+    """Одна передача станции в эфир (событие radio_tx)."""
+
+    frequency_khz: FrequencyKhz
+    mode: RadioMode
+    duration_ms: Annotated[int, Field(ge=1, le=60_000)]
+
+
+# Разные протоколы устройств различаются полем protocol: так сервер и кабинет понимают тип.
+DeviceStatus = Annotated[UhpDeviceStatus | RadioStationStatus, Field(discriminator="protocol")]
+
+
 class LabMemberOut(BaseModel):
     student_id: int
     full_name: StudentName
     last_seen_at: datetime | None
     is_online: bool
-    device_status: UhpDeviceStatus | None = None
+    device_status: DeviceStatus | None = None
 
 
 class LabPairOut(BaseModel):
@@ -71,6 +103,7 @@ class LabLaunchOut(BaseModel):
     id: int
     lab_key: LabKey
     lab_title: str
+    discipline: Discipline
     group_id: int
     group_name: str
     status: Literal["active", "completed", "cancelled"]
@@ -97,9 +130,13 @@ class LabObservationIn(BaseModel):
         return payload
 
     @model_validator(mode="after")
-    def _validate_uhp_status(self) -> "LabObservationIn":
+    def _validate_typed_event(self) -> "LabObservationIn":
         if self.event_type == "uhp_status":
             UhpDeviceStatus.model_validate(self.payload)
+        elif self.event_type == "radio_state":
+            RadioStationStatus.model_validate(self.payload)
+        elif self.event_type == "radio_tx":
+            RadioTransmission.model_validate(self.payload)
         return self
 
 
@@ -107,8 +144,9 @@ class LabCommandOut(BaseModel):
     launch_id: int
     lab_key: LabKey
     lab_title: str
+    discipline: Discipline
     pair_id: int
     pair_position: int
     pair_status: Literal["waiting", "monitoring", "completed"]
-    action: Literal["collect_observation"] = "collect_observation"
+    action: CommandAction = "collect_observation"
     next_poll_after_seconds: int = 3

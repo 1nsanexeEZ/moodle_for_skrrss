@@ -6,6 +6,7 @@ from sqlalchemy.orm import selectinload
 
 from heimdall_server.api.common import get_or_404, teacher_required
 from heimdall_server.api.deps import DbSession
+from heimdall_server.disciplines import Discipline
 from heimdall_server.models import (
     Attempt,
     Group,
@@ -73,22 +74,26 @@ async def _load_test(db: DbSession, test_id: int) -> Test:
 
 
 @router.get("", response_model=list[TestListItem])
-async def list_tests(db: DbSession) -> list[TestListItem]:
+async def list_tests(db: DbSession, discipline: Discipline | None = None) -> list[TestListItem]:
     counts = (
         select(Question.test_id, func.count(Question.id).label("cnt"))
         .group_by(Question.test_id)
         .subquery()
     )
-    rows = await db.execute(
+    query = (
         select(Test, func.coalesce(counts.c.cnt, 0))
         .outerjoin(counts, counts.c.test_id == Test.id)
         .order_by(Test.created_at.desc(), Test.id.desc())
     )
+    if discipline is not None:
+        query = query.where(Test.discipline == discipline)
+    rows = await db.execute(query)
     return [
         TestListItem(
             id=t.id,
             title=t.title,
             status=t.status,  # type: ignore[arg-type]
+            discipline=t.discipline,  # type: ignore[arg-type]
             question_count=cnt,
             time_limit_sec=t.time_limit_sec,
             created_at=t.created_at,
@@ -101,6 +106,7 @@ async def list_tests(db: DbSession) -> list[TestListItem]:
 async def create_test(body: TestCreate, db: DbSession) -> TestOut:
     test = Test(
         title=body.title,
+        discipline=body.discipline,
         description=body.description,
         time_limit_sec=body.time_limit_sec,
         shuffle_questions=body.shuffle_questions,
@@ -125,6 +131,8 @@ async def get_test(test_id: int, db: DbSession) -> TestOut:
 async def update_test(test_id: int, body: TestUpdate, db: DbSession) -> TestOut:
     test = await _load_test(db, test_id)
     test.title = body.title
+    if body.discipline is not None:
+        test.discipline = body.discipline
     test.description = body.description
     test.time_limit_sec = body.time_limit_sec
     test.shuffle_questions = body.shuffle_questions
@@ -155,6 +163,7 @@ def _session_out(session: TestSession) -> TestSessionOut:
         id=session.id,
         test_id=session.test_id,
         test_title=session.test.title,
+        discipline=session.test.discipline,  # type: ignore[arg-type]
         group_id=session.group_id,
         group_name=session.group.name,
         status=session.status,  # type: ignore[arg-type]
@@ -176,12 +185,19 @@ async def _load_session(db: DbSession, session_id: int) -> TestSession:
 
 
 @router.get("/sessions/list", response_model=list[TestSessionOut])
-async def list_sessions(db: DbSession) -> list[TestSessionOut]:
-    sessions = await db.scalars(
+async def list_sessions(
+    db: DbSession, discipline: Discipline | None = None
+) -> list[TestSessionOut]:
+    query = (
         select(TestSession)
         .options(selectinload(TestSession.test), selectinload(TestSession.group))
         .order_by(TestSession.created_at.desc(), TestSession.id.desc())
     )
+    if discipline is not None:
+        query = query.join(Test, Test.id == TestSession.test_id).where(
+            Test.discipline == discipline
+        )
+    sessions = await db.scalars(query)
     return [_session_out(s) for s in sessions]
 
 

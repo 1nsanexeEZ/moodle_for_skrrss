@@ -17,6 +17,8 @@ import { GradeBadge } from "@/components/GradeBadge"
 import { PageHeader } from "@/components/PageHeader"
 import { InlineLoader } from "@/components/StatusScreens"
 import { Button } from "@/components/ui/button"
+import { DisciplineMismatchNotice } from "@/features/disciplines/DisciplineMismatchNotice"
+import { DisciplineTag } from "@/features/disciplines/DisciplineTag"
 import { errorText } from "@/lib/api/client"
 import { pluralize } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -177,6 +179,7 @@ export function MonitorPage() {
       <PageHeader
         back={{ to: "/tests/sessions", label: "К запускам" }}
         title={data.test_title}
+        tag={<DisciplineTag discipline={data.discipline} />}
         description={`Группа ${data.group_name} · ${isOpen ? "идёт" : "завершён"}`}
         actions={
           isOpen && (
@@ -187,6 +190,8 @@ export function MonitorPage() {
           )
         }
       />
+
+      <DisciplineMismatchNotice discipline={data.discipline} />
 
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label="Пишут" value={writing} className="text-primary" icon={Loader2} />

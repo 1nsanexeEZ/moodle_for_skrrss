@@ -1063,7 +1063,12 @@ export interface components {
              * Key
              * @enum {string}
              */
-            key: "uhp-20x-link-setup" | "uhp-200-link-setup";
+            key: "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic";
+            /**
+             * Discipline
+             * @enum {string}
+             */
+            discipline: "skrrss" | "skrs";
             /** Title */
             title: string;
             /** Description */
@@ -1075,6 +1080,13 @@ export interface components {
              * @enum {string}
              */
             integration_status: "simulator" | "read_only";
+            /** Team Size */
+            team_size: number;
+            /**
+             * Command Action
+             * @enum {string}
+             */
+            command_action: "collect_observation" | "operate_station";
         };
         /** LabCommandOut */
         LabCommandOut: {
@@ -1084,9 +1096,14 @@ export interface components {
              * Lab Key
              * @enum {string}
              */
-            lab_key: "uhp-20x-link-setup" | "uhp-200-link-setup";
+            lab_key: "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic";
             /** Lab Title */
             lab_title: string;
+            /**
+             * Discipline
+             * @enum {string}
+             */
+            discipline: "skrrss" | "skrs";
             /** Pair Id */
             pair_id: number;
             /** Pair Position */
@@ -1099,9 +1116,9 @@ export interface components {
             /**
              * Action
              * @default collect_observation
-             * @constant
+             * @enum {string}
              */
-            action: "collect_observation";
+            action: "collect_observation" | "operate_station";
             /**
              * Next Poll After Seconds
              * @default 3
@@ -1114,7 +1131,7 @@ export interface components {
              * Lab Key
              * @enum {string}
              */
-            lab_key: "uhp-20x-link-setup" | "uhp-200-link-setup";
+            lab_key: "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic";
             /** Group Id */
             group_id: number;
             /** Pairs */
@@ -1128,9 +1145,14 @@ export interface components {
              * Lab Key
              * @enum {string}
              */
-            lab_key: "uhp-20x-link-setup" | "uhp-200-link-setup";
+            lab_key: "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic";
             /** Lab Title */
             lab_title: string;
+            /**
+             * Discipline
+             * @enum {string}
+             */
+            discipline: "skrrss" | "skrs";
             /** Group Id */
             group_id: number;
             /** Group Name */
@@ -1160,7 +1182,8 @@ export interface components {
             last_seen_at: string | null;
             /** Is Online */
             is_online: boolean;
-            device_status?: components["schemas"]["UhpDeviceStatus"] | null;
+            /** Device Status */
+            device_status?: (components["schemas"]["UhpDeviceStatus"] | components["schemas"]["RadioStationStatus"]) | null;
         };
         /** LabObservationIn */
         LabObservationIn: {
@@ -1317,6 +1340,33 @@ export interface components {
              * @enum {string}
              */
             tolerance_mode: "abs" | "percent";
+        };
+        /**
+         * RadioStationStatus
+         * @description Состояние эмулятора радиостанции у студента.
+         */
+        RadioStationStatus: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            protocol: "radio-emulator";
+            /** Powered */
+            powered: boolean;
+            /** Frequency Khz */
+            frequency_khz: number;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "AM" | "FM" | "USB" | "LSB" | "CW";
+            /** Ptt */
+            ptt: boolean;
+            /**
+             * Observed At
+             * Format: date-time
+             */
+            observed_at: string;
         };
         /** RecentGrade */
         RecentGrade: {
@@ -1551,6 +1601,12 @@ export interface components {
         TestCreate: {
             /** Title */
             title: string;
+            /**
+             * Discipline
+             * @default skrs
+             * @enum {string}
+             */
+            discipline: "skrrss" | "skrs";
             /** Description */
             description?: string | null;
             /**
@@ -1590,6 +1646,11 @@ export interface components {
              * @enum {string}
              */
             status: "draft" | "published" | "archived";
+            /**
+             * Discipline
+             * @enum {string}
+             */
+            discipline: "skrrss" | "skrs";
             /** Question Count */
             question_count: number;
             /** Time Limit Sec */
@@ -1604,6 +1665,12 @@ export interface components {
         TestOut: {
             /** Title */
             title: string;
+            /**
+             * Discipline
+             * @default skrs
+             * @enum {string}
+             */
+            discipline: "skrrss" | "skrs";
             /** Description */
             description?: string | null;
             /**
@@ -1659,6 +1726,11 @@ export interface components {
             test_id: number;
             /** Test Title */
             test_title: string;
+            /**
+             * Discipline
+             * @enum {string}
+             */
+            discipline: "skrrss" | "skrs";
             /** Group Id */
             group_id: number;
             /** Group Name */
@@ -1693,6 +1765,11 @@ export interface components {
             test_id: number;
             /** Test Title */
             test_title: string;
+            /**
+             * Discipline
+             * @enum {string}
+             */
+            discipline: "skrrss" | "skrs";
             /** Group Id */
             group_id: number;
             /** Group Name */
@@ -1719,6 +1796,8 @@ export interface components {
         TestUpdate: {
             /** Title */
             title: string;
+            /** Discipline */
+            discipline?: ("skrrss" | "skrs") | null;
             /** Description */
             description?: string | null;
             /**
@@ -1773,8 +1852,8 @@ export interface components {
         /** UhpDeviceStatus */
         UhpDeviceStatus: {
             /**
-             * Protocol
-             * @constant
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
              */
             protocol: "uhp20x";
             /**
@@ -1933,7 +2012,9 @@ export interface operations {
     };
     available_tests_api_student_available_get: {
         parameters: {
-            query?: never;
+            query?: {
+                discipline?: ("skrrss" | "skrs") | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1947,6 +2028,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AvailableTest"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -3024,7 +3114,9 @@ export interface operations {
     };
     list_tests_api_tests_get: {
         parameters: {
-            query?: never;
+            query?: {
+                discipline?: ("skrrss" | "skrs") | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3038,6 +3130,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TestListItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -3172,7 +3273,9 @@ export interface operations {
     };
     list_sessions_api_tests_sessions_list_get: {
         parameters: {
-            query?: never;
+            query?: {
+                discipline?: ("skrrss" | "skrs") | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3186,6 +3289,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TestSessionOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -3378,7 +3490,9 @@ export interface operations {
     };
     list_labs_api_labs_catalog_get: {
         parameters: {
-            query?: never;
+            query?: {
+                discipline?: ("skrrss" | "skrs") | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3392,6 +3506,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LabCatalogItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -3429,7 +3552,9 @@ export interface operations {
     };
     list_launches_api_labs_launches_get: {
         parameters: {
-            query?: never;
+            query?: {
+                discipline?: ("skrrss" | "skrs") | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3443,6 +3568,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LabLaunchOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

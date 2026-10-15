@@ -7,11 +7,13 @@ class FakeApi:
         self.token = None
         self.answers = []
         self.submissions = 0
+        self.requested_disciplines = []
 
     def set_access_token(self, token):
         self.token = token
 
-    def get_available(self, callback):
+    def get_available(self, callback, discipline=None):
+        self.requested_disciplines.append(discipline)
         callback(
             [
                 {
@@ -93,6 +95,7 @@ def test_controller_loads_test_saves_answers_and_submits():
     controller.attempt_loaded.connect(attempt_states.append)
     controller.attempt_changed.connect(attempt_states.append)
 
+    controller.set_discipline("skrs")
     controller.load_dashboard()
     assert len(dashboard) == 1
     tests, grades = dashboard[0]
@@ -110,3 +113,27 @@ def test_controller_loads_test_saves_answers_and_submits():
     assert attempt_states[-1].status == "submitted"
     assert attempt_states[-1].grade == 5
     controller._poll_timer.stop()
+
+
+def test_controller_loads_dashboard_only_for_the_chosen_discipline():
+    api = FakeApi()
+    controller = StudentController(api)
+    controller.session = StudentSession(
+        access_token="token",
+        student_id=2,
+        group_id=3,
+        full_name="Иванов Иван",
+        group_name="333",
+        expires_at="2026-10-12T12:00:00+00:00",
+    )
+    dashboard = []
+    controller.dashboard_loaded.connect(lambda tests, grades: dashboard.append(tests))
+
+    controller.load_dashboard()
+    assert api.requested_disciplines == []
+    assert dashboard == []
+
+    controller.set_discipline("skrrss")
+    controller.load_dashboard()
+    assert api.requested_disciplines == ["skrrss"]
+    assert len(dashboard) == 1
