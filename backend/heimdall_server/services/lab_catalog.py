@@ -21,6 +21,20 @@ LAB_CATALOG: Final[tuple[LabCatalogItem, ...]] = (
         team_size=2,
         command_action="collect_observation",
     ),
+    LabCatalogItem(
+        key="radio-net-basic",
+        discipline="skrs",
+        title="Радиосвязь на одной частоте (заготовка)",
+        description=(
+            "Две станции эмулятора в приложении студента: питание, частота, режим и передача. "
+            "Сервер видит состояние станций пары и зафиксированные передачи. "
+            "Это заготовка для проверки цепочки, учебный сценарий будет позже."
+        ),
+        equipment="Программный эмулятор радиостанции (приложение студента)",
+        integration_status="simulator",
+        team_size=2,
+        command_action="operate_station",
+    ),
 )
 
 # Ключ из первой версии каталога: запуски, созданные под ним, продолжают работать.

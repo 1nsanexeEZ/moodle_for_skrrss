@@ -6,8 +6,10 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator, model
 
 from heimdall_server.disciplines import Discipline
 
-LabKey = Literal["uhp-20x-link-setup", "uhp-200-link-setup"]
-CommandAction = Literal["collect_observation"]
+LabKey = Literal["uhp-20x-link-setup", "uhp-200-link-setup", "radio-net-basic"]
+CommandAction = Literal["collect_observation", "operate_station"]
+RadioMode = Literal["AM", "FM", "USB", "LSB", "CW"]
+FrequencyKhz = Annotated[int, Field(ge=1, le=300_000)]
 StudentName = Annotated[str, StringConstraints(max_length=302)]
 
 
@@ -56,12 +58,35 @@ class UhpDeviceStatus(BaseModel):
     observed_at: datetime
 
 
+class RadioStationStatus(BaseModel):
+    """Состояние эмулятора радиостанции у студента."""
+
+    protocol: Literal["radio-emulator"]
+    powered: bool
+    frequency_khz: FrequencyKhz
+    mode: RadioMode
+    ptt: bool
+    observed_at: datetime
+
+
+class RadioTransmission(BaseModel):
+    """Одна передача станции в эфир (событие radio_tx)."""
+
+    frequency_khz: FrequencyKhz
+    mode: RadioMode
+    duration_ms: Annotated[int, Field(ge=1, le=60_000)]
+
+
+# Разные протоколы устройств различаются полем protocol: так сервер и кабинет понимают тип.
+DeviceStatus = Annotated[UhpDeviceStatus | RadioStationStatus, Field(discriminator="protocol")]
+
+
 class LabMemberOut(BaseModel):
     student_id: int
     full_name: StudentName
     last_seen_at: datetime | None
     is_online: bool
-    device_status: UhpDeviceStatus | None = None
+    device_status: DeviceStatus | None = None
 
 
 class LabPairOut(BaseModel):
@@ -105,9 +130,13 @@ class LabObservationIn(BaseModel):
         return payload
 
     @model_validator(mode="after")
-    def _validate_uhp_status(self) -> "LabObservationIn":
+    def _validate_typed_event(self) -> "LabObservationIn":
         if self.event_type == "uhp_status":
             UhpDeviceStatus.model_validate(self.payload)
+        elif self.event_type == "radio_state":
+            RadioStationStatus.model_validate(self.payload)
+        elif self.event_type == "radio_tx":
+            RadioTransmission.model_validate(self.payload)
         return self
 
 

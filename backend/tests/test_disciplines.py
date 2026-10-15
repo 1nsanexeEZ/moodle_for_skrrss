@@ -21,9 +21,8 @@ async def test_catalog_and_launches_are_filtered_by_discipline(
     assert [lab["key"] for lab in catalog.json()] == ["uhp-20x-link-setup"]
     assert catalog.json()[0]["team_size"] == 2
     assert catalog.json()[0]["command_action"] == "collect_observation"
-    assert (
-        await teacher_client.get("/api/labs/catalog", params={"discipline": "skrs"})
-    ).json() == []
+    radio_catalog = await teacher_client.get("/api/labs/catalog", params={"discipline": "skrs"})
+    assert [lab["key"] for lab in radio_catalog.json()] == ["radio-net-basic"]
     unknown = await teacher_client.get("/api/labs/catalog", params={"discipline": "unknown"})
     assert unknown.status_code == 422
 

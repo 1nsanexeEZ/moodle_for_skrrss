@@ -22,10 +22,17 @@ from heimdall_server.schemas.labs import (
     LabMemberOut,
     LabPairOut,
     LabStudentOut,
+    RadioStationStatus,
+    RadioTransmission,
     UhpDeviceStatus,
 )
 from heimdall_server.services.lab_catalog import LAB_CATALOG, LABS_BY_KEY
-from heimdall_server.services.lab_stages import is_fresh, pair_stage
+from heimdall_server.services.lab_stages import (
+    STATUS_EVENT_TYPES,
+    StageInputs,
+    is_fresh,
+    pair_stage,
+)
 
 router = APIRouter(prefix="/labs", tags=["Лабораторные"], dependencies=teacher_required)
 
@@ -65,6 +72,8 @@ async def _load_launch(db: DbSession, launch_id: int) -> LabLaunchOut:
         .group_by(LabObservation.pair_id)
     )
     observations = dict(counts.all())
+
+    # Последнее событие состояния каждого студента. Передачи сюда не входят.
     latest_statuses = (
         select(
             LabObservation.student_id.label("student_id"),
@@ -78,7 +87,10 @@ async def _load_launch(db: DbSession, launch_id: int) -> LabLaunchOut:
             LabObservation.event_type.label("event_type"),
         )
         .join(LabPair, LabPair.id == LabObservation.pair_id)
-        .where(LabPair.launch_id == launch_id)
+        .where(
+            LabPair.launch_id == launch_id,
+            LabObservation.event_type.in_(sorted(STATUS_EVENT_TYPES)),
+        )
         .subquery()
     )
     status_rows = await db.execute(
@@ -88,15 +100,51 @@ async def _load_launch(db: DbSession, launch_id: int) -> LabLaunchOut:
             latest_statuses.c.event_type,
         ).where(latest_statuses.c.position == 1)
     )
-    device_statuses = {
-        student_id: UhpDeviceStatus.model_validate(payload)
-        for student_id, payload, event_type in status_rows
-        if event_type == "uhp_status"
+    device_statuses: dict[int, UhpDeviceStatus | RadioStationStatus] = {}
+    for student_id, payload, event_type in status_rows:
+        if event_type == "uhp_status":
+            device_statuses[student_id] = UhpDeviceStatus.model_validate(payload)
+        elif event_type == "radio_state":
+            device_statuses[student_id] = RadioStationStatus.model_validate(payload)
+
+    # Последняя передача каждой пары.
+    transmissions = (
+        select(
+            LabObservation.pair_id.label("pair_id"),
+            LabObservation.payload.label("payload"),
+            LabObservation.created_at.label("created_at"),
+            func.row_number()
+            .over(
+                partition_by=LabObservation.pair_id,
+                order_by=(LabObservation.created_at.desc(), LabObservation.id.desc()),
+            )
+            .label("position"),
+        )
+        .join(LabPair, LabPair.id == LabObservation.pair_id)
+        .where(LabPair.launch_id == launch_id, LabObservation.event_type == "radio_tx")
+        .subquery()
+    )
+    transmission_rows = await db.execute(
+        select(
+            transmissions.c.pair_id,
+            transmissions.c.payload,
+            transmissions.c.created_at,
+        ).where(transmissions.c.position == 1)
+    )
+    last_transmissions = {
+        pair_id: (created_at, RadioTransmission.model_validate(payload))
+        for pair_id, payload, created_at in transmission_rows
     }
+
     now = datetime.now(UTC)
     lab = LABS_BY_KEY.get(launch.lab_key)
     if lab is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Лабораторная больше не поддерживается")
+    inputs = StageInputs(
+        device_statuses=device_statuses,
+        last_transmissions=last_transmissions,
+        now=now,
+    )
     return LabLaunchOut(
         id=launch.id,
         lab_key=launch.lab_key,  # type: ignore[arg-type]
@@ -121,7 +169,7 @@ async def _load_launch(db: DbSession, launch_id: int) -> LabLaunchOut:
                     )
                     else "waiting"
                 ),
-                stage=pair_stage(launch.discipline, pair, device_statuses, now),
+                stage=pair_stage(launch.discipline, pair, inputs),
                 last_report_at=pair.last_report_at,
                 observation_count=observations.get(pair.id, 0),
                 members=[
