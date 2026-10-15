@@ -28,6 +28,19 @@ def _attempt(**overrides) -> AttemptState:
     return AttemptState(**values)
 
 
+def _questions(count: int) -> list[Question]:
+    return [
+        Question(
+            id=index,
+            type="single",
+            text=f"Вопрос {index}",
+            points=1,
+            options=[Option(id=index * 10, text="Да"), Option(id=index * 10 + 1, text="Нет")],
+        )
+        for index in range(1, count + 1)
+    ]
+
+
 def test_exam_screen_renders_attempt_and_restores_after_lock():
     screen = ExamScreen()
     screen.show_attempt(_attempt())
@@ -64,3 +77,16 @@ def test_exam_screen_displays_server_result_only_when_present():
         )
     )
     assert "Результат будет доступен в журнале" in screen.status_banner.text()
+
+
+def test_exam_screen_reset_opens_first_question_and_resume_keeps_position():
+    screen = ExamScreen()
+    screen.show_attempt(_attempt(questions=_questions(3)), reset=True)
+    assert screen._question_index == 0
+
+    screen._question_index = 2
+    screen.show_attempt(_attempt(questions=_questions(3)))
+    assert screen._question_index == 2
+
+    screen.show_attempt(_attempt(questions=_questions(3)), reset=True)
+    assert screen._question_index == 0

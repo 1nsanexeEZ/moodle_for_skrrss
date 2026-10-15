@@ -192,7 +192,7 @@ class HeimdallStudentWindow(QWidget):
         elif state.is_finished:
             self.exam_screen.show_result(state)
         elif self.exam_screen.is_locked:
-            self._show_attempt_state(state, initial=True)
+            self._show_attempt_state(state, initial=False)
         else:
             self.exam_screen.update_state(state)
 
