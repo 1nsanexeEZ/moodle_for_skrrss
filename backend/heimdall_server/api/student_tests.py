@@ -16,6 +16,7 @@ from sqlalchemy.orm import selectinload
 
 from heimdall_server.api.deps import DbSession
 from heimdall_server.api.student_app import CurrentStudentSession
+from heimdall_server.disciplines import Discipline
 from heimdall_server.models import (
     Attempt,
     AttemptAnswer,
@@ -111,9 +112,11 @@ async def _auto_timeout(db: DbSession, attempt: Attempt, test: Test) -> None:
 
 
 @router.get("/available", response_model=list[AvailableTest])
-async def available_tests(session: CurrentStudentSession, db: DbSession) -> list[AvailableTest]:
+async def available_tests(
+    session: CurrentStudentSession, db: DbSession, discipline: Discipline | None = None
+) -> list[AvailableTest]:
     group_id = session.student.group_id
-    rows = await db.execute(
+    query = (
         select(TestSession, Test, func.count(Question.id))
         .join(Test, Test.id == TestSession.test_id)
         .outerjoin(Question, Question.test_id == Test.id)
@@ -121,6 +124,9 @@ async def available_tests(session: CurrentStudentSession, db: DbSession) -> list
         .group_by(TestSession.id, Test.id)
         .order_by(TestSession.created_at.desc())
     )
+    if discipline is not None:
+        query = query.where(Test.discipline == discipline)
+    rows = await db.execute(query)
     result: list[AvailableTest] = []
     for test_session, test, question_count in rows.all():
         attempt = await db.scalar(

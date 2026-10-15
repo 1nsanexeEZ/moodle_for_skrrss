@@ -3,6 +3,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
+from heimdall_server.disciplines import Discipline
+
 QuestionType = Literal["single", "multiple", "text", "number"]
 ToleranceMode = Literal["abs", "percent"]
 TestStatus = Literal["draft", "published", "archived"]
@@ -105,6 +107,8 @@ class QuestionOut(BaseModel):
 
 class TestBase(BaseModel):
     title: Title
+    # Старые клиенты не присылают дисциплину: тест тогда относится к СКРС.
+    discipline: Discipline = "skrs"
     description: Annotated[str, StringConstraints(max_length=5000)] | None = None
     time_limit_sec: Annotated[int, Field(ge=10, le=86400)] = 1800
     shuffle_questions: bool = True
@@ -120,12 +124,15 @@ class TestCreate(TestBase):
 
 class TestUpdate(TestCreate):
     status: TestStatus | None = None
+    # None — дисциплина не меняется (иначе старый редактор сбросил бы её при сохранении).
+    discipline: Discipline | None = None
 
 
 class TestListItem(BaseModel):
     id: int
     title: str
     status: TestStatus
+    discipline: Discipline
     question_count: int
     time_limit_sec: int
     created_at: datetime
@@ -153,6 +160,7 @@ class TestOut(TestBase):
             show_result_to_student=test.show_result_to_student,
             thresholds=Thresholds.from_db(test.pass_thresholds),
             status=test.status,  # type: ignore[arg-type]
+            discipline=test.discipline,  # type: ignore[arg-type]
             created_at=test.created_at,
             questions=[QuestionOut.model_validate(q) for q in test.questions],
         )
@@ -184,6 +192,7 @@ class TestSessionOut(BaseModel):
     id: int
     test_id: int
     test_title: str
+    discipline: Discipline
     group_id: int
     group_name: str
     status: Literal["open", "closed"]

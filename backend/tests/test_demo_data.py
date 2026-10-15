@@ -3,7 +3,7 @@ import asyncio
 from alembic import command
 from fastapi import FastAPI
 from httpx import AsyncClient
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
 from heimdall_server.migrate import alembic_config
 from heimdall_server.models import Base, Group, Student, Teacher
@@ -32,6 +32,9 @@ async def test_demo_data_migration_seeds_once_and_rolls_back(
     await _migrate(database_url, "downgrade", "0006")
     await _migrate(database_url, "upgrade", "head")
     assert await _counts(app) == (1, 2, 22, 1)
+    async with app.state.sessionmaker() as db:
+        # Демо-тест не модемный, значит относится к СКРС (бэкфилл миграции 0008).
+        assert await db.scalar(text("SELECT discipline FROM tests")) == "skrs"
 
     login = await client.post("/api/auth/login", json=DEMO_CREDENTIALS)
     assert login.status_code == 200, login.text

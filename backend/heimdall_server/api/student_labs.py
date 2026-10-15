@@ -8,12 +8,9 @@ from heimdall_server.api.deps import DbSession
 from heimdall_server.api.student_app import CurrentStudentSession
 from heimdall_server.models import LabLaunch, LabObservation, LabPair, LabParticipant
 from heimdall_server.schemas.labs import LabCommandOut, LabObservationIn
+from heimdall_server.services.lab_catalog import LABS_BY_KEY
 
 router = APIRouter(prefix="/student/labs", tags=["Приложение студента: лабораторные"])
-LAB_TITLES = {
-    "uhp-20x-link-setup": "Проверка пары спутниковых модемов UHP-20X",
-    "uhp-200-link-setup": "Проверка пары спутниковых модемов UHP-20X",
-}
 
 
 async def _participant_for_launch(
@@ -60,6 +57,9 @@ async def next_command(session: CurrentStudentSession, db: DbSession) -> LabComm
     launch = await db.get(LabLaunch, participant.pair.launch_id)
     if launch is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Запуск лабораторной не найден")
+    lab = LABS_BY_KEY.get(launch.lab_key)
+    if lab is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Лабораторная больше не поддерживается")
     now = datetime.now(UTC)
     participant.last_seen_at = now
     if participant.pair.status == "waiting":
@@ -69,10 +69,12 @@ async def next_command(session: CurrentStudentSession, db: DbSession) -> LabComm
     return LabCommandOut(
         launch_id=launch.id,
         lab_key=launch.lab_key,  # type: ignore[arg-type]
-        lab_title=LAB_TITLES[launch.lab_key],
+        lab_title=lab.title,
+        discipline=launch.discipline,  # type: ignore[arg-type]
         pair_id=participant.pair_id,
         pair_position=participant.pair.position,
         pair_status=participant.pair.status,  # type: ignore[arg-type]
+        action=lab.command_action,
     )
 
 
