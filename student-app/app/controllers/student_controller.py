@@ -22,6 +22,8 @@ class StudentController(QObject):
         self.api = api
         self.session: StudentSession | None = None
         self.attempt: AttemptState | None = None
+        # Дисциплина выбирается студентом после входа; без неё кабинет не грузится.
+        self.discipline: str | None = None
         self._generation = 0
         self._answers: deque[tuple[int, list[int] | None, str | None]] = deque()
         self._saving = False
@@ -61,12 +63,17 @@ class StudentController(QObject):
             self.api.set_access_token(session.access_token)
             self.session = session
             self.authenticated.emit(session)
-            self.load_dashboard()
 
         self.api.login_student(group_name, full_name, code, authenticated)
 
+    def set_discipline(self, discipline: str) -> None:
+        # Ответы прежней дисциплины уже не нужны: отменяем их и разрешаем новую загрузку.
+        self.discipline = discipline
+        self._dashboard_loading = False
+        self._generation += 1
+
     def load_dashboard(self) -> None:
-        if self.session is None or self._dashboard_loading:
+        if self.session is None or self.discipline is None or self._dashboard_loading:
             return
         self._dashboard_loading = True
         generation = self._generation
@@ -100,7 +107,9 @@ class StudentController(QObject):
                     return
                 self.dashboard_loaded.emit(tests, grades)
 
-        self.api.get_available(lambda data, err: receive("tests", data, err))
+        self.api.get_available(
+            lambda data, err: receive("tests", data, err), discipline=self.discipline
+        )
         self.api.get_grades(lambda data, err: receive("grades", data, err))
 
     def open_attempt(self, test: AvailableTest) -> None:
@@ -268,4 +277,5 @@ class StudentController(QObject):
         self._submit_when_saved = False
         self.attempt = None
         self.session = None
+        self.discipline = None
         self.api.set_access_token(None)

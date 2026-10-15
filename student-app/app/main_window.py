@@ -5,12 +5,16 @@ from PySide6.QtWidgets import QStackedWidget, QVBoxLayout, QWidget
 
 from app.api_client import ApiClient
 from app.controllers import StudentController
+from app.disciplines import DISCIPLINE_TITLES, Discipline
 from app.discovery import ServerDiscovery
 from app.labs.agent import LabAgent
 from app.models import AttemptState, AvailableTest, StudentSession
+from app.radio.agent import RadioAgent
 from app.ui.dashboard_screen import DashboardScreen
+from app.ui.discipline_screen import DisciplineScreen
 from app.ui.exam_screen import ExamScreen
 from app.ui.login_screen import LoginScreen
+from app.ui.radio_screen import RadioScreen
 from app.ui.resources import app_icon, app_pixmap
 
 
@@ -19,7 +23,9 @@ class HeimdallStudentWindow(QWidget):
         super().__init__()
         self.api_client: ApiClient | None = None
         self.controller: StudentController | None = None
-        self.lab_agent: LabAgent | None = None
+        self.discipline: Discipline | None = None
+        # Фоновая работа выбранной дисциплины: LabAgent для СКРРСС, RadioAgent для СКРС.
+        self.runtime: LabAgent | RadioAgent | None = None
         self.server_url: str | None = None
         self.student_session: StudentSession | None = None
         self.discovery = ServerDiscovery(self)
@@ -32,19 +38,33 @@ class HeimdallStudentWindow(QWidget):
 
         self.stack = QStackedWidget(self)
         self.login_screen = LoginScreen(self)
+        self.discipline_screen = DisciplineScreen()
         self.dashboard_screen = DashboardScreen()
         self.exam_screen = ExamScreen()
+        self.radio_screen = RadioScreen()
         self.login_screen.set_icon(app_pixmap(52))
+        self.discipline_screen.set_icon(app_pixmap(46))
         self.dashboard_screen.set_icon(app_pixmap(46))
-        for screen in (self.login_screen, self.dashboard_screen, self.exam_screen):
+        for screen in (
+            self.login_screen,
+            self.discipline_screen,
+            self.dashboard_screen,
+            self.exam_screen,
+            self.radio_screen,
+        ):
             self.stack.addWidget(screen)
 
+        self.discipline_screen.discipline_selected.connect(self.choose_discipline)
+        self.discipline_screen.logout_requested.connect(self.logout)
         self.dashboard_screen.start_test.connect(self.open_test)
         self.dashboard_screen.refresh_requested.connect(self.refresh_dashboard)
+        self.dashboard_screen.switch_discipline_requested.connect(self.show_discipline_picker)
+        self.dashboard_screen.open_station_requested.connect(self.open_station)
         self.dashboard_screen.logout_requested.connect(self.logout)
         self.exam_screen.answer_changed.connect(self.save_answer)
         self.exam_screen.submit_requested.connect(self.submit_attempt)
         self.exam_screen.return_requested.connect(self.return_to_dashboard)
+        self.radio_screen.return_requested.connect(self.return_from_station)
 
         self.dashboard_refresh_timer = QTimer(self)
         self.dashboard_refresh_timer.setInterval(15_000)
@@ -158,28 +178,84 @@ class HeimdallStudentWindow(QWidget):
 
     def _on_authenticated(self, session: StudentSession) -> None:
         self.student_session = session
-        self.login_screen.set_status("Вход подтверждён. Загружаем личный кабинет…")
+        self.login_screen.set_busy(False)
+        self.show_discipline_picker()
+
+    def show_discipline_picker(self) -> None:
+        self.dashboard_refresh_timer.stop()
+        self._stop_runtime()
+        self.discipline_screen.set_status("Выберите дисциплину, по которой будете работать.")
+        self.stack.setCurrentWidget(self.discipline_screen)
+
+    def choose_discipline(self, discipline: Discipline) -> None:
+        if self.controller is None or self.student_session is None:
+            return
+        self.discipline = discipline
+        self._stop_runtime()
+        self.controller.set_discipline(discipline.value)
+        self.dashboard_screen.set_discipline_title(DISCIPLINE_TITLES[discipline])
+        self.dashboard_screen.set_station_available(False)
+        self.discipline_screen.set_status(
+            f"Дисциплина {DISCIPLINE_TITLES[discipline]}: загружаем кабинет…"
+        )
+        self.controller.load_dashboard()
 
     def _on_dashboard_loaded(self, tests: list, grades: list) -> None:
-        if self.student_session is None:
+        if self.student_session is None or self.discipline is None:
             return
         self.dashboard_screen.render(self.student_session, tests, grades)
-        self.stack.setCurrentWidget(self.dashboard_screen)
-        self.dashboard_refresh_timer.start()
-        if self.api_client is not None and self.lab_agent is None:
+        # Обновление по таймеру не должно сбивать открытый экран теста или станции.
+        if self.stack.currentWidget() in (
+            self.login_screen,
+            self.discipline_screen,
+            self.dashboard_screen,
+        ):
+            self.stack.setCurrentWidget(self.dashboard_screen)
+            self.dashboard_refresh_timer.start()
+        self._start_runtime()
+
+    def _start_runtime(self) -> None:
+        if self.runtime is not None or self.discipline is None or self.api_client is None:
+            return
+        if self.discipline is Discipline.SKRRSS:
             try:
-                self.lab_agent = LabAgent(self.api_client, parent=self)
+                lab_agent = LabAgent(self.api_client, parent=self)
             except ValueError as error:
                 self.dashboard_screen.set_status(
                     f"Не удалось запустить лабораторный клиент: {error}",
                     is_error=True,
                 )
                 return
-            self.lab_agent.status_changed.connect(self.dashboard_screen.set_status)
-            self.lab_agent.start()
+            lab_agent.status_changed.connect(self.dashboard_screen.set_status)
+            self.runtime = lab_agent
+        else:
+            radio_agent = RadioAgent(self.api_client, parent=self)
+            radio_agent.status_changed.connect(self.dashboard_screen.set_status)
+            radio_agent.assignment_changed.connect(self.dashboard_screen.set_station_available)
+            self.radio_screen.attach(radio_agent)
+            self.runtime = radio_agent
+        self.runtime.start()
+
+    def _stop_runtime(self) -> None:
+        if self.runtime is None:
+            return
+        self.runtime.stop()
+        self.runtime.deleteLater()
+        self.runtime = None
+        self.dashboard_screen.set_station_available(False)
+
+    def open_station(self) -> None:
+        if not isinstance(self.runtime, RadioAgent) or not self.runtime.has_assignment:
+            return
+        self.dashboard_refresh_timer.stop()
+        self.stack.setCurrentWidget(self.radio_screen)
+
+    def return_from_station(self) -> None:
+        self.stack.setCurrentWidget(self.dashboard_screen)
+        self.dashboard_refresh_timer.start()
 
     def _on_attempt_loaded(self, state: AttemptState) -> None:
-        self._stop_lab_agent()
+        self._stop_runtime()
         self.dashboard_refresh_timer.stop()
         self._show_attempt_state(state, initial=True)
 
@@ -259,15 +335,22 @@ class HeimdallStudentWindow(QWidget):
             self.dashboard_screen.set_status(message, is_error=True)
             self.dashboard_screen.setEnabled(True)
             return
+        if self.stack.currentWidget() is self.radio_screen:
+            self.radio_screen.set_status(message, is_error=True)
+            return
+        if self.stack.currentWidget() is self.discipline_screen:
+            self.discipline_screen.set_status(message, is_error=True)
+            return
         self.login_screen.set_busy(False)
         self.login_screen.set_status(message, True)
 
     def logout(self) -> None:
-        self._stop_lab_agent()
+        self._stop_runtime()
         if self.api_client is not None:
             self.api_client.logout()
         if self.controller is not None:
             self.controller.logout()
+        self.discipline = None
         self.dashboard_refresh_timer.stop()
         self.student_session = None
         self.login_screen.code_edit.clear()
@@ -280,7 +363,7 @@ class HeimdallStudentWindow(QWidget):
 
     def _disconnect_api(self) -> None:
         self._request_generation += 1
-        self._stop_lab_agent()
+        self._stop_runtime()
         if self.controller is not None:
             self.controller.deleteLater()
         if self.api_client is not None:
@@ -288,20 +371,14 @@ class HeimdallStudentWindow(QWidget):
         self.controller = None
         self.api_client = None
         self.server_url = None
+        self.discipline = None
 
     def disconnect_from_server(self) -> None:
         self._disconnect_api()
         self.student_session = None
 
     def closeEvent(self, event) -> None:
-        self._stop_lab_agent()
+        self._stop_runtime()
         if self.api_client is not None and self.student_session is not None:
             self.api_client.logout()
         event.accept()
-
-    def _stop_lab_agent(self) -> None:
-        if self.lab_agent is None:
-            return
-        self.lab_agent.stop()
-        self.lab_agent.deleteLater()
-        self.lab_agent = None
