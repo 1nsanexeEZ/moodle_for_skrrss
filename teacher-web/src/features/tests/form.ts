@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-import type { QuestionIn, TestCreate, TestOut } from "./api"
+import type { QuestionIn, TestCreateBody, TestOut } from "./api"
 
 /** Схема формы редактора. В форме числа хранятся строками (из <input>), тип ответов — текстом. */
 export const questionSchema = z
@@ -146,7 +146,7 @@ function toQuestionIn(q: QuestionFormValues): QuestionIn {
 }
 
 /** Значения формы → тело запроса API. */
-export function toPayload(values: TestFormValues): TestCreate {
+export function toPayload(values: TestFormValues): TestCreateBody {
   return {
     title: values.title.trim(),
     description: values.description.trim() || null,

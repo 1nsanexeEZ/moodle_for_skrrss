@@ -1,10 +1,16 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 
+import { useDiscipline } from "@/features/disciplines/DisciplineProvider"
+import type { DisciplineKey } from "@/features/disciplines/disciplines"
 import { api, unwrap, type Schemas } from "@/lib/api/client"
 
 export type TestListItem = Schemas["TestListItem"]
 export type TestOut = Schemas["TestOut"]
 export type TestCreate = Schemas["TestCreate"]
+/** Тело создания: дисциплину можно не указывать, тогда берётся текущая дисциплина режима. */
+export type TestCreateBody = Omit<TestCreate, "discipline"> & {
+  discipline?: TestCreate["discipline"]
+}
 export type QuestionOut = Schemas["QuestionOut"]
 export type QuestionIn = Schemas["QuestionIn"]
 export type OptionIn = Schemas["OptionIn"]
@@ -15,7 +21,9 @@ export type AttemptBrief = Schemas["AttemptBrief"]
 export const testKeys = {
   all: ["tests"] as const,
   detail: (id: number) => ["tests", id] as const,
+  list: (discipline: DisciplineKey) => ["tests", "list", discipline] as const,
   sessions: ["tests", "sessions"] as const,
+  sessionList: (discipline: DisciplineKey) => ["tests", "sessions", "list", discipline] as const,
   monitor: (id: number) => ["tests", "sessions", id] as const,
 }
 
@@ -27,9 +35,10 @@ function invalidateTests(queryClient: QueryClient) {
 }
 
 export function useTests() {
+  const { discipline } = useDiscipline()
   return useQuery({
-    queryKey: testKeys.all,
-    queryFn: () => unwrap(api.GET("/api/tests")),
+    queryKey: testKeys.list(discipline),
+    queryFn: () => unwrap(api.GET("/api/tests", { params: { query: { discipline } } })),
   })
 }
 
@@ -42,10 +51,15 @@ export function useTest(testId: number | undefined) {
   })
 }
 
+/** Новый тест создаётся в текущей дисциплине режима, если редактор не указал другую. */
 export function useCreateTest() {
   const queryClient = useQueryClient()
+  const { discipline } = useDiscipline()
   return useMutation({
-    mutationFn: (body: TestCreate) => unwrap(api.POST("/api/tests", { body })),
+    mutationFn: (body: TestCreateBody) =>
+      unwrap(
+        api.POST("/api/tests", { body: { ...body, discipline: body.discipline ?? discipline } }),
+      ),
     onSuccess: () => invalidateTests(queryClient),
   })
 }
@@ -116,9 +130,11 @@ export function stripQuestion(q: QuestionOut): QuestionIn {
 // --- Запуски и монитор ---
 
 export function useTestSessions() {
+  const { discipline } = useDiscipline()
   return useQuery({
-    queryKey: testKeys.sessions,
-    queryFn: () => unwrap(api.GET("/api/tests/sessions/list")),
+    queryKey: testKeys.sessionList(discipline),
+    queryFn: () =>
+      unwrap(api.GET("/api/tests/sessions/list", { params: { query: { discipline } } })),
   })
 }
 

@@ -1,6 +1,7 @@
 import { NavLink } from "react-router"
 
 import { Logo } from "@/components/Logo"
+import { DisciplineSwitcher } from "@/features/disciplines/DisciplineSwitcher"
 import { AUTHORS } from "@/lib/authors"
 import { cn } from "@/lib/utils"
 
@@ -38,6 +39,10 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
     <div className="flex h-full flex-col">
       <div className="flex h-16 items-center px-5">
         <Logo subtitle="Кабинет преподавателя" />
+      </div>
+
+      <div className="px-3 pt-1">
+        <DisciplineSwitcher />
       </div>
 
       <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-4">

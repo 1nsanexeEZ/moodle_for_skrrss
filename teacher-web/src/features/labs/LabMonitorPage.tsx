@@ -13,19 +13,13 @@ import { formatDateTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 import { useCloseLab, useLabMonitor } from "./api"
+import { describeDevice, stageLabel } from "./labViews"
 
 const PAIR_STATUS = {
   waiting: { label: "Ожидает клиента", icon: CircleDashed, color: "text-muted-foreground" },
   monitoring: { label: "Клиент на связи", icon: Radio, color: "text-primary" },
   completed: { label: "Пара завершена", icon: CheckCircle2, color: "text-success" },
 } as const
-
-const STAGE_LABELS: Record<string, string> = {
-  waiting_for_client: "Ожидание подключения",
-  client_connected: "Клиент подключён",
-  observation_received: "Получены данные симулятора",
-  both_reports_operational: "Оба отчёта: Operation + UP · связь не доказана",
-}
 
 export function LabMonitorPage() {
   const params = useParams()
@@ -130,10 +124,7 @@ export function LabMonitorPage() {
                         </span>
                         {member.device_status && (
                           <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                            {member.device_status.device_model} · {member.device_status.unit_state}
-                            {member.device_status.profile_state
-                              ? ` · профиль ${member.device_status.profile_state}`
-                              : ""}
+                            {describeDevice(member.device_status)}
                           </span>
                         )}
                       </span>
@@ -160,7 +151,7 @@ export function LabMonitorPage() {
                       : "Отчётов пока нет"}
                   </span>
                   <Badge variant="outline" className="max-w-40 truncate">
-                    {STAGE_LABELS[pair.stage] ?? pair.stage}
+                    {stageLabel(data.discipline, pair.stage)}
                   </Badge>
                 </div>
               </article>

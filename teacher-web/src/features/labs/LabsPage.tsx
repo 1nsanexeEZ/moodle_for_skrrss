@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils"
 
 import { useLabCatalog, useLabLaunches, type Lab } from "./api"
 import { LabLaunchDialog } from "./LabLaunchDialog"
+import { INTEGRATION_LABELS } from "./labViews"
 
 export function LabsPage() {
   const { data: catalog, isPending: catalogPending } = useLabCatalog()
@@ -52,7 +53,9 @@ export function LabsPage() {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="font-semibold">{lab.title}</h3>
-                      <Badge variant="secondary">Симулятор</Badge>
+                      <Badge variant="secondary">
+                        {INTEGRATION_LABELS[lab.integration_status]}
+                      </Badge>
                     </div>
                     <p className="mt-2 text-sm leading-6 text-muted-foreground">
                       {lab.description}

@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
+import { useDiscipline } from "@/features/disciplines/DisciplineProvider"
+import type { DisciplineKey } from "@/features/disciplines/disciplines"
 import { api, unwrap, type Schemas } from "@/lib/api/client"
 
 export type Lab = Schemas["LabCatalogItem"]
@@ -8,16 +10,19 @@ export type LabLaunch = Schemas["LabLaunchOut"]
 export type LabLaunchCreate = Schemas["LabLaunchCreate"]
 
 export const labKeys = {
-  catalog: ["labs", "catalog"] as const,
-  launches: ["labs", "launches"] as const,
-  monitor: (id: number) => ["labs", "launches", id] as const,
+  catalog: (discipline: DisciplineKey) => ["labs", "catalog", discipline] as const,
+  // Префикс ["labs", "launches", "list"] сбрасывает списки всех дисциплин разом.
+  launches: ["labs", "launches", "list"] as const,
+  launchList: (discipline: DisciplineKey) => ["labs", "launches", "list", discipline] as const,
+  monitor: (id: number) => ["labs", "launches", "detail", id] as const,
   students: (groupId: number | undefined) => ["labs", "groups", groupId, "students"] as const,
 }
 
 export function useLabCatalog() {
+  const { discipline } = useDiscipline()
   return useQuery({
-    queryKey: labKeys.catalog,
-    queryFn: () => unwrap(api.GET("/api/labs/catalog")),
+    queryKey: labKeys.catalog(discipline),
+    queryFn: () => unwrap(api.GET("/api/labs/catalog", { params: { query: { discipline } } })),
   })
 }
 
@@ -35,9 +40,10 @@ export function useLabGroupStudents(groupId: number | undefined) {
 }
 
 export function useLabLaunches() {
+  const { discipline } = useDiscipline()
   return useQuery({
-    queryKey: labKeys.launches,
-    queryFn: () => unwrap(api.GET("/api/labs/launches")),
+    queryKey: labKeys.launchList(discipline),
+    queryFn: () => unwrap(api.GET("/api/labs/launches", { params: { query: { discipline } } })),
   })
 }
 
