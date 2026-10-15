@@ -1,4 +1,4 @@
-import { ChevronsUpDown } from "lucide-react"
+import { ChevronsUpDown, FlaskConical } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -12,7 +12,7 @@ import {
 import { DISCIPLINE_KEYS, DISCIPLINES, isDisciplineKey } from "./disciplines"
 import { useDiscipline } from "./DisciplineProvider"
 
-/** Переключатель глобального режима дисциплины в боковом меню. */
+/** Переключатель дисциплины режима: виден в шапке на всех экранах, на любом размере. */
 export function DisciplineSwitcher() {
   const { discipline, setDiscipline } = useDiscipline()
   return (
@@ -20,19 +20,18 @@ export function DisciplineSwitcher() {
       <DropdownMenuTrigger asChild>
         <Button
           variant="outline"
-          className="h-auto w-full justify-between py-2"
+          className="h-9 gap-2 border-primary/40 bg-primary/5 px-3 text-primary hover:bg-primary/10"
           aria-label="Сменить дисциплину"
         >
-          <span className="flex flex-col items-start leading-tight">
-            <span className="text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
-              Дисциплина
-            </span>
-            <span className="text-sm font-semibold">{DISCIPLINES[discipline].title}</span>
+          <FlaskConical className="size-4" />
+          <span className="hidden text-xs font-medium text-muted-foreground sm:inline">
+            Дисциплина
           </span>
-          <ChevronsUpDown className="size-4 opacity-60" />
+          <span className="font-semibold">{DISCIPLINES[discipline].title}</span>
+          <ChevronsUpDown className="size-3.5 opacity-60" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-56">
+      <DropdownMenuContent align="start" className="w-64">
         <DropdownMenuRadioGroup
           value={discipline}
           onValueChange={(value) => {

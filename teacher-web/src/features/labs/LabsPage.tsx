@@ -7,6 +7,8 @@ import { PageHeader } from "@/components/PageHeader"
 import { InlineLoader } from "@/components/StatusScreens"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { useDiscipline } from "@/features/disciplines/DisciplineProvider"
+import { DisciplineTag } from "@/features/disciplines/DisciplineTag"
 import { formatDateTime, pluralize } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
@@ -15,6 +17,7 @@ import { LabLaunchDialog } from "./LabLaunchDialog"
 import { INTEGRATION_LABELS } from "./labViews"
 
 export function LabsPage() {
+  const { discipline } = useDiscipline()
   const { data: catalog, isPending: catalogPending } = useLabCatalog()
   const { data: launches, isPending: launchesPending } = useLabLaunches()
   const [selectedLab, setSelectedLab] = useState<Lab>()
@@ -23,6 +26,7 @@ export function LabsPage() {
     <>
       <PageHeader
         title="Лабораторные работы"
+        tag={<DisciplineTag discipline={discipline} />}
         description="Запускайте практические занятия для выбранных пар и следите за подключением клиентов."
       />
 
@@ -53,6 +57,7 @@ export function LabsPage() {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="font-semibold">{lab.title}</h3>
+                      <DisciplineTag discipline={lab.discipline} />
                       <Badge variant="secondary">
                         {INTEGRATION_LABELS[lab.integration_status]}
                       </Badge>

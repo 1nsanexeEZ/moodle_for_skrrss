@@ -8,6 +8,8 @@ import { PageHeader } from "@/components/PageHeader"
 import { InlineLoader } from "@/components/StatusScreens"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { DisciplineMismatchNotice } from "@/features/disciplines/DisciplineMismatchNotice"
+import { DisciplineTag } from "@/features/disciplines/DisciplineTag"
 import { errorText } from "@/lib/api/client"
 import { formatDateTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -45,6 +47,7 @@ export function LabMonitorPage() {
       <PageHeader
         back={{ to: "/labs", label: "К лабораторным" }}
         title={data.lab_title}
+        tag={<DisciplineTag discipline={data.discipline} />}
         description={`Группа ${data.group_name} · запущена ${formatDateTime(data.started_at)}`}
         actions={
           active && (
@@ -55,6 +58,8 @@ export function LabMonitorPage() {
           )
         }
       />
+
+      <DisciplineMismatchNotice discipline={data.discipline} />
 
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat icon={Users} label="Пар" value={data.pairs.length} />

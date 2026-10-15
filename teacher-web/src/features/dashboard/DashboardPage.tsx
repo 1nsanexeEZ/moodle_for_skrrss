@@ -20,6 +20,8 @@ import { GradeBadge } from "@/components/GradeBadge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useMe } from "@/features/auth/api"
+import { useDiscipline } from "@/features/disciplines/DisciplineProvider"
+import { DisciplineTag } from "@/features/disciplines/DisciplineTag"
 import { GroupFormDialog } from "@/features/groups/GroupFormDialog"
 import { formatAverage, formatDateTime, greeting, polite } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -84,6 +86,8 @@ export function DashboardPage() {
   const [creatingGroup, setCreatingGroup] = useState(false)
   const data = summary.data
 
+  const { discipline } = useDiscipline()
+
   return (
     <>
       <div className="mb-8">
@@ -98,6 +102,9 @@ export function DashboardPage() {
           {greeting()}
           {me ? `, ${polite(me.full_name)}` : ""}!
         </h1>
+        <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+          Работа в дисциплине <DisciplineTag discipline={discipline} />
+        </p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

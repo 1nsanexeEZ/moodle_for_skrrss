@@ -6,6 +6,7 @@ import { AuthorsCredit } from "@/components/AuthorsCredit"
 import { LogoMark } from "@/components/Logo"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
+import { DisciplineSwitcher } from "@/features/disciplines/DisciplineSwitcher"
 
 import { Sidebar, SidebarContent } from "./Sidebar"
 import { StudentSearch } from "./StudentSearch"
@@ -38,6 +39,7 @@ export function AppLayout() {
             <Menu />
           </Button>
           <LogoMark className="size-7 lg:hidden" />
+          <DisciplineSwitcher />
           <StudentSearch className="hidden sm:block" />
           <div className="ml-auto flex items-center gap-1">
             <ThemeToggle />

@@ -12,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { DISCIPLINES } from "@/features/disciplines/disciplines"
 import { useGroups } from "@/features/groups/api"
 import { errorText } from "@/lib/api/client"
 import { pluralize } from "@/lib/format"
@@ -256,7 +257,9 @@ export function LabLaunchDialog({ lab, open, onOpenChange }: LabLaunchDialogProp
             Подготовка лабораторной
           </DialogTitle>
           <DialogDescription>
-            {lab ? `${lab.title} · выберите группу и сформируйте пары` : ""}
+            {lab
+              ? `${DISCIPLINES[lab.discipline].title} · ${lab.title}. Выберите группу и сформируйте пары.`
+              : ""}
           </DialogDescription>
         </DialogHeader>
         {open && lab && <LaunchBody key={lab.key} lab={lab} onClose={() => onOpenChange(false)} />}
