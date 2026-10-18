@@ -21,6 +21,7 @@ import { SettingsPage } from "@/features/settings/SettingsPage"
 import { StudentPage } from "@/features/students/StudentPage"
 import { LabMonitorPage } from "@/features/labs/LabMonitorPage"
 import { LabsPage } from "@/features/labs/LabsPage"
+import { ModemsPage } from "@/features/modems/ModemsPage"
 import { MonitorPage } from "@/features/tests/MonitorPage"
 import { SessionsPage } from "@/features/tests/SessionsPage"
 import { TestEditorPage } from "@/features/tests/TestEditorPage"
@@ -69,6 +70,7 @@ const router = createBrowserRouter([
           { path: "tests/:testId", element: <TestEditorPage /> },
           { path: "labs", element: <LabsPage /> },
           { path: "labs/launches/:launchId", element: <LabMonitorPage /> },
+          { path: "modems", element: <ModemsPage /> },
           {
             path: "plans",
             element: (

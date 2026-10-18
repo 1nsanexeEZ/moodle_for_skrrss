@@ -730,6 +730,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/labs/modems": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Modems */
+        get: operations["list_modems_api_labs_modems_get"];
+        put?: never;
+        /** Create Modem */
+        post: operations["create_modem_api_labs_modems_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/labs/modems/{modem_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Modem */
+        get: operations["get_modem_api_labs_modems__modem_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Modem */
+        delete: operations["delete_modem_api_labs_modems__modem_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Modem */
+        patch: operations["update_modem_api_labs_modems__modem_id__patch"];
+        trace?: never;
+    };
+    "/api/labs/modems/{modem_id}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Modem
+         * @description Опросить модем прямо сейчас, не дожидаясь фонового опроса.
+         */
+        post: operations["check_modem_api_labs_modems__modem_id__check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/labs/catalog": {
         parameters: {
             query?: never;
@@ -1184,6 +1241,57 @@ export interface components {
             is_online: boolean;
             /** Device Status */
             device_status?: (components["schemas"]["UhpDeviceStatus"] | components["schemas"]["RadioStationStatus"]) | null;
+        };
+        /** LabModemIn */
+        LabModemIn: {
+            /** Title */
+            title: string;
+            /** Address */
+            address: string;
+        };
+        /** LabModemOut */
+        LabModemOut: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Address */
+            address: string;
+            /** Web Url */
+            web_url: string;
+            /** Serial Number */
+            serial_number: string | null;
+            /** Model */
+            model: string | null;
+            /** Software Version */
+            software_version: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "unknown" | "online" | "offline" | "wrong_device";
+            /** Last Error */
+            last_error: string | null;
+            /** Last Error At */
+            last_error_at: string | null;
+            /** Status At */
+            status_at: string | null;
+            /** Config At */
+            config_at: string | null;
+            status: components["schemas"]["UhpStatus"] | null;
+            config: components["schemas"]["UhpConfig"] | null;
+        };
+        /** LabModemUpdate */
+        LabModemUpdate: {
+            /** Title */
+            title?: string | null;
+            /** Address */
+            address?: string | null;
+            /**
+             * Forget Serial
+             * @default false
+             */
+            forget_serial: boolean;
         };
         /** LabObservationIn */
         LabObservationIn: {
@@ -1849,6 +1957,66 @@ export interface components {
              */
             three: number;
         };
+        /**
+         * UhpConfig
+         * @description Настройки: меняются, только когда студент что-то применил.
+         */
+        UhpConfig: {
+            site: components["schemas"]["UhpSiteSetup"];
+            /** Profiles */
+            profiles: components["schemas"]["UhpProfileSlot"][];
+            active_profile: components["schemas"]["UhpProfileConfig"] | null;
+            /** Routes */
+            routes: components["schemas"]["UhpRoute"][];
+            /** Config Banks */
+            config_banks: components["schemas"]["UhpConfigBank"][];
+        };
+        /**
+         * UhpConfigBank
+         * @description Save/load (`/cc1`): сохранённые конфигурации во flash.
+         */
+        UhpConfigBank: {
+            /** Bank */
+            bank: number;
+            /** Software Version */
+            software_version: string | null;
+            /** Sequence */
+            sequence: number | null;
+            /** Save Time */
+            save_time: string | null;
+        };
+        /**
+         * UhpDemodulatorStatus
+         * @description System → Demodulator (`/ss33`): что реально принимает демодулятор 1.
+         */
+        UhpDemodulatorStatus: {
+            /** Is Up */
+            is_up: boolean;
+            /** Lnb Power */
+            lnb_power: boolean;
+            /** Ref 10Mhz */
+            ref_10mhz: boolean;
+            /** Search Bw Khz */
+            search_bw_khz: number | null;
+            /** Lo Khz */
+            lo_khz: number;
+            /** If Frequency Khz */
+            if_frequency_khz: number;
+            /** Symbol Rate Ksps */
+            symbol_rate_ksps: number;
+            /** Input */
+            input: string;
+            /** Spectral Inversion */
+            spectral_inversion: boolean;
+            /** Input Level Dbm */
+            input_level_dbm: number | null;
+            /** Modcod */
+            modcod: string | null;
+            /** Cn Db */
+            cn_db: number | null;
+            /** Rx Offset Khz */
+            rx_offset_khz: number | null;
+        };
         /** UhpDeviceStatus */
         UhpDeviceStatus: {
             /**
@@ -1876,6 +2044,229 @@ export interface components {
              * Format: date-time
              */
             observed_at: string;
+        };
+        /** UhpInterface */
+        UhpInterface: {
+            /** Name */
+            name: string;
+            /** State */
+            state: string;
+            /** Info */
+            info: string;
+            /** Tx Rate Bps */
+            tx_rate_bps: number | null;
+            /** Rx Rate Bps */
+            rx_rate_bps: number | null;
+            /** Rx Errors */
+            rx_errors: number | null;
+        };
+        /**
+         * UhpModulatorStatus
+         * @description System → Modulator (`/ss32`).
+         */
+        UhpModulatorStatus: {
+            /** Is Up */
+            is_up: boolean;
+            /** If Frequency Khz */
+            if_frequency_khz: number;
+            /** Lo Khz */
+            lo_khz: number;
+            /** Symbol Rate Ksps */
+            symbol_rate_ksps: number;
+            /** Set Level Dbm */
+            set_level_dbm: number | null;
+            /** Output Level Dbm */
+            output_level_dbm: number | null;
+            /** Tx On */
+            tx_on: boolean;
+            /** Buc Power 24V */
+            buc_power_24v: boolean;
+            /** Ref 10Mhz */
+            ref_10mhz: boolean;
+            /** Mode */
+            mode: string | null;
+            /** Modcod */
+            modcod: string | null;
+            /** Rolloff Percent */
+            rolloff_percent: number | null;
+            /** Pilots */
+            pilots: boolean | null;
+        };
+        /**
+         * UhpOverview
+         * @description Страница Overview (`/ss40`).
+         */
+        UhpOverview: {
+            /** Serial Number */
+            serial_number: string;
+            /** Model */
+            model: string;
+            /** Software Version */
+            software_version: string;
+            /** Cpu Load Percent */
+            cpu_load_percent: number | null;
+            /** Temperature C */
+            temperature_c: number | null;
+            /** Profile State */
+            profile_state: string | null;
+            /** Profile Uptime */
+            profile_uptime: string | null;
+            /** Interfaces */
+            interfaces: components["schemas"]["UhpInterface"][];
+        };
+        /**
+         * UhpProfileConfig
+         * @description Вкладки профиля: Basic, TDM/SCPC RX, TDM/SCPC TX, Modulator.
+         */
+        UhpProfileConfig: {
+            /** Number */
+            number: number;
+            /** Mode */
+            mode: string;
+            /** Valid */
+            valid: boolean;
+            /** Autorun */
+            autorun: boolean;
+            /** Timeout S */
+            timeout_s: number | null;
+            /** Title */
+            title: string;
+            rx: components["schemas"]["UhpProfileRx"];
+            tx: components["schemas"]["UhpProfileTx"];
+            modulator: components["schemas"]["UhpProfileModulator"];
+        };
+        /** UhpProfileModulator */
+        UhpProfileModulator: {
+            /** Tx On */
+            tx_on: boolean;
+            /** Tx Level Dbm */
+            tx_level_dbm: number;
+        };
+        /** UhpProfileRx */
+        UhpProfileRx: {
+            /** Demodulator1 Enabled */
+            demodulator1_enabled: boolean;
+            /** Input */
+            input: string;
+            /** Frequency Khz */
+            frequency_khz: number;
+            /** Symbol Rate Ksps */
+            symbol_rate_ksps: number;
+            /** Lnb Voltage */
+            lnb_voltage: (13 | 18) | null;
+        };
+        /**
+         * UhpProfileSlot
+         * @description Строка таблицы Profiles (`/cc3`).
+         */
+        UhpProfileSlot: {
+            /** Number */
+            number: number;
+            /** Mode */
+            mode: string;
+            /** Valid */
+            valid: boolean;
+            /** Autorun */
+            autorun: boolean;
+            /** Running */
+            running: boolean;
+            /** Runs */
+            runs: number | null;
+            /** Title */
+            title: string;
+        };
+        /** UhpProfileTx */
+        UhpProfileTx: {
+            /** Frequency Khz */
+            frequency_khz: number;
+            /** Symbol Rate Ksps */
+            symbol_rate_ksps: number;
+            /** Modcod */
+            modcod: string | null;
+            /** Pilots */
+            pilots: boolean;
+            /** Rolloff Percent */
+            rolloff_percent: number | null;
+        };
+        /**
+         * UhpRfInterface
+         * @description Строка таблицы RF interface в Site setup.
+         */
+        UhpRfInterface: {
+            /** Lo Khz */
+            lo_khz: number;
+            /** Power */
+            power: boolean;
+            /** Ref 10Mhz */
+            ref_10mhz: boolean;
+            /** Spectral Inversion */
+            spectral_inversion: boolean;
+            /** Frequency Adjust Khz */
+            frequency_adjust_khz: number;
+        };
+        /**
+         * UhpRoute
+         * @description Строка Routing table (`/cc4`).
+         */
+        UhpRoute: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "ip_address" | "tx_map" | "svlan_rx" | "other";
+            /** Type Code */
+            type_code: string;
+            /** Vlan */
+            vlan: string | null;
+            /** Network */
+            network: string;
+            /** Destination */
+            destination: string | null;
+            /** Svlan */
+            svlan: number | null;
+            /** Priority */
+            priority: string | null;
+            /** Title */
+            title: string;
+        };
+        /**
+         * UhpSiteSetup
+         * @description Site setup (`/cc2`).
+         */
+        UhpSiteSetup: {
+            /** Site Name */
+            site_name: string;
+            /** Latitude */
+            latitude: string;
+            /** Longitude */
+            longitude: string;
+            rx1: components["schemas"]["UhpRfInterface"];
+            rx2: components["schemas"]["UhpRfInterface"];
+            transmit: components["schemas"]["UhpRfInterface"];
+            /** Carrier Search Bw Khz */
+            carrier_search_bw_khz: number;
+        };
+        /**
+         * UhpStatus
+         * @description Быстро меняющееся состояние: опрашивается часто.
+         */
+        UhpStatus: {
+            overview: components["schemas"]["UhpOverview"];
+            unit: components["schemas"]["UhpUnitState"];
+            demodulator: components["schemas"]["UhpDemodulatorStatus"];
+            modulator: components["schemas"]["UhpModulatorStatus"];
+        };
+        /**
+         * UhpUnitState
+         * @description Network → Overview (`/ss37`).
+         */
+        UhpUnitState: {
+            /** Mode */
+            mode: string;
+            /** State */
+            state: string;
+            /** Inroute */
+            inroute: string | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -3476,6 +3867,185 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_modems_api_labs_modems_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabModemOut"][];
+                };
+            };
+        };
+    };
+    create_modem_api_labs_modems_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LabModemIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabModemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_modem_api_labs_modems__modem_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                modem_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabModemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_modem_api_labs_modems__modem_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                modem_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_modem_api_labs_modems__modem_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                modem_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LabModemUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabModemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_modem_api_labs_modems__modem_id__check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                modem_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabModemOut"];
+                };
             };
             /** @description Validation Error */
             422: {

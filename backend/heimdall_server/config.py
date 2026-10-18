@@ -48,6 +48,14 @@ class Settings(BaseSettings):
     discovery_enabled: bool = True
     discovery_port: int = 41333
 
+    # Опрос модемов UHP из справочника (см. services/modem_poller.py).
+    uhp_poll_enabled: bool = True
+    uhp_status_interval_s: float = 5.0
+    uhp_config_interval_s: float = 15.0
+    # Недоступный модем опрашиваем реже, чтобы не ждать таймаутов каждые 5 секунд.
+    uhp_offline_interval_s: float = 30.0
+    uhp_timeout_s: float = 3.0
+
     session_ttl_days: int = 30
     cookie_secure: bool = False
     # Дополнительные Origin, с которых разрешены изменяющие запросы (например, Vite dev-сервер).
