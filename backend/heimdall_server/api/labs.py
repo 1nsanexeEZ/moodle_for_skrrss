@@ -9,6 +9,7 @@ from heimdall_server.api.deps import AppSettings, DbSession
 from heimdall_server.config import Settings
 from heimdall_server.disciplines import Discipline
 from heimdall_server.models import (
+    Grade,
     Group,
     LabLaunch,
     LabModem,
@@ -20,6 +21,7 @@ from heimdall_server.models import (
 )
 from heimdall_server.schemas.labs import (
     LabCatalogItem,
+    LabGradesIn,
     LabLaunchCreate,
     LabLaunchOut,
     LabLayoutPairOut,
@@ -38,7 +40,9 @@ from heimdall_server.services.lab_catalog import LAB_CATALOG, LABS_BY_KEY
 from heimdall_server.services.lab_progress import (
     MODEM_LAB_KEYS,
     current_sequence,
+    grade_comment,
     launch_translation,
+    suggested_grade,
     update_pair,
 )
 from heimdall_server.services.lab_stages import (
@@ -190,6 +194,15 @@ async def _load_launch(db: DbSession, launch_id: int, settings: Settings) -> Lab
         now=now,
     )
     with_modems = lab.setup == "modems"
+    grades = dict(
+        (
+            await db.execute(
+                select(Grade.student_id, Grade.value).where(
+                    Grade.source_type == "lab", Grade.source_id == launch.id
+                )
+            )
+        ).all()
+    )
 
     def pair_status(pair: LabPair) -> str:
         if pair.status == "completed" or (with_modems and pair.completed_at is not None):
@@ -233,6 +246,7 @@ async def _load_launch(db: DbSession, launch_id: int, settings: Settings) -> Lab
                         last_seen_at=member.last_seen_at,
                         is_online=launch.status == "active" and is_fresh(member.last_seen_at, now),
                         device_status=device_statuses.get(member.student_id),
+                        grade=grades.get(member.student_id),
                     )
                     for member in sorted(pair.members, key=lambda item: item.student_id)
                 ],
@@ -241,6 +255,7 @@ async def _load_launch(db: DbSession, launch_id: int, settings: Settings) -> Lab
                 best_percent=pair.best_percent,
                 completed_at=pair.completed_at,
                 progress=PairProgress.model_validate(pair.progress) if pair.progress else None,
+                suggested_grade=suggested_grade(pair) if with_modems else None,
             )
             for pair in sorted(launch.pairs, key=lambda item: item.position)
         ],
@@ -451,5 +466,54 @@ async def close_launch(launch_id: int, db: DbSession, settings: AppSettings) -> 
         raise HTTPException(status.HTTP_409_CONFLICT, "Запуск уже завершён")
     launch.status = "completed"
     launch.ended_at = datetime.now(UTC)
+    await db.commit()
+    return await _load_launch(db, launch_id, settings)
+
+
+@router.post("/launches/{launch_id}/grades", response_model=LabLaunchOut)
+async def grade_launch(
+    launch_id: int, body: LabGradesIn, db: DbSession, settings: AppSettings
+) -> LabLaunchOut:
+    """Записать оценки участникам запуска в журнал. Повторно — заменить прежние."""
+    launch = await db.scalar(
+        select(LabLaunch)
+        .options(selectinload(LabLaunch.pairs).selectinload(LabPair.members))
+        .where(LabLaunch.id == launch_id)
+    )
+    if launch is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Запуск лабораторной не найден")
+    pair_of = {member.student_id: pair for pair in launch.pairs for member in pair.members}
+    if any(item.student_id not in pair_of for item in body.grades):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "Оценку можно поставить только участникам этой лабораторной",
+        )
+    lab = LABS_BY_KEY.get(launch.lab_key)
+    title = lab.title if lab else "Лабораторная работа"
+    existing = {
+        grade.student_id: grade
+        for grade in await db.scalars(
+            select(Grade).where(Grade.source_type == "lab", Grade.source_id == launch.id)
+        )
+    }
+    for item in body.grades:
+        pair = pair_of[item.student_id]
+        comment = grade_comment(pair, launch.started_at) if lab and lab.setup == "modems" else None
+        grade = existing.get(item.student_id)
+        if grade is None:
+            db.add(
+                Grade(
+                    student_id=item.student_id,
+                    value=item.value,
+                    source_type="lab",
+                    source_id=launch.id,
+                    title=title,
+                    comment=comment,
+                )
+            )
+        else:
+            grade.value = item.value
+            grade.title = title
+            grade.comment = comment
     await db.commit()
     return await _load_launch(db, launch_id, settings)

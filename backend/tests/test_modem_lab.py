@@ -245,3 +245,58 @@ async def test_layout_of_previous_launch(app: FastAPI, teacher_client: AsyncClie
     ).json()
     assert layout["same_group"] is False
     assert all(slot["student_id"] is None for pair in layout["pairs"] for slot in pair["modems"])
+
+
+async def test_grades_go_to_journal_and_are_replaced_on_regrade(
+    app: FastAPI, teacher_client: AsyncClient, air: Air
+):
+    poller: ModemPoller = app.state.modem_poller
+    group_id, students = await _make_group(app, student_count=4)
+    modem_ids = await register_modems(teacher_client, air)
+    await poller.poll_due()
+    launch = (
+        await teacher_client.post(
+            "/api/labs/launches", json=launch_body(group_id, modem_ids, students)
+        )
+    ).json()
+    first, second = launch["pairs"]
+    # Пара 1 со связью, но без SVLAN и сохранения — 85 %, пара 2 с нуля.
+    assert first["suggested_grade"] == 4
+    assert second["suggested_grade"] == 2
+    assert all(member["grade"] is None for member in first["members"])
+
+    url = f"/api/labs/launches/{launch['id']}/grades"
+    body = {
+        "grades": [
+            {"student_id": students[0]["id"], "value": 4},
+            {"student_id": students[1]["id"], "value": 5},
+        ]
+    }
+    response = await teacher_client.post(url, json=body)
+    assert response.status_code == 200, response.text
+    assert [m["grade"] for m in response.json()["pairs"][0]["members"]] == [4, 5]
+
+    grades = (await teacher_client.get(f"/api/students/{students[0]['id']}/grades")).json()
+    assert len(grades) == 1
+    assert grades[0]["value"] == 4
+    assert grades[0]["source_type"] == "lab"
+    assert grades[0]["source_id"] == launch["id"]
+    assert grades[0]["title"] == "Связь SCPC «точка-точка» между модемами UHP-20X"
+    assert grades[0]["comment"] == "Пара 1: выполнено 85 %"
+
+    # Повторная оценка заменяет прежнюю, а не добавляет вторую.
+    regrade = {"grades": [{"student_id": students[0]["id"], "value": 3}]}
+    assert (await teacher_client.post(url, json=regrade)).status_code == 200
+    grades = (await teacher_client.get(f"/api/students/{students[0]['id']}/grades")).json()
+    assert [grade["value"] for grade in grades] == [3]
+
+    # Студент не из этого запуска, повтор студента, оценка вне 2–5.
+    stranger = {"grades": [{"student_id": students[3]["id"], "value": 5}]}
+    assert (await teacher_client.post(url, json=stranger)).status_code == 400
+    twice = {"grades": [{"student_id": students[0]["id"], "value": 5}] * 2}
+    assert (await teacher_client.post(url, json=twice)).status_code == 422
+    out_of_range = {"grades": [{"student_id": students[0]["id"], "value": 6}]}
+    assert (await teacher_client.post(url, json=out_of_range)).status_code == 422
+    assert (
+        await teacher_client.post("/api/labs/launches/999999/grades", json=regrade)
+    ).status_code == 404

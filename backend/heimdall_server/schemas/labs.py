@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator, model
 
 from heimdall_server.disciplines import Discipline
 from heimdall_server.schemas.modems import ModemState
+from heimdall_server.schemas.students import GradeValue
 from heimdall_server.services.scpc_progress import PairProgress
 from heimdall_server.uhp.models import UhpStatus
 
@@ -137,6 +138,8 @@ class LabMemberOut(BaseModel):
     last_seen_at: datetime | None
     is_online: bool
     device_status: DeviceStatus | None = None
+    # Оценка за этот запуск в журнале, если уже выставлена.
+    grade: GradeValue | None = None
 
 
 class LabPairModemOut(BaseModel):
@@ -167,6 +170,8 @@ class LabPairOut(BaseModel):
     best_percent: int = 0
     completed_at: datetime | None = None
     progress: PairProgress | None = None
+    # Оценка по лучшему проценту за запуск — подсказка преподавателю, в журнал сама не пишется.
+    suggested_grade: GradeValue | None = None
 
 
 class LabLaunchOut(BaseModel):
@@ -222,6 +227,24 @@ class LabCommandOut(BaseModel):
     pair_status: Literal["waiting", "monitoring", "completed"]
     action: CommandAction = "collect_observation"
     next_poll_after_seconds: int = 3
+
+
+class LabGradeIn(BaseModel):
+    student_id: int
+    value: GradeValue
+
+
+class LabGradesIn(BaseModel):
+    """Оценки участникам запуска. Повторная оценка тому же студенту заменяет прежнюю."""
+
+    grades: Annotated[list[LabGradeIn], Field(min_length=1, max_length=200)]
+
+    @model_validator(mode="after")
+    def _students_are_unique(self) -> "LabGradesIn":
+        student_ids = [grade.student_id for grade in self.grades]
+        if len(student_ids) != len(set(student_ids)):
+            raise ValueError("Каждому студенту — одна оценка")
+        return self
 
 
 class LabLayoutPairOut(BaseModel):

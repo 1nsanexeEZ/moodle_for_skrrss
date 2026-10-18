@@ -6,18 +6,21 @@ import {
   CircleHelp,
   ExternalLink,
   Gauge,
+  NotebookPen,
   Radio,
   SatelliteDish,
   Trophy,
 } from "lucide-react"
 import { useState } from "react"
 
+import { GradeBadge } from "@/components/GradeBadge"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import type { Schemas } from "@/lib/api/client"
 import { cn } from "@/lib/utils"
 
 import type { LabLaunch } from "./api"
+import { LabGradesDialog } from "./LabGradesDialog"
 
 type Pair = LabLaunch["pairs"][number]
 type Stage = Schemas["ProgressStage"]
@@ -47,6 +50,8 @@ export function ModemLabBoard({ launch }: { launch: LabLaunch }) {
   const completed = pairs.filter((pair) => pair.completed_at).length
   const modems = pairs.flatMap((pair) => pair.modems)
   const online = modems.filter((modem) => modem.state === "online").length
+  const graded = pairs.flatMap((pair) => pair.members).filter((member) => member.grade != null)
+  const [grading, setGrading] = useState(false)
 
   return (
     <>
@@ -71,16 +76,25 @@ export function ModemLabBoard({ launch }: { launch: LabLaunch }) {
         />
       </div>
 
-      <div className="mb-4">
-        <h2 className="font-semibold">Пары</h2>
-        <p className="mt-1 text-xs text-muted-foreground">
-          {launch.status === "active"
-            ? "Сервер опрашивает модемы каждые 5 секунд, настройки — каждые 15. Процент пересчитывается сам."
-            : "Запуск завершён — показано последнее состояние."}
-          {launch.link?.translation_khz
-            ? ` Связь через спутник, сдвиг ${launch.link.translation_khz.toLocaleString("ru-RU")} кГц.`
-            : " Связь по ПЧ, модем к модему."}
-        </p>
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="font-semibold">Пары</h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {launch.status === "active"
+              ? "Сервер опрашивает модемы каждые 5 секунд, настройки — каждые 15. Процент пересчитывается сам."
+              : "Запуск завершён — показано последнее состояние."}
+            {launch.link?.translation_khz
+              ? ` Связь через спутник, сдвиг ${launch.link.translation_khz.toLocaleString("ru-RU")} кГц.`
+              : " Связь по ПЧ, модем к модему."}
+          </p>
+        </div>
+        <Button
+          variant={launch.status === "active" ? "outline" : "default"}
+          onClick={() => setGrading(true)}
+        >
+          <NotebookPen />
+          {graded.length ? `Оценки в журнале · ${graded.length}` : "Оценки в журнал"}
+        </Button>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
@@ -88,6 +102,8 @@ export function ModemLabBoard({ launch }: { launch: LabLaunch }) {
           <PairCard key={pair.id} pair={pair} startedAt={launch.started_at} />
         ))}
       </div>
+
+      <LabGradesDialog launch={launch} open={grading} onOpenChange={setGrading} />
     </>
   )
 }
@@ -121,6 +137,12 @@ function PairCard({ pair, startedAt }: { pair: Pair; startedAt: string }) {
             <div className="text-3xl font-semibold tabular">{percent}%</div>
             {pair.best_percent > percent && (
               <div className="text-[11px] text-muted-foreground">лучший {pair.best_percent}%</div>
+            )}
+            {pair.suggested_grade != null && (
+              <div className="mt-1 flex items-center justify-end gap-1.5 text-[11px] text-muted-foreground">
+                предложено
+                <GradeBadge value={pair.suggested_grade} size="sm" />
+              </div>
             )}
           </div>
         </div>
@@ -162,7 +184,11 @@ function PairCard({ pair, startedAt }: { pair: Pair; startedAt: string }) {
 
       <div className="grid grid-cols-2 gap-px border-t bg-border">
         {pair.modems.map((modem) => (
-          <ModemTile key={modem.position} modem={modem} />
+          <ModemTile
+            key={modem.position}
+            modem={modem}
+            grade={pair.members.find((member) => member.student_id === modem.student_id)?.grade}
+          />
         ))}
       </div>
 
@@ -237,7 +263,7 @@ function StageDetails({ stage, startedAt }: { stage: Stage; startedAt: string })
   )
 }
 
-function ModemTile({ modem }: { modem: PairModem }) {
+function ModemTile({ modem, grade }: { modem: PairModem; grade?: number | null }) {
   const status = modem.status
   const online = modem.state === "online"
   return (
@@ -266,8 +292,13 @@ function ModemTile({ modem }: { modem: PairModem }) {
           </a>
         )}
       </div>
-      <div className="mt-0.5 truncate text-xs text-muted-foreground">
-        {modem.student_name ?? "ведёт напарник"}
+      <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+        <span className="truncate">{modem.student_name ?? "ведёт напарник"}</span>
+        {grade != null && (
+          <span title="Оценка в журнале" className="shrink-0">
+            <GradeBadge value={grade} size="sm" className="h-5 min-w-5 text-[11px]" />
+          </span>
+        )}
       </div>
       {online && status ? (
         <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">

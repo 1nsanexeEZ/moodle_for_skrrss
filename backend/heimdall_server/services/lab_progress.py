@@ -14,6 +14,8 @@ from sqlalchemy.orm import selectinload
 
 from heimdall_server.config import Settings
 from heimdall_server.models import LabLaunch, LabModem, LabPair, LabPairModem
+from heimdall_server.models.test import DEFAULT_THRESHOLDS
+from heimdall_server.services.grading import grade_to_value
 from heimdall_server.services.lab_catalog import LABS_BY_KEY
 from heimdall_server.services.modem_poller import modem_state
 from heimdall_server.services.scpc_progress import ModemView, PairProgress, evaluate_pair
@@ -72,6 +74,22 @@ def update_pair(pair: LabPair, translation_khz: int, settings: Settings, now: da
     pair.last_report_at = now
     if progress.percent == 100 and pair.completed_at is None:
         pair.completed_at = now
+
+
+def suggested_grade(pair: LabPair) -> int:
+    """Оценка 2–5 по лучшему проценту за запуск, пороги — как у тестов по умолчанию.
+
+    С весами этапов это значит: связь поднята, но без SVLAN — 4; всё, кроме сохранения, — 5.
+    """
+    return grade_to_value(pair.best_percent or 0, 100, DEFAULT_THRESHOLDS)
+
+
+def grade_comment(pair: LabPair, started_at: datetime) -> str:
+    comment = f"Пара {pair.position}: выполнено {pair.best_percent or 0} %"
+    if pair.completed_at is not None:
+        minutes = max(0, round((pair.completed_at - started_at).total_seconds() / 60))
+        comment += f", полностью — за {minutes} мин"
+    return comment
 
 
 def launch_translation(launch: LabLaunch) -> int:

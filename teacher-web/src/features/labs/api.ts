@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { useDiscipline } from "@/features/disciplines/DisciplineProvider"
 import type { DisciplineKey } from "@/features/disciplines/disciplines"
+import { invalidateRoster } from "@/features/groups/api"
 import { api, unwrap, type Schemas } from "@/lib/api/client"
 
 export type Lab = Schemas["LabCatalogItem"]
@@ -9,6 +10,7 @@ export type LabStudent = Schemas["LabStudentOut"]
 export type LabLaunch = Schemas["LabLaunchOut"]
 export type LabLaunchCreate = Schemas["LabLaunchCreate"]
 export type ModemLayout = Schemas["LabModemLayoutOut"]
+export type LabGrades = Schemas["LabGradesIn"]
 
 export const labKeys = {
   catalog: (discipline: DisciplineKey) => ["labs", "catalog", discipline] as const,
@@ -92,6 +94,25 @@ export function useCloseLab() {
     onSuccess: (_data, launchId) => {
       void queryClient.invalidateQueries({ queryKey: labKeys.monitor(launchId) })
       void queryClient.invalidateQueries({ queryKey: labKeys.launches })
+    },
+  })
+}
+
+/** Оценки участникам запуска в журнал. Повторно — заменяют прежние. */
+export function useGradeLab(launchId: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: LabGrades) =>
+      unwrap(
+        api.POST("/api/labs/launches/{launch_id}/grades", {
+          params: { path: { launch_id: launchId } },
+          body,
+        }),
+      ),
+    onSuccess: (launch) => {
+      queryClient.setQueryData(labKeys.monitor(launchId), launch)
+      // Оценки видны в карточке студента, группе и на главной.
+      void invalidateRoster(queryClient)
     },
   })
 }

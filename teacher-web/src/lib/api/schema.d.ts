@@ -893,6 +893,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/labs/launches/{launch_id}/grades": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Grade Launch
+         * @description Записать оценки участникам запуска в журнал. Повторно — заменить прежние.
+         */
+        post: operations["grade_launch_api_labs_launches__launch_id__grades_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1208,6 +1228,21 @@ export interface components {
              */
             next_poll_after_seconds: number;
         };
+        /** LabGradeIn */
+        LabGradeIn: {
+            /** Student Id */
+            student_id: number;
+            /** Value */
+            value: number;
+        };
+        /**
+         * LabGradesIn
+         * @description Оценки участникам запуска. Повторная оценка тому же студенту заменяет прежнюю.
+         */
+        LabGradesIn: {
+            /** Grades */
+            grades: components["schemas"]["LabGradeIn"][];
+        };
         /** LabLaunchCreate */
         LabLaunchCreate: {
             /**
@@ -1304,6 +1339,8 @@ export interface components {
             is_online: boolean;
             /** Device Status */
             device_status?: (components["schemas"]["UhpDeviceStatus"] | components["schemas"]["RadioStationStatus"]) | null;
+            /** Grade */
+            grade?: number | null;
         };
         /** LabModemIn */
         LabModemIn: {
@@ -1464,6 +1501,8 @@ export interface components {
             /** Completed At */
             completed_at?: string | null;
             progress?: components["schemas"]["PairProgress"] | null;
+            /** Suggested Grade */
+            suggested_grade?: number | null;
         };
         /** LabStudentOut */
         LabStudentOut: {
@@ -4438,6 +4477,41 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabLaunchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    grade_launch_api_labs_launches__launch_id__grades_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                launch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LabGradesIn"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
