@@ -28,6 +28,8 @@ from heimdall_server.uhp.pages import (
 )
 
 DEFAULT_TIMEOUT_S = 5.0
+# Модемы всегда в локальной сети аудитории: системный прокси (например, VPN) им только мешает.
+HTTP_OPTIONS = {"follow_redirects": False, "trust_env": False}
 MAX_PAGE_BYTES = 256 * 1024
 
 __all__ = ["UhpClient", "UhpPageError", "UhpUnavailableError", "active_profile_number"]
@@ -74,7 +76,7 @@ class UhpClient:
     async def _with_http[T](self, action: Callable[[httpx.AsyncClient], Awaitable[T]]) -> T:
         if self._http is not None:
             return await action(self._http)
-        async with httpx.AsyncClient(follow_redirects=False) as http:
+        async with httpx.AsyncClient(**HTTP_OPTIONS) as http:
             return await action(http)
 
     async def _status(self, http: httpx.AsyncClient) -> UhpStatus:

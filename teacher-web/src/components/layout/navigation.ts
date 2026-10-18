@@ -5,10 +5,13 @@ import {
   FlaskConical,
   Info,
   LayoutDashboard,
+  SatelliteDish,
   Settings,
   Users,
   type LucideIcon,
 } from "lucide-react"
+
+import type { DisciplineKey } from "@/features/disciplines/disciplines"
 
 export type NavItem = {
   to: string
@@ -17,6 +20,8 @@ export type NavItem = {
   /** Раздел ещё в разработке — показываем с пометкой «скоро». */
   soon?: boolean
   end?: boolean
+  /** Пункт нужен только в этой дисциплине. */
+  discipline?: DisciplineKey
 }
 
 export const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
@@ -30,6 +35,7 @@ export const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
       { to: "/groups", label: "Группы и студенты", icon: Users },
       { to: "/tests", label: "Тесты", icon: ClipboardList },
       { to: "/labs", label: "Лабораторные", icon: FlaskConical },
+      { to: "/modems", label: "Модемы", icon: SatelliteDish, discipline: "skrrss" },
       { to: "/plans", label: "Планы пар", icon: CalendarRange, soon: true },
       { to: "/gradebook", label: "Журнал", icon: BookOpen, soon: true },
     ],

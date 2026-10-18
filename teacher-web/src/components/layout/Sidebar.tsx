@@ -1,6 +1,7 @@
 import { NavLink } from "react-router"
 
 import { Logo } from "@/components/Logo"
+import { useDiscipline } from "@/features/disciplines/DisciplineProvider"
 import { AUTHORS } from "@/lib/authors"
 import { cn } from "@/lib/utils"
 
@@ -34,6 +35,7 @@ function SidebarLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => v
 }
 
 export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
+  const { discipline } = useDiscipline()
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-16 items-center px-5">
@@ -46,9 +48,11 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
             <div className="px-3 pb-1 text-[11px] font-semibold tracking-wider text-muted-foreground/80 uppercase">
               {section.title}
             </div>
-            {section.items.map((item) => (
-              <SidebarLink key={item.to} item={item} onNavigate={onNavigate} />
-            ))}
+            {section.items
+              .filter((item) => !item.discipline || item.discipline === discipline)
+              .map((item) => (
+                <SidebarLink key={item.to} item={item} onNavigate={onNavigate} />
+              ))}
           </div>
         ))}
       </nav>
