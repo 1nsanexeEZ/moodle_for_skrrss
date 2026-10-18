@@ -48,6 +48,7 @@ bearer-сессию и API запущенных тестов; пароль пр�
 | `uv run heimdall-server db start\|stop\|status\|url` | Управление встроенным PostgreSQL |
 | `uv run heimdall-server reset-password [--login <логин>]` | Сбросить пароль преподавателя |
 | `uv run heimdall-server openapi -o file.json` | Схема OpenAPI (для генерации типов фронтенда) |
+| `uv run heimdall-server uhp-emulator [--modems 4]` | Эмулятор модемов UHP-20X без оборудования (см. [docs/laboratories.md](../docs/laboratories.md)) |
 | `uv run alembic revision --autogenerate -m "..."` | Новая миграция |
 | `uv run pytest` | Тесты (поднимают временный PostgreSQL) |
 | `uv run ruff check . && uv run ruff format .` | Линтер и форматирование |

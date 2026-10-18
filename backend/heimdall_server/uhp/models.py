@@ -1,0 +1,205 @@
+"""Нормализованное состояние модема UHP-20X: то, что Heimdall читает с его страниц.
+
+Частоты — в кГц, как в веб-интерфейсе модема, уровни — в dBm, скорости — в кСимв/с.
+«RF»-частоты профиля — это частоты на входе LNB и выходе BUC; «IF» (ПЧ L-диапазона) —
+то, что видит сам модем: |RF − LO|, а при LO = 0 они совпадают.
+"""
+
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel
+
+
+class UhpInterface(BaseModel):
+    name: str  # Ethernet, Demodulator-1, Demodulator-2, Modulator
+    state: str  # Up, Down, Disabled
+    info: str
+    tx_rate_bps: int | None
+    rx_rate_bps: int | None
+    rx_errors: int | None
+
+
+class UhpOverview(BaseModel):
+    """Страница Overview (`/ss40`)."""
+
+    serial_number: str
+    model: str  # UHP-20X
+    software_version: str
+    cpu_load_percent: int | None
+    temperature_c: int | None
+    profile_state: str | None  # UP, если профиль запущен
+    profile_uptime: str | None
+    interfaces: list[UhpInterface]
+
+    def interface(self, name: str) -> UhpInterface | None:
+        return next((item for item in self.interfaces if item.name == name), None)
+
+
+class UhpUnitState(BaseModel):
+    """Network → Overview (`/ss37`)."""
+
+    mode: str  # SCPC modem, Star station, …
+    state: str  # Operation, …
+    inroute: str | None
+
+
+class UhpDemodulatorStatus(BaseModel):
+    """System → Demodulator (`/ss33`): что реально принимает демодулятор 1."""
+
+    is_up: bool
+    lnb_power: bool
+    ref_10mhz: bool
+    search_bw_khz: int | None
+    lo_khz: int
+    if_frequency_khz: int
+    symbol_rate_ksps: int
+    input: str  # RX-1 / RX-2
+    spectral_inversion: bool
+    input_level_dbm: float | None
+    modcod: str | None
+    cn_db: float | None
+    rx_offset_khz: int | None
+
+
+class UhpModulatorStatus(BaseModel):
+    """System → Modulator (`/ss32`)."""
+
+    is_up: bool
+    if_frequency_khz: int
+    lo_khz: int
+    symbol_rate_ksps: int
+    set_level_dbm: float | None
+    output_level_dbm: float | None
+    tx_on: bool
+    buc_power_24v: bool
+    ref_10mhz: bool
+    mode: str | None  # DVB-S2
+    modcod: str | None
+    rolloff_percent: int | None
+    pilots: bool | None
+
+
+class UhpRfInterface(BaseModel):
+    """Строка таблицы RF interface в Site setup."""
+
+    lo_khz: int
+    # Питание LNB (13/18 В) общее для Rx1 и Rx2; для Transmit — питание BUC 24 В.
+    power: bool
+    ref_10mhz: bool
+    spectral_inversion: bool
+    frequency_adjust_khz: int
+
+
+class UhpSiteSetup(BaseModel):
+    """Site setup (`/cc2`)."""
+
+    site_name: str
+    latitude: str  # «55°45' N»: в «точке-точке» не используется, храним для справки
+    longitude: str
+    rx1: UhpRfInterface
+    rx2: UhpRfInterface
+    transmit: UhpRfInterface
+    carrier_search_bw_khz: int
+
+
+class UhpProfileSlot(BaseModel):
+    """Строка таблицы Profiles (`/cc3`)."""
+
+    number: int
+    mode: str  # none, SCPC modem, …
+    valid: bool
+    autorun: bool
+    running: bool
+    runs: int | None
+    title: str
+
+
+class UhpProfileRx(BaseModel):
+    demodulator1_enabled: bool
+    input: str
+    frequency_khz: int
+    symbol_rate_ksps: int
+    lnb_voltage: Literal[13, 18] | None
+
+
+class UhpProfileTx(BaseModel):
+    frequency_khz: int
+    symbol_rate_ksps: int
+    modcod: str | None
+    pilots: bool
+    rolloff_percent: int | None
+
+
+class UhpProfileModulator(BaseModel):
+    tx_on: bool
+    tx_level_dbm: float
+
+
+class UhpProfileConfig(BaseModel):
+    """Вкладки профиля: Basic, TDM/SCPC RX, TDM/SCPC TX, Modulator."""
+
+    number: int
+    mode: str
+    valid: bool
+    autorun: bool
+    timeout_s: int | None
+    title: str
+    rx: UhpProfileRx
+    tx: UhpProfileTx
+    modulator: UhpProfileModulator
+
+
+RouteKind = Literal["ip_address", "tx_map", "svlan_rx", "other"]
+
+
+class UhpRoute(BaseModel):
+    """Строка Routing table (`/cc4`)."""
+
+    kind: RouteKind
+    type_code: str  # A, M, V, …
+    vlan: str | None
+    network: str  # «10.0.1.191 /24», «Svlan-200»
+    destination: str | None
+    svlan: int | None
+    priority: str | None
+    title: str
+
+
+class UhpConfigBank(BaseModel):
+    """Save/load (`/cc1`): сохранённые конфигурации во flash."""
+
+    bank: int
+    software_version: str | None
+    sequence: int | None  # растёт при каждом Save config
+    save_time: str | None
+
+
+class UhpLogEntry(BaseModel):
+    uptime: str
+    message: str
+
+
+class UhpStatus(BaseModel):
+    """Быстро меняющееся состояние: опрашивается часто."""
+
+    overview: UhpOverview
+    unit: UhpUnitState
+    demodulator: UhpDemodulatorStatus
+    modulator: UhpModulatorStatus
+
+
+class UhpConfig(BaseModel):
+    """Настройки: меняются, только когда студент что-то применил."""
+
+    site: UhpSiteSetup
+    profiles: list[UhpProfileSlot]
+    active_profile: UhpProfileConfig | None
+    routes: list[UhpRoute]
+    config_banks: list[UhpConfigBank]
+
+
+class UhpSnapshot(BaseModel):
+    observed_at: datetime
+    status: UhpStatus
+    config: UhpConfig | None
