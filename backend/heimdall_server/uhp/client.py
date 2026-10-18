@@ -1,0 +1,123 @@
+"""Асинхронное чтение состояния модема UHP-20X по его веб-интерфейсу.
+
+Запросы к одному модему идут строго по очереди: встроенный веб-сервер модема слабый
+(HTTP/1.0, в захвате загрузка CPU доходила до 93 %), параллельные запросы ему вредят.
+"""
+
+from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
+
+import httpx
+
+from heimdall_server.uhp import parser
+from heimdall_server.uhp.html import UhpPageError
+from heimdall_server.uhp.models import (
+    UhpConfig,
+    UhpLogEntry,
+    UhpProfileConfig,
+    UhpProfileSlot,
+    UhpSnapshot,
+    UhpStatus,
+)
+from heimdall_server.uhp.pages import (
+    CONFIG_PAGES,
+    LOG_PAGE,
+    READ_ONLY_PATHS,
+    STATUS_PAGES,
+    profile_pages,
+)
+
+DEFAULT_TIMEOUT_S = 5.0
+MAX_PAGE_BYTES = 256 * 1024
+
+__all__ = ["UhpClient", "UhpPageError", "UhpUnavailableError", "active_profile_number"]
+
+
+class UhpUnavailableError(Exception):
+    """Модем не ответил или ответил ошибкой HTTP."""
+
+
+def active_profile_number(slots: list[UhpProfileSlot]) -> int | None:
+    """Запущенный профиль; если звёздочки «Run» нет — первый Valid + Autorun."""
+    running = next((slot for slot in slots if slot.running), None)
+    if running is not None:
+        return running.number
+    candidate = next((slot for slot in slots if slot.valid and slot.autorun), None)
+    return candidate.number if candidate else None
+
+
+class UhpClient:
+    def __init__(
+        self,
+        base_url: str,
+        http: httpx.AsyncClient | None = None,
+        timeout_s: float = DEFAULT_TIMEOUT_S,
+    ) -> None:
+        self.base_url = base_url.rstrip("/")
+        self._http = http
+        self._timeout = timeout_s
+
+    async def _get(self, http: httpx.AsyncClient, path: str) -> str:
+        if path not in READ_ONLY_PATHS:
+            # Защита от случайного «GET /z» и подобных: у модема это изменяющие действия.
+            raise ValueError(f"Страница {path} не входит в список только для чтения")
+        try:
+            response = await http.get(f"{self.base_url}{path}", timeout=self._timeout)
+        except httpx.HTTPError as error:
+            raise UhpUnavailableError(f"{path}: {error.__class__.__name__}: {error}") from error
+        if response.status_code != 200:
+            raise UhpUnavailableError(f"{path}: HTTP {response.status_code}")
+        if len(response.content) > MAX_PAGE_BYTES:
+            raise UhpUnavailableError(f"{path}: ответ больше {MAX_PAGE_BYTES // 1024} КиБ")
+        return response.content.decode("utf-8", "replace")
+
+    async def _with_http[T](self, action: Callable[[httpx.AsyncClient], Awaitable[T]]) -> T:
+        if self._http is not None:
+            return await action(self._http)
+        async with httpx.AsyncClient(follow_redirects=False) as http:
+            return await action(http)
+
+    async def _status(self, http: httpx.AsyncClient) -> UhpStatus:
+        pages = {name: await self._get(http, path) for name, path in STATUS_PAGES.items()}
+        return UhpStatus(
+            overview=parser.parse_overview(pages["overview"]),
+            unit=parser.parse_unit_state(pages["unit"]),
+            demodulator=parser.parse_demodulator_status(pages["demodulator"]),
+            modulator=parser.parse_modulator_status(pages["modulator"]),
+        )
+
+    async def _profile(self, http: httpx.AsyncClient, number: int) -> UhpProfileConfig:
+        pages = {name: await self._get(http, path) for name, path in profile_pages(number).items()}
+        return parser.parse_profile(pages["basic"], pages["rx"], pages["tx"], pages["modulator"])
+
+    async def _config(self, http: httpx.AsyncClient) -> UhpConfig:
+        pages = {name: await self._get(http, path) for name, path in CONFIG_PAGES.items()}
+        profiles = parser.parse_profiles(pages["profiles"])
+        number = active_profile_number(profiles)
+        return UhpConfig(
+            site=parser.parse_site_setup(pages["site"]),
+            profiles=profiles,
+            active_profile=await self._profile(http, number) if number else None,
+            routes=parser.parse_routes(pages["routes"]),
+            config_banks=parser.parse_config_banks(pages["banks"]),
+        )
+
+    async def read_status(self) -> UhpStatus:
+        return await self._with_http(self._status)
+
+    async def read_config(self) -> UhpConfig:
+        return await self._with_http(self._config)
+
+    async def read_snapshot(self, include_config: bool = True) -> UhpSnapshot:
+        async def read(http: httpx.AsyncClient) -> UhpSnapshot:
+            status = await self._status(http)
+            config = await self._config(http) if include_config else None
+            return UhpSnapshot(observed_at=datetime.now(UTC), status=status, config=config)
+
+        return await self._with_http(read)
+
+    async def read_log(self) -> list[UhpLogEntry]:
+        async def read(http: httpx.AsyncClient) -> list[UhpLogEntry]:
+            return parser.parse_log(await self._get(http, LOG_PAGE))
+
+        return await self._with_http(read)

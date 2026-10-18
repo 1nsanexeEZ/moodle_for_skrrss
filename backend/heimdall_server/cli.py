@@ -141,6 +141,29 @@ def cmd_openapi(args: argparse.Namespace) -> None:
         print(schema)
 
 
+def cmd_uhp_emulator(args: argparse.Namespace) -> None:
+    from heimdall_server.uhp.emulator import build_air, serve
+
+    if args.modems < 1:
+        sys.exit("Нужен хотя бы один модем")
+    air = build_air(args.modems, args.medium, args.translation_khz, args.ready_pairs)
+    medium = (
+        "по ПЧ, пары 1<->2, 3<->4, …"
+        if args.medium == "cable"
+        else f"спутник, трансляция {args.translation_khz} кГц"
+    )
+    print(f"Эмулятор UHP-20X: {args.modems} шт., связь {medium}")
+    for index, modem in enumerate(air.modems):
+        print(
+            f"  Модем {index + 1}: SN {modem.serial_number}  http://{args.host}:{args.port + index}"
+        )
+    print("Остановить: Ctrl+C")
+    try:
+        asyncio.run(serve(air, args.host, args.port))
+    except KeyboardInterrupt:
+        pass
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="heimdall-server", description="Сервер Heimdall")
     parser.add_argument("--version", action="version", version=f"Heimdall Server {__version__}")
@@ -169,6 +192,27 @@ def main() -> None:
     openapi = sub.add_parser("openapi", help="Вывести схему OpenAPI")
     openapi.add_argument("-o", "--output", help="Файл для сохранения")
     openapi.set_defaults(func=cmd_openapi)
+
+    emulator = sub.add_parser("uhp-emulator", help="Эмулятор модемов UHP-20X для разработки")
+    emulator.add_argument("--modems", type=int, default=2, help="Сколько модемов (по умолч. 2)")
+    emulator.add_argument("--host", default="127.0.0.1")
+    emulator.add_argument("--port", type=int, default=18101, help="Порт первого модема")
+    emulator.add_argument(
+        "--medium",
+        choices=["cable", "satellite"],
+        default="cable",
+        help="cable — пары по ПЧ (1<->2, 3<->4), satellite — общий транспондер",
+    )
+    emulator.add_argument(
+        "--translation-khz",
+        type=int,
+        default=2_325_000,
+        help="Сдвиг частоты транспондером (только для satellite)",
+    )
+    emulator.add_argument(
+        "--ready-pairs", type=int, default=0, help="Сколько пар сразу настроить (для демо)"
+    )
+    emulator.set_defaults(func=cmd_uhp_emulator)
 
     args = parser.parse_args()
     args.func(args)
