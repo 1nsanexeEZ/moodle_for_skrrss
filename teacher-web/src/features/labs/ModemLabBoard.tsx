@@ -134,7 +134,7 @@ function PairCard({ pair, startedAt }: { pair: Pair; startedAt: string }) {
         {progress && (
           <p className="mt-2 text-xs">
             <span className="text-muted-foreground">
-              {progress.stage === "done" ? "" : "Сейчас: "}
+              {progress.stage === "done" ? "" : "Следующий этап: "}
             </span>
             <span className="font-medium">{progress.stage_title}</span>
           </p>

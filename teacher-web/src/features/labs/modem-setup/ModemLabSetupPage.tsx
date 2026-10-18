@@ -12,6 +12,7 @@ import {
   type Edge,
   type EdgeChange,
   type IsValidConnection,
+  type ReactFlowInstance,
 } from "@xyflow/react"
 import {
   AlertCircle,
@@ -82,7 +83,13 @@ const LINK_MODES = [
 type LinkMode = (typeof LINK_MODES)[number]["value"]
 
 const STUDENT_X = 0
+const STUDENT_STEP = 64
 const MODEM_X = 400
+// С запасом под карточку с предупреждением в две строки.
+const MODEM_STEP = 168
+
+// Сервер сортирует по коду символа («Ё» раньше «А»), а рассаживаем по алфавиту.
+const byName = new Intl.Collator("ru").compare
 
 function parseNodeId(id: string): { kind: "student" | "modem"; id: number } {
   return { kind: id.startsWith("s-") ? "student" : "modem", id: Number(id.slice(2)) }
@@ -116,9 +123,13 @@ export function ModemLabSetupPage() {
   const [linkMode, setLinkMode] = useState<LinkMode>("cable")
   const [customShift, setCustomShift] = useState("")
   const [nodes, setNodes, onNodesChange] = useNodesState<AppNode>([])
+  const [flow, setFlow] = useState<ReactFlowInstance<AppNode, Edge>>()
 
   const modemList = useMemo(() => modems ?? [], [modems])
-  const studentList = useMemo(() => students ?? [], [students])
+  const studentList = useMemo(
+    () => [...(students ?? [])].sort((a, b) => byName(a.full_name, b.full_name)),
+    [students],
+  )
   const modemIds = useMemo(() => modemList.map((modem) => modem.id), [modemList])
   const studentIds = useMemo(() => studentList.map((student) => student.id), [studentList])
 
@@ -169,7 +180,7 @@ export function ModemLabSetupPage() {
         return {
           id: `s-${student.id}`,
           type: "student",
-          position: position(`s-${student.id}`, { x: STUDENT_X, y: index * 64 }),
+          position: position(`s-${student.id}`, { x: STUDENT_X, y: index * STUDENT_STEP }),
           data: {
             name: student.full_name,
             seat: seat !== undefined ? modemList.find((m) => m.id === seat)?.title : undefined,
@@ -179,12 +190,17 @@ export function ModemLabSetupPage() {
       const modemNodes: ModemNodeType[] = modemList.map((modem, index) => ({
         id: `m-${modem.id}`,
         type: "modem",
-        position: position(`m-${modem.id}`, { x: MODEM_X, y: index * 104 }),
+        position: position(`m-${modem.id}`, { x: MODEM_X, y: index * MODEM_STEP }),
         data: { modem, pair: pairLabels.get(modem.id), warning: modemWarning(modem) },
       }))
       return [...studentNodes, ...modemNodes]
     })
   }, [studentList, modemList, wiring.assignments, pairLabels, setNodes])
+
+  // Студенты группы появляются после первого показа холста — вписываем схему заново.
+  useEffect(() => {
+    void flow?.fitView({ padding: 0.15 })
+  }, [flow, studentList.length, modemList.length])
 
   const edges = useMemo<Edge[]>(() => {
     const seats: Edge[] = Object.entries(wiring.assignments).map(([student, modem]) => ({
@@ -371,6 +387,7 @@ export function ModemLabSetupPage() {
                 onNodesChange={onNodesChange}
                 onEdgesChange={onEdgesChange}
                 onConnect={onConnect}
+                onInit={setFlow}
                 onEdgeDoubleClick={(_event, edge) => removeEdge(edge.id)}
                 isValidConnection={isValidConnection}
                 connectionMode={ConnectionMode.Loose}
