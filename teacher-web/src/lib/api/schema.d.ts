@@ -839,6 +839,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/labs/modem-layout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Last Modem Layout
+         * @description Раскладка последнего запуска с модемами: пары модемов и, для той же группы, студенты.
+         */
+        get: operations["last_modem_layout_api_labs_modem_layout_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/labs/launches/{launch_id}": {
         parameters: {
             query?: never;
@@ -1120,7 +1140,7 @@ export interface components {
              * Key
              * @enum {string}
              */
-            key: "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic";
+            key: "uhp-scpc-link" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic";
             /**
              * Discipline
              * @enum {string}
@@ -1136,7 +1156,7 @@ export interface components {
              * Integration Status
              * @enum {string}
              */
-            integration_status: "simulator" | "read_only";
+            integration_status: "simulator" | "read_only" | "server_polling";
             /** Team Size */
             team_size: number;
             /**
@@ -1144,6 +1164,12 @@ export interface components {
              * @enum {string}
              */
             command_action: "collect_observation" | "operate_station";
+            /**
+             * Setup
+             * @default students
+             * @enum {string}
+             */
+            setup: "students" | "modems";
         };
         /** LabCommandOut */
         LabCommandOut: {
@@ -1153,7 +1179,7 @@ export interface components {
              * Lab Key
              * @enum {string}
              */
-            lab_key: "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic";
+            lab_key: "uhp-scpc-link" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic";
             /** Lab Title */
             lab_title: string;
             /**
@@ -1188,11 +1214,25 @@ export interface components {
              * Lab Key
              * @enum {string}
              */
-            lab_key: "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic";
+            lab_key: "uhp-scpc-link" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic";
             /** Group Id */
             group_id: number;
-            /** Pairs */
+            /**
+             * Pairs
+             * @default []
+             */
             pairs: components["schemas"]["LabPairIn"][];
+            /**
+             * Modem Pairs
+             * @default []
+             */
+            modem_pairs: components["schemas"]["LabModemPairIn"][];
+            /**
+             * @default {
+             *       "translation_khz": 0
+             *     }
+             */
+            link: components["schemas"]["LabLinkSettings"];
         };
         /** LabLaunchOut */
         LabLaunchOut: {
@@ -1202,7 +1242,7 @@ export interface components {
              * Lab Key
              * @enum {string}
              */
-            lab_key: "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic";
+            lab_key: "uhp-scpc-link" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic";
             /** Lab Title */
             lab_title: string;
             /**
@@ -1226,8 +1266,31 @@ export interface components {
             started_at: string;
             /** Ended At */
             ended_at: string | null;
+            /**
+             * Setup
+             * @default students
+             * @enum {string}
+             */
+            setup: "students" | "modems";
+            link?: components["schemas"]["LabLinkSettings"] | null;
             /** Pairs */
             pairs: components["schemas"]["LabPairOut"][];
+        };
+        /** LabLayoutPairOut */
+        LabLayoutPairOut: {
+            /** Modems */
+            modems: components["schemas"]["LabModemSlotIn"][];
+        };
+        /**
+         * LabLinkSettings
+         * @description Как соединены модемы: по ПЧ кабелем (0) или через спутник со сдвигом частоты.
+         */
+        LabLinkSettings: {
+            /**
+             * Translation Khz
+             * @default 0
+             */
+            translation_khz: number;
         };
         /** LabMemberOut */
         LabMemberOut: {
@@ -1248,6 +1311,19 @@ export interface components {
             title: string;
             /** Address */
             address: string;
+        };
+        /**
+         * LabModemLayoutOut
+         * @description Раскладка прошлого запуска с модемами — чтобы не собирать схему заново.
+         */
+        LabModemLayoutOut: {
+            /** Source Launch Id */
+            source_launch_id: number | null;
+            /** Same Group */
+            same_group: boolean;
+            link: components["schemas"]["LabLinkSettings"];
+            /** Pairs */
+            pairs: components["schemas"]["LabLayoutPairOut"][];
         };
         /** LabModemOut */
         LabModemOut: {
@@ -1281,6 +1357,24 @@ export interface components {
             status: components["schemas"]["UhpStatus"] | null;
             config: components["schemas"]["UhpConfig"] | null;
         };
+        /**
+         * LabModemPairIn
+         * @description Подгруппа «точка-точка»: два модема, на них один или два студента.
+         */
+        LabModemPairIn: {
+            /** Modems */
+            modems: components["schemas"]["LabModemSlotIn"][];
+        };
+        /**
+         * LabModemSlotIn
+         * @description Модем пары и студент, который на нём работает (None — модем ведёт напарник).
+         */
+        LabModemSlotIn: {
+            /** Modem Id */
+            modem_id: number;
+            /** Student Id */
+            student_id?: number | null;
+        };
         /** LabModemUpdate */
         LabModemUpdate: {
             /** Title */
@@ -1307,6 +1401,32 @@ export interface components {
             /** Student Ids */
             student_ids: number[];
         };
+        /**
+         * LabPairModemOut
+         * @description Модем пары на дашборде: кто на нём работает и его текущее состояние.
+         */
+        LabPairModemOut: {
+            /** Position */
+            position: number;
+            /** Modem Id */
+            modem_id: number | null;
+            /** Title */
+            title: string;
+            /** Address */
+            address: string | null;
+            /** Web Url */
+            web_url: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "unknown" | "online" | "offline" | "wrong_device";
+            /** Student Id */
+            student_id: number | null;
+            /** Student Name */
+            student_name: string | null;
+            status: components["schemas"]["UhpStatus"] | null;
+        };
         /** LabPairOut */
         LabPairOut: {
             /** Id */
@@ -1326,6 +1446,24 @@ export interface components {
             observation_count: number;
             /** Members */
             members: components["schemas"]["LabMemberOut"][];
+            /**
+             * Modems
+             * @default []
+             */
+            modems: components["schemas"]["LabPairModemOut"][];
+            /**
+             * Progress Percent
+             * @default 0
+             */
+            progress_percent: number;
+            /**
+             * Best Percent
+             * @default 0
+             */
+            best_percent: number;
+            /** Completed At */
+            completed_at?: string | null;
+            progress?: components["schemas"]["PairProgress"] | null;
         };
         /** LabStudentOut */
         LabStudentOut: {
@@ -1365,6 +1503,22 @@ export interface components {
             /** Is Correct */
             is_correct: boolean;
         };
+        /** PairProgress */
+        PairProgress: {
+            /** Percent */
+            percent: number;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "profile" | "rf" | "plan" | "tx" | "link" | "routing" | "saved" | "done";
+            /** Stage Title */
+            stage_title: string;
+            /** Link Up */
+            link_up: boolean;
+            /** Stages */
+            stages: components["schemas"]["ProgressStage"][];
+        };
         /** ParseTextRequest */
         ParseTextRequest: {
             /** Text */
@@ -1390,6 +1544,34 @@ export interface components {
             login?: string | null;
             /** Full Name */
             full_name?: string | null;
+        };
+        /** ProgressItem */
+        ProgressItem: {
+            /** Key */
+            key: string;
+            /** Title */
+            title: string;
+            /** Ok */
+            ok: boolean | null;
+            /** Hint */
+            hint?: string | null;
+        };
+        /** ProgressStage */
+        ProgressStage: {
+            /** Key */
+            key: string;
+            /** Title */
+            title: string;
+            /** Weight */
+            weight: number;
+            /** Passed */
+            passed: number;
+            /** Total */
+            total: number;
+            /** Items */
+            items: components["schemas"]["ProgressItem"][];
+            /** Reached At */
+            reached_at?: string | null;
         };
         /** QuestionIn */
         QuestionIn: {
@@ -4171,6 +4353,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LabLaunchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    last_modem_layout_api_labs_modem_layout_get: {
+        parameters: {
+            query: {
+                group_id: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabModemLayoutOut"];
                 };
             };
             /** @description Validation Error */

@@ -5,9 +5,15 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 
 from heimdall_server.disciplines import Discipline
+from heimdall_server.schemas.modems import ModemState
+from heimdall_server.services.scpc_progress import PairProgress
+from heimdall_server.uhp.models import UhpStatus
 
-LabKey = Literal["uhp-20x-link-setup", "uhp-200-link-setup", "radio-net-basic"]
+LabKey = Literal["uhp-scpc-link", "uhp-20x-link-setup", "uhp-200-link-setup", "radio-net-basic"]
 CommandAction = Literal["collect_observation", "operate_station"]
+# students — пары студентов с клиентом в приложении; modems — студенты работают на модемах из
+# справочника, сервер сам опрашивает модемы и считает процент выполнения.
+LabSetup = Literal["students", "modems"]
 RadioMode = Literal["AM", "FM", "USB", "LSB", "CW"]
 FrequencyKhz = Annotated[int, Field(ge=1, le=300_000)]
 StudentName = Annotated[str, StringConstraints(max_length=302)]
@@ -19,9 +25,10 @@ class LabCatalogItem(BaseModel):
     title: str
     description: str
     equipment: str
-    integration_status: Literal["simulator", "read_only"]
+    integration_status: Literal["simulator", "read_only", "server_polling"]
     team_size: Annotated[int, Field(ge=2, le=8)]
     command_action: CommandAction
+    setup: LabSetup = "students"
 
 
 class LabStudentOut(BaseModel):
@@ -34,16 +41,59 @@ class LabPairIn(BaseModel):
     student_ids: Annotated[list[int], Field(min_length=2, max_length=8)]
 
 
+class LabModemSlotIn(BaseModel):
+    """Модем пары и студент, который на нём работает (None — модем ведёт напарник)."""
+
+    modem_id: int
+    student_id: int | None = None
+
+
+class LabModemPairIn(BaseModel):
+    """Подгруппа «точка-точка»: два модема, на них один или два студента."""
+
+    modems: Annotated[list[LabModemSlotIn], Field(min_length=2, max_length=2)]
+
+    @model_validator(mode="after")
+    def _valid_pair(self) -> "LabModemPairIn":
+        first, second = self.modems
+        if first.modem_id == second.modem_id:
+            raise ValueError("В паре должны быть два разных модема")
+        if first.student_id is None and second.student_id is None:
+            raise ValueError("На модемах пары должен работать хотя бы один студент")
+        return self
+
+    @property
+    def student_ids(self) -> list[int]:
+        """Студенты пары без повторов: один студент может вести оба модема."""
+        return list(dict.fromkeys(s.student_id for s in self.modems if s.student_id is not None))
+
+
+class LabLinkSettings(BaseModel):
+    """Как соединены модемы: по ПЧ кабелем (0) или через спутник со сдвигом частоты."""
+
+    translation_khz: Annotated[int, Field(ge=0, le=20_000_000)] = 0
+
+
 class LabLaunchCreate(BaseModel):
     lab_key: LabKey
     group_id: int
-    pairs: Annotated[list[LabPairIn], Field(min_length=1, max_length=100)]
+    # Для лабораторных с setup="students".
+    pairs: Annotated[list[LabPairIn], Field(max_length=100)] = []
+    # Для лабораторных с setup="modems".
+    modem_pairs: Annotated[list[LabModemPairIn], Field(max_length=100)] = []
+    link: LabLinkSettings = LabLinkSettings()
 
     @model_validator(mode="after")
     def _students_are_unique(self) -> "LabLaunchCreate":
+        if bool(self.pairs) == bool(self.modem_pairs):
+            raise ValueError("Сформируйте хотя бы одну пару")
         student_ids = [student_id for pair in self.pairs for student_id in pair.student_ids]
+        student_ids += [student_id for pair in self.modem_pairs for student_id in pair.student_ids]
         if len(student_ids) != len(set(student_ids)):
             raise ValueError("Каждый студент может состоять только в одной паре")
+        modem_ids = [slot.modem_id for pair in self.modem_pairs for slot in pair.modems]
+        if len(modem_ids) != len(set(modem_ids)):
+            raise ValueError("Каждый модем может быть только в одной паре")
         return self
 
 
@@ -89,6 +139,20 @@ class LabMemberOut(BaseModel):
     device_status: DeviceStatus | None = None
 
 
+class LabPairModemOut(BaseModel):
+    """Модем пары на дашборде: кто на нём работает и его текущее состояние."""
+
+    position: int  # 1 — модем A, 2 — модем B
+    modem_id: int | None  # None — модем удалён из справочника
+    title: str
+    address: str | None
+    web_url: str | None
+    state: ModemState
+    student_id: int | None
+    student_name: StudentName | None
+    status: UhpStatus | None
+
+
 class LabPairOut(BaseModel):
     id: int
     position: int
@@ -97,6 +161,12 @@ class LabPairOut(BaseModel):
     last_report_at: datetime | None
     observation_count: int
     members: list[LabMemberOut]
+    # Только для лабораторных с модемами.
+    modems: list[LabPairModemOut] = []
+    progress_percent: int = 0
+    best_percent: int = 0
+    completed_at: datetime | None = None
+    progress: PairProgress | None = None
 
 
 class LabLaunchOut(BaseModel):
@@ -109,6 +179,8 @@ class LabLaunchOut(BaseModel):
     status: Literal["active", "completed", "cancelled"]
     started_at: datetime
     ended_at: datetime | None
+    setup: LabSetup = "students"
+    link: LabLinkSettings | None = None
     pairs: list[LabPairOut]
 
 
@@ -150,3 +222,17 @@ class LabCommandOut(BaseModel):
     pair_status: Literal["waiting", "monitoring", "completed"]
     action: CommandAction = "collect_observation"
     next_poll_after_seconds: int = 3
+
+
+class LabLayoutPairOut(BaseModel):
+    # Без проверки «хотя бы один студент»: для другой группы студентов в раскладке нет.
+    modems: list[LabModemSlotIn]
+
+
+class LabModemLayoutOut(BaseModel):
+    """Раскладка прошлого запуска с модемами — чтобы не собирать схему заново."""
+
+    source_launch_id: int | None
+    same_group: bool  # студенты взяты из запуска этой же группы
+    link: LabLinkSettings
+    pairs: list[LabLayoutPairOut]

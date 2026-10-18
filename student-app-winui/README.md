@@ -29,16 +29,16 @@ dotnet test .\tests\Heimdall.Student.Core.Tests\Heimdall.Student.Core.Tests.cspr
 
 ## Сборка
 
-Требуются .NET 8 SDK, Windows SDK 10.0.19041 или новее и доступ к NuGet для восстановления
-Windows App SDK:
+Требуются .NET 8 SDK, Windows SDK 10.0.19041 или новее, установленная в Visual Studio
+поддержка Windows App SDK C# и доступ к NuGet. Публикацию запускайте из Developer PowerShell
+для Visual Studio, чтобы использовались установленные вместе с ней XAML/PRI build tools:
 
 ```powershell
-cd student-app-winui
-dotnet restore .\Heimdall.Student.sln
-dotnet build .\Heimdall.Student.sln -c Release -p:Platform=x64
+Set-Location .\student-app-winui
+msbuild .\src\Heimdall.Student\Heimdall.Student.csproj /restore /t:Publish /m /p:Configuration=Release /p:Platform=x64 /p:RuntimeIdentifier=win-x64
 dotnet test .\tests\Heimdall.Student.Core.Tests\Heimdall.Student.Core.Tests.csproj
-dotnet publish .\src\Heimdall.Student\Heimdall.Student.csproj -c Release -r win-x64
 ```
 
 Конфигурация сейчас ориентирована на непакетный self-contained `win-x64` запуск, чтобы
-соответствовать прежнему сценарию запуска приложения без MSIX-инсталлятора.
+соответствовать прежнему сценарию запуска приложения без MSIX-инсталлятора. Готовое приложение
+находится в `src\Heimdall.Student\bin\x64\Release\net8.0-windows10.0.19041.0\win-x64\publish`.

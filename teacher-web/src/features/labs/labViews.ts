@@ -6,6 +6,7 @@ type DeviceStatus = NonNullable<Schemas["LabMemberOut"]["device_status"]>
 export const INTEGRATION_LABELS: Record<Schemas["LabCatalogItem"]["integration_status"], string> = {
   simulator: "Симулятор",
   read_only: "Только чтение",
+  server_polling: "Опрос сервером",
 }
 
 const STAGE_LABELS: Record<DisciplineKey, Record<string, string>> = {

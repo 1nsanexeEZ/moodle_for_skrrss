@@ -62,6 +62,10 @@ async def next_command(session: CurrentStudentSession, db: DbSession) -> LabComm
         raise HTTPException(status.HTTP_409_CONFLICT, "Лабораторная больше не поддерживается")
     now = datetime.now(UTC)
     participant.last_seen_at = now
+    if lab.setup == "modems":
+        # Модемы опрашивает сервер: приложению студента делать нечего, отмечаем только присутствие.
+        await db.commit()
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
     if participant.pair.status == "waiting":
         participant.pair.status = "monitoring"
         participant.pair.stage = "client_connected"

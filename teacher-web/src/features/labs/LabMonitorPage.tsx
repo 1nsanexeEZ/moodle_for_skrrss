@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils"
 
 import { useCloseLab, useLabMonitor } from "./api"
 import { describeDevice, stageLabel } from "./labViews"
+import { ModemLabBoard } from "./ModemLabBoard"
 
 const PAIR_STATUS = {
   waiting: { label: "Ожидает клиента", icon: CircleDashed, color: "text-muted-foreground" },
@@ -61,112 +62,127 @@ export function LabMonitorPage() {
 
       <DisciplineMismatchNotice discipline={data.discipline} />
 
-      <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat icon={Users} label="Пар" value={data.pairs.length} />
-        <Stat icon={Radio} label="Клиент на связи" value={connected} className="text-primary" />
-        <Stat icon={CircleDashed} label="Ожидают клиента" value={waiting} />
-        <Stat icon={Activity} label="Наблюдений" value={observations} className="text-success" />
-      </div>
-
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <div>
-          <h2 className="font-semibold">Ход лабораторной по парам</h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {active
-              ? "Статусы обновляются автоматически каждые 2 секунды."
-              : "Запуск завершён; новые отчёты больше не принимаются."}
-          </p>
-        </div>
-        <Badge
-          className={cn(active && "bg-success/12 text-success ring-1 ring-success/25 ring-inset")}
-          variant={active ? "secondary" : "outline"}
-        >
-          {active ? "Идёт" : "Завершён"}
-        </Badge>
-      </div>
-
-      {data.pairs.length ? (
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {data.pairs.map((pair) => {
-            const meta = active
-              ? PAIR_STATUS[pair.status]
-              : pair.status === "completed"
-                ? PAIR_STATUS.completed
-                : { label: "Запуск завершён", icon: Square, color: "text-muted-foreground" }
-            const Icon = meta.icon
-            return (
-              <article key={pair.id} className="rounded-2xl border bg-card p-4 shadow-xs">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <span className="flex size-9 items-center justify-center rounded-xl bg-muted text-sm font-semibold">
-                      {String(pair.position).padStart(2, "0")}
-                    </span>
-                    <div>
-                      <div className="font-semibold">Пара {pair.position}</div>
-                      <div className={cn("mt-0.5 flex items-center gap-1.5 text-xs", meta.color)}>
-                        <Icon className="size-3.5" />
-                        {meta.label}
-                      </div>
-                    </div>
-                  </div>
-                  <span className="text-right">
-                    <span className="block text-lg font-semibold tabular">
-                      {pair.observation_count}
-                    </span>
-                    <span className="text-[11px] text-muted-foreground">отчётов</span>
-                  </span>
-                </div>
-
-                <div className="my-4 space-y-2 border-y py-3">
-                  {pair.members.map((member) => (
-                    <div
-                      key={member.student_id}
-                      className="flex items-center justify-between gap-2"
-                    >
-                      <span className="min-w-0">
-                        <span className="block truncate text-sm font-medium">
-                          {member.full_name}
-                        </span>
-                        {member.device_status && (
-                          <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                            {describeDevice(member.device_status)}
-                          </span>
-                        )}
-                      </span>
-                      <span className="shrink-0 text-xs text-muted-foreground">
-                        {!active
-                          ? member.last_seen_at
-                            ? `последний контакт ${formatDateTime(member.last_seen_at)}`
-                            : "не подключался"
-                          : member.is_online
-                            ? "на связи"
-                            : member.last_seen_at
-                              ? `не в сети · ${formatDateTime(member.last_seen_at)}`
-                              : "не подключался"}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="flex items-center gap-1.5 text-muted-foreground">
-                    <Clock3 className="size-3.5" />
-                    {pair.last_report_at
-                      ? `Отчёт ${formatDateTime(pair.last_report_at)}`
-                      : "Отчётов пока нет"}
-                  </span>
-                  <Badge variant="outline" className="max-w-40 truncate">
-                    {stageLabel(data.discipline, pair.stage)}
-                  </Badge>
-                </div>
-              </article>
-            )
-          })}
-        </div>
+      {data.setup === "modems" ? (
+        <ModemLabBoard launch={data} />
       ) : (
-        <div className="rounded-2xl border border-dashed py-12 text-center text-sm text-muted-foreground">
-          В запуске нет пар.
-        </div>
+        <>
+          <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <Stat icon={Users} label="Пар" value={data.pairs.length} />
+            <Stat icon={Radio} label="Клиент на связи" value={connected} className="text-primary" />
+            <Stat icon={CircleDashed} label="Ожидают клиента" value={waiting} />
+            <Stat
+              icon={Activity}
+              label="Наблюдений"
+              value={observations}
+              className="text-success"
+            />
+          </div>
+
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <div>
+              <h2 className="font-semibold">Ход лабораторной по парам</h2>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {active
+                  ? "Статусы обновляются автоматически каждые 2 секунды."
+                  : "Запуск завершён; новые отчёты больше не принимаются."}
+              </p>
+            </div>
+            <Badge
+              className={cn(
+                active && "bg-success/12 text-success ring-1 ring-success/25 ring-inset",
+              )}
+              variant={active ? "secondary" : "outline"}
+            >
+              {active ? "Идёт" : "Завершён"}
+            </Badge>
+          </div>
+
+          {data.pairs.length ? (
+            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+              {data.pairs.map((pair) => {
+                const meta = active
+                  ? PAIR_STATUS[pair.status]
+                  : pair.status === "completed"
+                    ? PAIR_STATUS.completed
+                    : { label: "Запуск завершён", icon: Square, color: "text-muted-foreground" }
+                const Icon = meta.icon
+                return (
+                  <article key={pair.id} className="rounded-2xl border bg-card p-4 shadow-xs">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <span className="flex size-9 items-center justify-center rounded-xl bg-muted text-sm font-semibold">
+                          {String(pair.position).padStart(2, "0")}
+                        </span>
+                        <div>
+                          <div className="font-semibold">Пара {pair.position}</div>
+                          <div
+                            className={cn("mt-0.5 flex items-center gap-1.5 text-xs", meta.color)}
+                          >
+                            <Icon className="size-3.5" />
+                            {meta.label}
+                          </div>
+                        </div>
+                      </div>
+                      <span className="text-right">
+                        <span className="block text-lg font-semibold tabular">
+                          {pair.observation_count}
+                        </span>
+                        <span className="text-[11px] text-muted-foreground">отчётов</span>
+                      </span>
+                    </div>
+
+                    <div className="my-4 space-y-2 border-y py-3">
+                      {pair.members.map((member) => (
+                        <div
+                          key={member.student_id}
+                          className="flex items-center justify-between gap-2"
+                        >
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-medium">
+                              {member.full_name}
+                            </span>
+                            {member.device_status && (
+                              <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                                {describeDevice(member.device_status)}
+                              </span>
+                            )}
+                          </span>
+                          <span className="shrink-0 text-xs text-muted-foreground">
+                            {!active
+                              ? member.last_seen_at
+                                ? `последний контакт ${formatDateTime(member.last_seen_at)}`
+                                : "не подключался"
+                              : member.is_online
+                                ? "на связи"
+                                : member.last_seen_at
+                                  ? `не в сети · ${formatDateTime(member.last_seen_at)}`
+                                  : "не подключался"}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="flex items-center gap-1.5 text-muted-foreground">
+                        <Clock3 className="size-3.5" />
+                        {pair.last_report_at
+                          ? `Отчёт ${formatDateTime(pair.last_report_at)}`
+                          : "Отчётов пока нет"}
+                      </span>
+                      <Badge variant="outline" className="max-w-40 truncate">
+                        {stageLabel(data.discipline, pair.stage)}
+                      </Badge>
+                    </div>
+                  </article>
+                )
+              })}
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-dashed py-12 text-center text-sm text-muted-foreground">
+              В запуске нет пар.
+            </div>
+          )}
+        </>
       )}
 
       <ConfirmDialog

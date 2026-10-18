@@ -1,6 +1,6 @@
 import { Activity, FlaskConical, Play, Radio, Users } from "lucide-react"
 import { useState } from "react"
-import { Link } from "react-router"
+import { Link, useNavigate } from "react-router"
 
 import { EmptyState } from "@/components/EmptyState"
 import { PageHeader } from "@/components/PageHeader"
@@ -21,6 +21,7 @@ export function LabsPage() {
   const { data: catalog, isPending: catalogPending } = useLabCatalog()
   const { data: launches, isPending: launchesPending } = useLabLaunches()
   const [selectedLab, setSelectedLab] = useState<Lab>()
+  const navigate = useNavigate()
 
   return (
     <>
@@ -72,7 +73,13 @@ export function LabsPage() {
                   </div>
                 </div>
                 <div className="flex justify-end border-t bg-muted/20 px-5 py-3">
-                  <Button onClick={() => setSelectedLab(lab)}>
+                  <Button
+                    onClick={() =>
+                      lab.setup === "modems"
+                        ? navigate(`/labs/setup/${lab.key}`)
+                        : setSelectedLab(lab)
+                    }
+                  >
                     <Play />
                     Настроить запуск
                   </Button>

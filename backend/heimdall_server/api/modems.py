@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException, Request, Response, status
 from sqlalchemy import select
@@ -8,26 +8,18 @@ from heimdall_server.api.common import get_or_404, teacher_required
 from heimdall_server.api.deps import AppSettings, DbSession
 from heimdall_server.config import Settings
 from heimdall_server.models import LabModem
-from heimdall_server.schemas.modems import LabModemIn, LabModemOut, LabModemUpdate, ModemState
-from heimdall_server.services.modem_poller import ModemPoller, is_failing, modem_base_url
+from heimdall_server.schemas.modems import LabModemIn, LabModemOut, LabModemUpdate
+from heimdall_server.services.modem_poller import (
+    ModemPoller,
+    is_failing,
+    modem_base_url,
+    modem_state,
+)
 from heimdall_server.uhp.models import UhpConfig, UhpStatus
 
 router = APIRouter(prefix="/labs/modems", tags=["Модемы"], dependencies=teacher_required)
 
 NOT_FOUND = "Модем не найден"
-
-
-def _stale_after(settings: Settings) -> timedelta:
-    # Три пропущенных опроса подряд — данные уже не «сейчас».
-    return timedelta(seconds=max(20.0, settings.uhp_status_interval_s * 3))
-
-
-def _state(modem: LabModem, settings: Settings, now: datetime) -> ModemState:
-    if is_failing(modem):
-        return "wrong_device" if modem.wrong_device else "offline"
-    if modem.status_at is not None and now - modem.status_at <= _stale_after(settings):
-        return "online"
-    return "unknown"
 
 
 def modem_out(modem: LabModem, settings: Settings) -> LabModemOut:
@@ -39,7 +31,7 @@ def modem_out(modem: LabModem, settings: Settings) -> LabModemOut:
         serial_number=modem.serial_number,
         model=modem.model,
         software_version=modem.software_version,
-        state=_state(modem, settings, datetime.now(UTC)),
+        state=modem_state(modem, settings, datetime.now(UTC)),
         last_error=modem.last_error if is_failing(modem) else None,
         last_error_at=modem.last_error_at,
         status_at=modem.status_at,

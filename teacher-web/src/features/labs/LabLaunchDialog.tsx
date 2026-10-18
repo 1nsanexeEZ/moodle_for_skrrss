@@ -72,6 +72,8 @@ function LaunchBody({ lab, onClose }: { lab: Lab; onClose: () => void }) {
         lab_key: lab.key,
         group_id: groupId,
         pairs: pairs.map((student_ids) => ({ student_ids })),
+        modem_pairs: [],
+        link: { translation_khz: 0 },
       },
       {
         onSuccess: (launch) => {
