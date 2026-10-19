@@ -49,6 +49,8 @@ class LabPair(CreatedAtMixin, Base):
     # достигнуто 100 %. progress — разбор по этапам (services/scpc_progress.PairProgress).
     progress_percent: Mapped[int] = mapped_column(default=0, server_default="0")
     best_percent: Mapped[int] = mapped_column(default=0, server_default="0")
+    # Процент сразу после запуска: больше 0 — модемы не сбросили после прошлой группы.
+    start_percent: Mapped[int] = mapped_column(default=0, server_default="0")
     completed_at: Mapped[datetime | None]
     progress: Mapped[dict[str, Any] | None] = mapped_column(JSON_TYPE)
 

@@ -147,11 +147,11 @@ def cmd_uhp_emulator(args: argparse.Namespace) -> None:
     if args.modems < 1:
         sys.exit("Нужен хотя бы один модем")
     air = build_air(args.modems, args.medium, args.translation_khz, args.ready_pairs)
-    medium = (
-        "по ПЧ, пары 1<->2, 3<->4, …"
-        if args.medium == "cable"
-        else f"спутник, трансляция {args.translation_khz} кГц"
-    )
+    medium = {
+        "cable": "кабель ПЧ, пары 1<->2, 3<->4, …",
+        "bus": "общая шина ПЧ, все слышат всех",
+        "satellite": f"спутник, трансляция {args.translation_khz} кГц",
+    }[args.medium]
     print(f"Эмулятор UHP-20X: {args.modems} шт., связь {medium}")
     for index, modem in enumerate(air.modems):
         print(
@@ -199,9 +199,12 @@ def main() -> None:
     emulator.add_argument("--port", type=int, default=18101, help="Порт первого модема")
     emulator.add_argument(
         "--medium",
-        choices=["cable", "satellite"],
+        choices=["cable", "bus", "satellite"],
         default="cable",
-        help="cable — пары по ПЧ (1<->2, 3<->4), satellite — общий транспондер",
+        help=(
+            "cable — пары по ПЧ (1<->2, 3<->4), bus — общая шина ПЧ (все слышат всех), "
+            "satellite — общий транспондер"
+        ),
     )
     emulator.add_argument(
         "--translation-khz",

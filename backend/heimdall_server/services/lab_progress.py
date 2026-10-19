@@ -4,9 +4,14 @@
 берутся из справочника (их уже прочитал services/modem_poller), правила этапов — из
 services/scpc_progress. У пары хранится текущий процент, лучший за запуск, время первого 100 %
 и время, когда каждый этап впервые оказался выполнен целиком.
+
+На общей среде (шина ПЧ, спутник) модемы слышат друг друга, поэтому в расчёт идут несущие всех
+модемов справочника, а не только модемов пары.
 """
 
+from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime
+from typing import get_args
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,7 +23,15 @@ from heimdall_server.models.test import DEFAULT_THRESHOLDS
 from heimdall_server.services.grading import grade_to_value
 from heimdall_server.services.lab_catalog import LABS_BY_KEY
 from heimdall_server.services.modem_poller import modem_state
-from heimdall_server.services.scpc_progress import ModemView, PairProgress, evaluate_pair
+from heimdall_server.services.scpc_progress import (
+    Carrier,
+    Link,
+    LinkMedium,
+    ModemView,
+    PairProgress,
+    carrier_of,
+    evaluate_pair,
+)
 from heimdall_server.uhp.models import UhpConfig, UhpStatus
 
 MODEM_LAB_KEYS = sorted(key for key, lab in LABS_BY_KEY.items() if lab.setup == "modems")
@@ -32,20 +45,63 @@ def current_sequence(modem: LabModem | None) -> int | None:
     return next((bank.sequence for bank in banks if bank.bank == 0), None)
 
 
-def _view(slot: LabPairModem, settings: Settings, now: datetime) -> ModemView:
+def launch_link(launch: LabLaunch) -> Link:
+    """Как соединены модемы в запуске. Ранние запуски хранили только сдвиг: 0 — кабель."""
+    settings = launch.settings or {}
+    translation = int(settings.get("translation_khz", 0))
+    medium = settings.get("medium")
+    if medium not in get_args(LinkMedium):
+        medium = "satellite" if translation else "cable"
+    return Link(medium=medium, translation_khz=translation)
+
+
+def view_of(
+    modem: LabModem,
+    title: str,
+    settings: Settings,
+    now: datetime,
+    baseline_sequence: int | None = None,
+) -> ModemView:
+    return ModemView(
+        title=title,
+        online=modem_state(modem, settings, now) == "online",
+        status=UhpStatus.model_validate(modem.status) if modem.status else None,
+        config=UhpConfig.model_validate(modem.config) if modem.config else None,
+        baseline_sequence=baseline_sequence,
+        modem_id=modem.id,
+    )
+
+
+def _slot_view(slot: LabPairModem, settings: Settings, now: datetime) -> ModemView:
     modem = slot.modem
     if modem is None:
         return ModemView(title=slot.modem_title, online=False, status=None, config=None)
     if slot.baseline_sequence is None:
         # Модем не отвечал при старте: базовой линией станет первый полученный снимок.
         slot.baseline_sequence = current_sequence(modem)
-    return ModemView(
-        title=slot.modem_title,
-        online=modem_state(modem, settings, now) == "online",
-        status=UhpStatus.model_validate(modem.status) if modem.status else None,
-        config=UhpConfig.model_validate(modem.config) if modem.config else None,
-        baseline_sequence=slot.baseline_sequence,
-    )
+    return view_of(modem, slot.modem_title, settings, now, slot.baseline_sequence)
+
+
+def air_carriers(
+    modems: Iterable[LabModem],
+    pairs: Iterable[LabPair],
+    link: Link,
+    settings: Settings,
+    now: datetime,
+) -> list[Carrier]:
+    """Несущие всех модемов справочника, которые сейчас передают, с номером пары запуска."""
+    positions = {
+        # У только что созданной пары modem_id ещё не заполнен: он появится после flush.
+        (slot.modem.id if slot.modem is not None else slot.modem_id): pair.position
+        for pair in pairs
+        for slot in pair.modems
+    }
+    carriers = []
+    for modem in modems:
+        view = view_of(modem, modem.title, settings, now)
+        if (carrier := carrier_of(view, link, positions.get(modem.id))) is not None:
+            carriers.append(carrier)
+    return carriers
 
 
 def _keep_milestones(progress: PairProgress, previous: dict | None, now: datetime) -> None:
@@ -59,12 +115,18 @@ def _keep_milestones(progress: PairProgress, previous: dict | None, now: datetim
         stage.reached_at = reached.get(stage.key) or (now if stage.done else None)
 
 
-def update_pair(pair: LabPair, translation_khz: int, settings: Settings, now: datetime) -> None:
+def update_pair(
+    pair: LabPair,
+    link: Link,
+    carriers: Sequence[Carrier],
+    settings: Settings,
+    now: datetime,
+) -> None:
     slots = sorted(pair.modems, key=lambda slot: slot.position)
     if len(slots) != 2:
         return
     progress = evaluate_pair(
-        _view(slots[0], settings, now), _view(slots[1], settings, now), translation_khz
+        _slot_view(slots[0], settings, now), _slot_view(slots[1], settings, now), link, carriers
     )
     _keep_milestones(progress, pair.progress, now)
     pair.progress = progress.model_dump(mode="json")
@@ -74,6 +136,19 @@ def update_pair(pair: LabPair, translation_khz: int, settings: Settings, now: da
     pair.last_report_at = now
     if progress.percent == 100 and pair.completed_at is None:
         pair.completed_at = now
+
+
+def evaluate_pairs(
+    pairs: Sequence[LabPair],
+    link: Link,
+    modems: Sequence[LabModem],
+    settings: Settings,
+    now: datetime,
+) -> None:
+    """Пересчитать пары запуска. `modems` — весь справочник: на шине мешают и чужие модемы."""
+    carriers = air_carriers(modems, pairs, link, settings, now)
+    for pair in pairs:
+        update_pair(pair, link, carriers, settings, now)
 
 
 def suggested_grade(pair: LabPair) -> int:
@@ -92,22 +167,22 @@ def grade_comment(pair: LabPair, started_at: datetime) -> str:
     return comment
 
 
-def launch_translation(launch: LabLaunch) -> int:
-    return int((launch.settings or {}).get("translation_khz", 0))
-
-
 async def refresh_active_launches(db: AsyncSession, settings: Settings) -> None:
-    launches = await db.scalars(
-        select(LabLaunch)
-        .options(
-            selectinload(LabLaunch.pairs)
-            .selectinload(LabPair.modems)
-            .selectinload(LabPairModem.modem)
+    launches = list(
+        await db.scalars(
+            select(LabLaunch)
+            .options(
+                selectinload(LabLaunch.pairs)
+                .selectinload(LabPair.modems)
+                .selectinload(LabPairModem.modem)
+            )
+            .where(LabLaunch.status == "active", LabLaunch.lab_key.in_(MODEM_LAB_KEYS))
         )
-        .where(LabLaunch.status == "active", LabLaunch.lab_key.in_(MODEM_LAB_KEYS))
     )
+    if not launches:
+        return
+    modems = list(await db.scalars(select(LabModem)))
     now = datetime.now(UTC)
     for launch in launches:
-        for pair in launch.pairs:
-            update_pair(pair, launch_translation(launch), settings, now)
+        evaluate_pairs(launch.pairs, launch_link(launch), modems, settings, now)
     await db.commit()

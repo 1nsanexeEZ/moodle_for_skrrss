@@ -19,7 +19,7 @@ UHP_SCPC_LAB: Final = LabCatalogItem(
     equipment="Модемы UHP-20X из раздела «Модемы»",
     integration_status="server_polling",
     team_size=2,
-    command_action="collect_observation",
+    command_action="configure_modem",
     setup="modems",
 )
 

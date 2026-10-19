@@ -1,17 +1,19 @@
 import json
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 
 from heimdall_server.disciplines import Discipline
 from heimdall_server.schemas.modems import ModemState
 from heimdall_server.schemas.students import GradeValue
-from heimdall_server.services.scpc_progress import PairProgress
+from heimdall_server.services.scpc_progress import LinkMedium, PairProgress
 from heimdall_server.uhp.models import UhpStatus
 
 LabKey = Literal["uhp-scpc-link", "uhp-20x-link-setup", "uhp-200-link-setup", "radio-net-basic"]
-CommandAction = Literal["collect_observation", "operate_station"]
+# collect_observation — клиент читает устройство и шлёт отчёт; operate_station — эмулятор
+# радиостанции; configure_modem — студент настраивает модем сам, сервер опрашивает его.
+CommandAction = Literal["collect_observation", "operate_station", "configure_modem"]
 # students — пары студентов с клиентом в приложении; modems — студенты работают на модемах из
 # справочника, сервер сам опрашивает модемы и считает процент выполнения.
 LabSetup = Literal["students", "modems"]
@@ -70,9 +72,28 @@ class LabModemPairIn(BaseModel):
 
 
 class LabLinkSettings(BaseModel):
-    """Как соединены модемы: по ПЧ кабелем (0) или через спутник со сдвигом частоты."""
+    """Как соединены модемы по ПЧ.
 
+    bus — общая шина (сумматор/делитель): все слышат всех, у пар должны быть свои частоты;
+    cable — кабель внутри пары; satellite — через BUC/LNB и транспондер со сдвигом частоты.
+    """
+
+    medium: LinkMedium = "bus"
     translation_khz: Annotated[int, Field(ge=0, le=20_000_000)] = 0
+
+    @model_validator(mode="after")
+    def _shift_only_for_satellite(self) -> "LabLinkSettings":
+        if self.medium != "satellite":
+            self.translation_khz = 0
+        return self
+
+    @model_validator(mode="before")
+    @classmethod
+    def _satellite_by_shift(cls, data: Any) -> Any:
+        # Ранние клиенты передавали только сдвиг, а ненулевой сдвиг бывает только у спутника.
+        if isinstance(data, dict) and "medium" not in data and data.get("translation_khz"):
+            return {**data, "medium": "satellite"}
+        return data
 
 
 class LabLaunchCreate(BaseModel):
@@ -168,6 +189,8 @@ class LabPairOut(BaseModel):
     modems: list[LabPairModemOut] = []
     progress_percent: int = 0
     best_percent: int = 0
+    # Процент сразу после запуска: больше 0 — модемы не сбросили после прошлой группы.
+    start_percent: int = 0
     completed_at: datetime | None = None
     progress: PairProgress | None = None
     # Оценка по лучшему проценту за запуск — подсказка преподавателю, в журнал сама не пишется.
@@ -217,6 +240,15 @@ class LabObservationIn(BaseModel):
         return self
 
 
+class LabCommandModemOut(BaseModel):
+    """Модем пары в задании студенту: куда заходить в веб-интерфейс."""
+
+    title: str
+    web_url: str | None  # None — модем удалили из справочника
+    student_name: StudentName | None
+    is_yours: bool  # за этим модемом сидит сам студент (или модем ведёт он один)
+
+
 class LabCommandOut(BaseModel):
     launch_id: int
     lab_key: LabKey
@@ -227,6 +259,8 @@ class LabCommandOut(BaseModel):
     pair_status: Literal["waiting", "monitoring", "completed"]
     action: CommandAction = "collect_observation"
     next_poll_after_seconds: int = 3
+    # Для configure_modem: модемы пары, свой отмечен is_yours.
+    modems: list[LabCommandModemOut] = []
 
 
 class LabGradeIn(BaseModel):

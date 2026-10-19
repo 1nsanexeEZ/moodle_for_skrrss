@@ -40,10 +40,10 @@ from heimdall_server.services.lab_catalog import LAB_CATALOG, LABS_BY_KEY
 from heimdall_server.services.lab_progress import (
     MODEM_LAB_KEYS,
     current_sequence,
+    evaluate_pairs,
     grade_comment,
-    launch_translation,
+    launch_link,
     suggested_grade,
-    update_pair,
 )
 from heimdall_server.services.lab_stages import (
     STATUS_EVENT_TYPES,
@@ -52,11 +52,15 @@ from heimdall_server.services.lab_stages import (
     pair_stage,
 )
 from heimdall_server.services.modem_poller import modem_base_url, modem_state
-from heimdall_server.services.scpc_progress import PairProgress
+from heimdall_server.services.scpc_progress import Link, PairProgress
 from heimdall_server.services.students import by_full_name
 from heimdall_server.uhp.models import UhpStatus
 
 router = APIRouter(prefix="/labs", tags=["Лабораторные"], dependencies=teacher_required)
+
+
+def _link_out(link: Link) -> LabLinkSettings:
+    return LabLinkSettings(medium=link.medium, translation_khz=link.translation_khz)
 
 
 @router.get("/catalog", response_model=list[LabCatalogItem])
@@ -231,7 +235,7 @@ async def _load_launch(db: DbSession, launch_id: int, settings: Settings) -> Lab
         started_at=launch.started_at,
         ended_at=launch.ended_at,
         setup=lab.setup,
-        link=LabLinkSettings(translation_khz=launch_translation(launch)) if with_modems else None,
+        link=_link_out(launch_link(launch)) if with_modems else None,
         pairs=[
             LabPairOut(
                 id=pair.id,
@@ -254,6 +258,7 @@ async def _load_launch(db: DbSession, launch_id: int, settings: Settings) -> Lab
                 modems=_pair_modems(pair, settings, now) if with_modems else [],
                 progress_percent=pair.progress_percent,
                 best_percent=pair.best_percent,
+                start_percent=pair.start_percent,
                 completed_at=pair.completed_at,
                 progress=PairProgress.model_validate(pair.progress) if pair.progress else None,
                 suggested_grade=suggested_grade(pair) if with_modems else None,
@@ -384,8 +389,12 @@ async def start_lab(body: LabLaunchCreate, db: DbSession, settings: AppSettings)
     now = datetime.now(UTC)
     if with_modems:
         # Первый расчёт сразу по последним снимкам модемов, не дожидаясь круга опроса.
+        link = Link(medium=body.link.medium, translation_khz=body.link.translation_khz)
+        all_modems = list(await db.scalars(select(LabModem)))
+        evaluate_pairs(pairs, link, all_modems, settings, now)
         for pair in pairs:
-            update_pair(pair, body.link.translation_khz, settings, now)
+            # Больше 0 — модемы остались настроенными после прошлой группы.
+            pair.start_percent = pair.progress_percent
     launch = LabLaunch(
         lab_key=body.lab_key,
         discipline=lab.discipline,
@@ -393,7 +402,7 @@ async def start_lab(body: LabLaunchCreate, db: DbSession, settings: AppSettings)
         status="active",
         started_at=now,
         ended_at=None,
-        settings={"translation_khz": body.link.translation_khz} if with_modems else None,
+        settings=body.link.model_dump() if with_modems else None,
         pairs=pairs,
     )
     db.add(launch)
@@ -435,7 +444,7 @@ async def last_modem_layout(group_id: int, db: DbSession) -> LabModemLayoutOut:
     return LabModemLayoutOut(
         source_launch_id=launch.id,
         same_group=same_group,
-        link=LabLinkSettings(translation_khz=launch_translation(launch)),
+        link=_link_out(launch_link(launch)),
         pairs=pairs,
     )
 

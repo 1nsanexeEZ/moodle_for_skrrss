@@ -4,11 +4,16 @@
 поля, что и на реальном UHP-20X, видел реакцию модема (захват несущей, C/N), а Heimdall
 мог проверить свои правила без железа.
 
-Две среды:
+Три среды:
 - `cable` — модемы соединены по ПЧ попарно (0↔1, 2↔3, …): выход TX одного идёт на RX-1
   другого, частоты не сдвигаются;
+- `bus` — общая шина ПЧ (сумматор/делитель): каждый слышит всех (и себя), частоты не
+  сдвигаются;
 - `satellite` — общий транспондер: каждый слышит всех (и себя), принятая частота = частота
   передачи − `translation_khz` (для C-диапазона обычно 2 325 000 кГц).
+
+На общей среде несущие, которые перекрываются по спектру на частоте приёма, мешают друг другу:
+демодулятор их не захватывает.
 """
 
 import copy
@@ -16,7 +21,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Literal
 
-Medium = Literal["cable", "satellite"]
+Medium = Literal["cable", "bus", "satellite"]
 
 MODES: dict[int, str] = {
     0: "none",
@@ -169,6 +174,11 @@ def if_frequency(rf_khz: int, lo_khz: int) -> int:
     return abs(rf_khz - lo_khz) if lo_khz else rf_khz
 
 
+def bandwidth_khz(symbol_rate: int, rolloff_5: bool = False) -> float:
+    """Полоса несущей DVB-S2: SR × (1 + rolloff)."""
+    return symbol_rate * (1.05 if rolloff_5 else 1.2)
+
+
 def format_uptime(seconds: float) -> str:
     total = int(seconds)
     return f"+{total // 3600:02d}:{total // 60 % 60:02d}:{total % 60:02d}"
@@ -271,8 +281,20 @@ class EmulatedModem:
             return Reception(locked=False)
         if self.air is None:
             return Reception(locked=False)
+        carriers = self.air.carriers_for(self)
+        channel = bandwidth_khz(profile.rx_symbol_rate)
+        overlapping = [
+            sender
+            for frequency, sender in carriers
+            if 2 * abs(frequency - profile.rx_frequency_khz)
+            < channel + bandwidth_khz(sender.tx_symbol_rate, sender.rolloff_5)
+        ]
+        if len(overlapping) > 1:
+            # Две несущие на одной частоте: помеха, демодулятор не захватывает ни одну.
+            level = max(sender.tx_level_dbm for sender in overlapping) - 36.0
+            return Reception(locked=False, level_dbm=round(level, 1))
         best: Reception | None = None
-        for frequency, sender in self.air.carriers_for(self):
+        for frequency, sender in carriers:
             offset = frequency - profile.rx_frequency_khz
             if abs(offset) > self.config.site.search_bw_khz:
                 continue
@@ -332,12 +354,16 @@ class Air:
         return carriers
 
 
-def configure_ready_pair(first: EmulatedModem, second: EmulatedModem, air: Air) -> None:
+def configure_ready_pair(
+    first: EmulatedModem, second: EmulatedModem, air: Air, offset_khz: int = 0
+) -> None:
     """Пара, настроенная по пособию (рис. 2.6–2.10): связь поднимается сразу.
 
-    Для отладки дашборда и демонстрации; студенты начинают с заводских настроек.
+    Для отладки дашборда и демонстрации; студенты начинают с заводских настроек. На общей
+    среде у каждой пары свои частоты: `offset_khz` сдвигает частотный план пары.
     """
-    plan = ((1_410_000, 1500, 4), (1_400_000, 1000, 9))  # TX: частота, SR, MODCOD
+    # TX: частота, SR, MODCOD
+    plan = ((1_410_000 + offset_khz, 1500, 4), (1_400_000 + offset_khz, 1000, 9))
     for modem, (tx, rx) in ((first, (plan[0], plan[1])), (second, (plan[1], plan[0]))):
         site = modem.config.site
         profile = modem.config.profile(1)

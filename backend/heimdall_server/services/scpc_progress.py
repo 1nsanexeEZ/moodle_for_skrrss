@@ -1,14 +1,24 @@
 """Этапы лабораторной «связь SCPC точка-точка» и процент выполнения пары.
 
 Правила взяты из учебного пособия (гл. 2, профиль SCPC modem) и сверены с выпиской по модему:
-профиль запущен, тракты приёма и передачи согласованы с гетеродинами, частоты и скорости
-одного модема совпадают с приёмом другого, передатчики включены, демодуляторы приняли несущие
-друг друга, маршрутизация SVLAN согласована, конфигурация сохранена.
+профиль запущен, тракты приёма и передачи настроены, частоты и скорости одного модема совпадают
+с приёмом другого и не заняты чужими несущими, передатчики включены, демодуляторы приняли
+несущие друг друга, маршрутизация SVLAN согласована, конфигурация сохранена.
 
-Функция чистая: на вход — последние снимки двух модемов, на выход — разбор по этапам. Модем A —
-первый в паре, B — второй; проверки «A → B» и «B → A» описывают каждое направление связи.
+Как сравниваются частоты, зависит от того, как соединены модемы (`Link.medium`):
+- `bus` — общая шина ПЧ (сумматор/делитель) без LNB и BUC: каждый модем слышит всех, включая
+  себя, поэтому у пар должны быть свои частоты;
+- `cable` — кабель ПЧ внутри пары: тоже без LNB и BUC, но модем слышит только напарника;
+- `satellite` — через BUC, транспондер и LNB: частоты RF, транспондер сдвигает их на
+  `translation_khz`, все слышат всех.
+
+Функция чистая: на вход — последние снимки двух модемов и несущие в эфире, на выход — разбор по
+этапам. Модем A — первый в паре, B — второй; проверки «A → B» и «B → A» описывают каждое
+направление связи.
 """
 
+import math
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
@@ -20,6 +30,19 @@ from heimdall_server.uhp.models import UhpConfig, UhpProfileConfig, UhpRfInterfa
 SCPC_MODE = "SCPC modem"
 IF_MIN_KHZ = 950_000
 IF_MAX_KHZ = 2_150_000
+DEFAULT_ROLLOFF_PERCENT = 20
+
+LinkMedium = Literal["bus", "cable", "satellite"]
+# Среды, где модем слышит не только напарника: там частоты пар не должны пересекаться.
+SHARED_MEDIA: frozenset[str] = frozenset({"bus", "satellite"})
+
+
+@dataclass(frozen=True)
+class Link:
+    """Как соединены модемы и на сколько транспондер сдвигает частоту (только у спутника)."""
+
+    medium: LinkMedium = "bus"
+    translation_khz: int = 0
 
 
 class ProgressItem(BaseModel):
@@ -65,6 +88,7 @@ class ModemView:
     status: UhpStatus | None
     config: UhpConfig | None
     baseline_sequence: int | None = None
+    modem_id: int | None = None
 
     @property
     def has_data(self) -> bool:
@@ -77,7 +101,7 @@ class ModemView:
 
 STAGES: tuple[tuple[StageKey, str, int], ...] = (
     ("profile", "Профиль SCPC modem запущен", 15),
-    ("rf", "Тракты приёма и передачи согласованы с LO", 10),
+    ("rf", "Тракты приёма и передачи настроены", 10),
     ("plan", "Частоты и скорости согласованы", 25),
     ("tx", "Передатчики включены", 10),
     ("link", "Связь поднялась в обе стороны", 25),
@@ -99,6 +123,73 @@ def _no_data(modem: ModemView) -> str:
 
 def _if_khz(rf_khz: int, lo_khz: int) -> int:
     return abs(rf_khz - lo_khz) if lo_khz else rf_khz
+
+
+def _bandwidth_khz(symbol_rate_ksps: int, rolloff_percent: int | None) -> int:
+    """Полоса несущей DVB-S2: SR × (1 + rolloff)."""
+    rolloff = DEFAULT_ROLLOFF_PERCENT if rolloff_percent is None else rolloff_percent
+    return round(symbol_rate_ksps * (1 + rolloff / 100))
+
+
+# --- частоты в точке встречи передатчика и приёмника ---------------------------------------
+
+
+def _rx_interface(m: ModemView) -> UhpRfInterface:
+    assert m.config is not None and m.profile is not None
+    site = m.config.site
+    return site.rx2 if m.profile.rx.input == "RX-2" else site.rx1
+
+
+def tx_point(m: ModemView, link: Link) -> int:
+    """Где несущая модема оказывается на входе приёмников: ПЧ в кабеле или на шине, а через
+    спутник — RF после сдвига транспондера."""
+    assert m.config is not None and m.profile is not None
+    frequency = m.profile.tx.frequency_khz
+    if link.medium == "satellite":
+        return frequency - link.translation_khz
+    return _if_khz(frequency, m.config.site.transmit.lo_khz)
+
+
+def rx_point(m: ModemView, link: Link) -> int:
+    """Частота, на которую настроен приём, в тех же единицах, что и `tx_point`."""
+    assert m.profile is not None
+    frequency = m.profile.rx.frequency_khz
+    if link.medium == "satellite":
+        return frequency
+    return _if_khz(frequency, _rx_interface(m).lo_khz)
+
+
+@dataclass(frozen=True)
+class Carrier:
+    """Несущая, которая сейчас реально идёт в эфир: в кабель, на шину или на транспондер."""
+
+    modem_id: int | None
+    title: str
+    pair_position: int | None  # None — модем не участвует в этой лабораторной
+    point_khz: int
+    bandwidth_khz: int
+
+    @property
+    def label(self) -> str:
+        where = f"пара {self.pair_position}" if self.pair_position else "не в лабораторной"
+        return f"«{self.title}» ({where})"
+
+
+def carrier_of(m: ModemView, link: Link, pair_position: int | None = None) -> Carrier | None:
+    """Несущая модема, если передатчик включён и модулятор поднялся, иначе None."""
+    profile = m.profile
+    if not m.has_data or profile is None or not profile.modulator.tx_on:
+        return None
+    assert m.status is not None
+    if not m.status.modulator.is_up:
+        return None
+    return Carrier(
+        modem_id=m.modem_id,
+        title=m.title,
+        pair_position=pair_position,
+        point_khz=tx_point(m, link),
+        bandwidth_khz=_bandwidth_khz(profile.tx.symbol_rate_ksps, profile.tx.rolloff_percent),
+    )
 
 
 # --- проверки одного модема ----------------------------------------------------------------
@@ -127,7 +218,7 @@ def _profile_item(m: ModemView, side: str) -> ProgressItem:
 def _rf_check(
     rf: UhpRfInterface, frequency_khz: int, power_name: str, interface: str
 ) -> str | None:
-    """Подсказка, если тракт настроен неверно, иначе None."""
+    """Через спутник: подсказка, если тракт не согласован с LNB или BUC, иначе None."""
     if rf.lo_khz:
         if not rf.power:
             return f"LO {interface} = {fmt_khz(rf.lo_khz)}, но {power_name} выключено (Site setup)"
@@ -141,7 +232,28 @@ def _rf_check(
     return None
 
 
-def _rf_items(m: ModemView, side: str) -> list[ProgressItem]:
+def _if_rf_check(
+    rf: UhpRfInterface, frequency_khz: int, power_name: str, interface: str
+) -> str | None:
+    """По ПЧ (шина или кабель): LNB и BUC нет — LO = 0, без питания и без инверсии спектра."""
+    if rf.lo_khz:
+        return (
+            f"LO {interface} = {fmt_khz(rf.lo_khz)}: при связи по ПЧ LNB и BUC нет, "
+            "задайте LO = 0 (Site setup)"
+        )
+    if rf.power:
+        return (
+            f"Выключите {power_name} (Site setup): при связи по ПЧ его некому питать, "
+            "а напряжение уходит в кабель"
+        )
+    if rf.spectral_inversion:
+        return f"Снимите SpInv {interface} (Site setup): при LO = 0 спектр не инвертируется"
+    if not IF_MIN_KHZ <= frequency_khz <= IF_MAX_KHZ:
+        return f"Частота {interface} {fmt_khz(frequency_khz)} вне ПЧ 950–2150 МГц"
+    return None
+
+
+def _rf_items(m: ModemView, side: str, link: Link) -> list[ProgressItem]:
     rx_key, rx_title = f"rf_rx_{side}", f"«{m.title}»: тракт приёма (LO, питание LNB, SpInv)"
     tx_key, tx_title = f"rf_tx_{side}", f"«{m.title}»: тракт передачи (LO, питание BUC, SpInv)"
     profile = m.profile
@@ -152,10 +264,11 @@ def _rf_items(m: ModemView, side: str) -> list[ProgressItem]:
             ProgressItem(key=rx_key, title=rx_title, ok=ok, hint=hint),
             ProgressItem(key=tx_key, title=tx_title, ok=ok, hint=hint),
         ]
-    site = m.config.site
-    rx_rf = site.rx2 if profile.rx.input == "RX-2" else site.rx1
-    rx_hint = _rf_check(rx_rf, profile.rx.frequency_khz, "питание LNB", "приёма")
-    tx_hint = _rf_check(site.transmit, profile.tx.frequency_khz, "питание BUC 24 В", "передачи")
+    check = _rf_check if link.medium == "satellite" else _if_rf_check
+    rx_hint = check(_rx_interface(m), profile.rx.frequency_khz, "питание LNB", "приёма")
+    tx_hint = check(
+        m.config.site.transmit, profile.tx.frequency_khz, "питание BUC 24 В", "передачи"
+    )
     return [
         ProgressItem(key=rx_key, title=rx_title, ok=rx_hint is None, hint=rx_hint),
         ProgressItem(key=tx_key, title=tx_title, ok=tx_hint is None, hint=tx_hint),
@@ -197,7 +310,8 @@ class Direction:
     sender: ModemView
     receiver: ModemView
     key: str  # ab / ba
-    translation_khz: int
+    link: Link
+    carriers: Sequence[Carrier] = ()
 
     @property
     def label(self) -> str:
@@ -211,33 +325,84 @@ class Direction:
                 return f"У «{modem.title}» нет запущенного профиля"
         return None
 
+    def _search_bw(self) -> int:
+        assert self.receiver.config is not None
+        return self.receiver.config.site.carrier_search_bw_khz
+
     def frequency_hint(self) -> str | None:
         """None, если передача отправителя попадает в полосу поиска приёмника."""
-        assert self.sender.profile and self.receiver.profile and self.receiver.config
-        expected = self.sender.profile.tx.frequency_khz - self.translation_khz
-        received = self.receiver.profile.rx.frequency_khz
-        search_bw = self.receiver.config.site.carrier_search_bw_khz
+        assert self.sender.profile and self.receiver.profile
+        expected = tx_point(self.sender, self.link)
+        received = rx_point(self.receiver, self.link)
+        search_bw = self._search_bw()
         if abs(expected - received) <= search_bw:
             return None
-        shift = (
-            f" (с учётом сдвига {fmt_khz(self.translation_khz)})" if self.translation_khz else ""
-        )
+        if self.link.medium == "satellite":
+            shift = (
+                f" (с учётом сдвига {fmt_khz(self.link.translation_khz)})"
+                if self.link.translation_khz
+                else ""
+            )
+            return (
+                f"TX «{self.sender.title}» {fmt_khz(self.sender.profile.tx.frequency_khz)}{shift} "
+                f"ожидается на приёме {fmt_khz(expected)} ± {search_bw} кГц, "
+                f"а RX «{self.receiver.title}» {fmt_khz(received)}"
+            )
+        # По ПЧ сравниваются частоты в кабеле: при LO = 0 это частоты из профиля.
         return (
-            f"TX «{self.sender.title}» {fmt_khz(self.sender.profile.tx.frequency_khz)}{shift} "
-            f"ожидается на приёме {fmt_khz(expected)} ± {search_bw} кГц, "
-            f"а RX «{self.receiver.title}» {fmt_khz(received)}"
+            f"TX «{self.sender.title}» {fmt_khz(expected)} ожидается на приёме "
+            f"± {search_bw} кГц, а RX «{self.receiver.title}» {fmt_khz(received)}"
+        )
+
+    def _min_gap_khz(self, carrier: Carrier) -> int:
+        """Ближе этого чужая несущая попадает в полосу поиска или перекрывает нужную."""
+        assert self.receiver.profile is not None
+        wanted = _bandwidth_khz(self.receiver.profile.rx.symbol_rate_ksps, None)
+        return math.ceil(self._search_bw() + (carrier.bandwidth_khz + wanted) / 2)
+
+    def conflicts(self) -> list[Carrier]:
+        """Чужие несущие у частоты приёма: на общей среде они мешают и могут быть захвачены
+        вместо несущей напарника. Собственная передача приёмника тоже считается."""
+        if self.link.medium not in SHARED_MEDIA:
+            return []
+        tuned = rx_point(self.receiver, self.link)
+        return [
+            carrier
+            for carrier in self.carriers
+            if carrier.modem_id != self.sender.modem_id
+            and abs(carrier.point_khz - tuned) < self._min_gap_khz(carrier)
+        ]
+
+    def describe(self, carriers: list[Carrier]) -> str:
+        return ", ".join(
+            f"сам «{carrier.title}» (собственная передача)"
+            if carrier.modem_id == self.receiver.modem_id
+            else carrier.label
+            for carrier in carriers
+        )
+
+    def conflict_hint(self, carriers: list[Carrier]) -> str:
+        tuned = rx_point(self.receiver, self.link)
+        gap = max(self._min_gap_khz(carrier) for carrier in carriers)
+        where = "на общей шине" if self.link.medium == "bus" else "на транспондере"
+        return (
+            f"На частоте приёма «{self.receiver.title}» ({fmt_khz(tuned)}) передаёт "
+            f"{self.describe(carriers)}. {where.capitalize()} у каждой пары свои частоты: "
+            f"разнесите несущие не меньше чем на {fmt_khz(gap)}"
         )
 
 
 def _plan_items(d: Direction) -> list[ProgressItem]:
     freq_key, freq_title = f"freq_{d.key}", f"Частота {d.label}"
     sr_key, sr_title = f"symrate_{d.key}", f"Скорость {d.label}"
+    free_key, free_title = f"free_{d.key}", f"Частота приёма «{d.receiver.title}» свободна"
+    shared = d.link.medium in SHARED_MEDIA
+    keys = [(freq_key, freq_title), (sr_key, sr_title)]
+    if shared:
+        keys.append((free_key, free_title))
     if missing := d.missing():
         ok = None if not (d.sender.has_data and d.receiver.has_data) else False
-        return [
-            ProgressItem(key=freq_key, title=freq_title, ok=ok, hint=missing),
-            ProgressItem(key=sr_key, title=sr_title, ok=ok, hint=missing),
-        ]
+        return [ProgressItem(key=key, title=title, ok=ok, hint=missing) for key, title in keys]
     assert d.sender.profile and d.receiver.profile
     freq_hint = d.frequency_hint()
     tx_sr = d.sender.profile.tx.symbol_rate_ksps
@@ -247,10 +412,15 @@ def _plan_items(d: Direction) -> list[ProgressItem]:
         if tx_sr == rx_sr
         else f"SymRate TX «{d.sender.title}» {tx_sr}, RX «{d.receiver.title}» {rx_sr} кСимв/с"
     )
-    return [
+    items = [
         ProgressItem(key=freq_key, title=freq_title, ok=freq_hint is None, hint=freq_hint),
         ProgressItem(key=sr_key, title=sr_title, ok=sr_hint is None, hint=sr_hint),
     ]
+    if shared:
+        conflicts = d.conflicts()
+        free_hint = d.conflict_hint(conflicts) if conflicts else None
+        items.append(ProgressItem(key=free_key, title=free_title, ok=not conflicts, hint=free_hint))
+    return items
 
 
 def _link_item(d: Direction) -> ProgressItem:
@@ -258,7 +428,10 @@ def _link_item(d: Direction) -> ProgressItem:
     if missing := d.missing():
         ok = None if not (d.sender.has_data and d.receiver.has_data) else False
         return ProgressItem(key=key, title=title, ok=ok, hint=missing)
-    assert d.receiver.status is not None
+    assert d.receiver.status is not None and d.receiver.profile is not None
+    if not d.receiver.profile.rx.demodulator1_enabled:
+        hint = f"У «{d.receiver.title}» в TDM/SCPC RX не включён Demodulator 1"
+        return ProgressItem(key=key, title=title, ok=False, hint=hint)
     demodulator = d.receiver.status.demodulator
     if not demodulator.is_up:
         cn = demodulator.cn_db if demodulator.cn_db is not None else 0.0
@@ -266,6 +439,12 @@ def _link_item(d: Direction) -> ProgressItem:
         return ProgressItem(key=key, title=title, ok=False, hint=hint)
     if d.frequency_hint() is not None:
         hint = f"«{d.receiver.title}» принимает несущую, но не от «{d.sender.title}»"
+        return ProgressItem(key=key, title=title, ok=False, hint=hint)
+    if conflicts := d.conflicts():
+        hint = (
+            f"«{d.receiver.title}» принимает несущую, но рядом передаёт ещё "
+            f"{d.describe(conflicts)}: неясно, чью несущую он поймал"
+        )
         return ProgressItem(key=key, title=title, ok=False, hint=hint)
     return ProgressItem(key=key, title=title, ok=True)
 
@@ -294,12 +473,16 @@ def _routing_item(d: Direction) -> ProgressItem:
 # --- итог ------------------------------------------------------------------------------------
 
 
-def evaluate_pair(a: ModemView, b: ModemView, translation_khz: int = 0) -> PairProgress:
-    ab = Direction(a, b, "ab", translation_khz)
-    ba = Direction(b, a, "ba", translation_khz)
+def evaluate_pair(
+    a: ModemView, b: ModemView, link: Link, carriers: Sequence[Carrier] = ()
+) -> PairProgress:
+    """Разбор пары по этапам. `carriers` — все несущие в эфире, включая несущие самой пары:
+    на общей среде по ним видно, не занята ли частота приёма."""
+    ab = Direction(a, b, "ab", link, carriers)
+    ba = Direction(b, a, "ba", link, carriers)
     items: dict[StageKey, list[ProgressItem]] = {
         "profile": [_profile_item(a, "a"), _profile_item(b, "b")],
-        "rf": [*_rf_items(a, "a"), *_rf_items(b, "b")],
+        "rf": [*_rf_items(a, "a", link), *_rf_items(b, "b", link)],
         "plan": [*_plan_items(ab), *_plan_items(ba)],
         "tx": [_tx_item(a, "a"), _tx_item(b, "b")],
         "link": [_link_item(ab), _link_item(ba)],
