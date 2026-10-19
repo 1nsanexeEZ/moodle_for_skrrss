@@ -1,4 +1,25 @@
-from app.labs.agent import LabAgent
+from app.labs.agent import LabAgent, describe_modem_task
+
+MODEM_TASK = {
+    "launch_id": 9,
+    "lab_title": "Связь SCPC «точка-точка» между модемами UHP-20X",
+    "action": "configure_modem",
+    "next_poll_after_seconds": 10,
+    "modems": [
+        {
+            "title": "Место 1 — A",
+            "web_url": "http://10.0.0.191",
+            "student_name": "Иванов Иван",
+            "is_yours": True,
+        },
+        {
+            "title": "Место 1 — B",
+            "web_url": "http://10.0.0.192",
+            "student_name": "Петров Пётр",
+            "is_yours": False,
+        },
+    ],
+}
 
 
 class StubApi:
@@ -81,3 +102,46 @@ def test_agent_reports_uhp20x_status_as_typed_device_observation(qapp):
     assert api.report[1] == "uhp_status"
     assert api.report[2]["protocol"] == "uhp20x"
     agent.stop()
+
+
+class StubModemTaskApi:
+    def get_lab_command(self, callback):
+        callback(MODEM_TASK, None)
+
+    def report_lab_observation(self, launch_id, event_type, payload, callback):
+        raise AssertionError("модемы опрашивает сервер: клиент ничего не отправляет")
+
+
+class UnusedRouter:
+    def fetch_status(self, callback):
+        raise AssertionError("в лабораторной с модемами клиент не читает устройство")
+
+
+def test_agent_shows_assigned_modem_when_server_polls_modems(qapp):
+    agent = LabAgent(StubModemTaskApi(), router=UnusedRouter())
+    statuses = []
+    agent.status_changed.connect(statuses.append)
+
+    agent.start()
+
+    assert "Ваш модем «Место 1 — A» — http://10.0.0.191." in statuses[-1]
+    assert "Напарник: Петров Пётр, модем «Место 1 — B»." in statuses[-1]
+    assert "192.168.222.222" in statuses[-1]
+    assert agent._poll_interval_ms == 10_000
+    agent.stop()
+
+
+def test_modem_task_lists_both_modems_when_student_works_alone():
+    task = MODEM_TASK | {
+        "modems": [
+            MODEM_TASK["modems"][0],
+            MODEM_TASK["modems"][1] | {"student_name": None, "is_yours": True},
+        ]
+    }
+
+    text = describe_modem_task(task)
+
+    assert (
+        "Ваши модемы: «Место 1 — A» — http://10.0.0.191, «Место 1 — B» — http://10.0.0.192." in text
+    )
+    assert "Напарник" not in text

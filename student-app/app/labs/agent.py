@@ -5,6 +5,41 @@ from app.config import LAB_POLL_INTERVAL_MS
 from app.labs.router_client import RouterClient
 
 
+def describe_modem_task(command: dict) -> str:
+    """Лабораторная с модемами: какой модем настраивает студент и где его веб-интерфейс.
+
+    Модемы опрашивает сервер, а студент работает в браузере. Адрес из справочника у каждого
+    модема свой, а заводской 192.168.222.222 одинаковый у всех модемов на коммутаторе.
+    """
+    modems = [modem for modem in command.get("modems") or [] if isinstance(modem, dict)]
+
+    def where(modem: dict) -> str:
+        url = modem.get("web_url")
+        return f"«{modem.get('title', 'модем')}»" + (f" — {url}" if url else "")
+
+    yours = [modem for modem in modems if modem.get("is_yours")]
+    parts = [f"Идёт лабораторная «{command.get('lab_title', '')}»."]
+    if len(yours) == 1:
+        parts.append(f"Ваш модем {where(yours[0])}.")
+    elif yours:
+        parts.append(f"Ваши модемы: {', '.join(where(modem) for modem in yours)}.")
+    for modem in modems:
+        if not modem.get("is_yours"):
+            partner = modem.get("student_name") or "напарник"
+            parts.append(f"Напарник: {partner}, модем «{modem.get('title', 'модем')}».")
+    parts.append("Настраивайте модем по этому адресу, не по 192.168.222.222.")
+    return " ".join(parts)
+
+
+def _poll_interval_ms(command: dict) -> int:
+    """Интервал следующего опроса из задания сервера: от 1 до 60 секунд."""
+    try:
+        seconds = int(command.get("next_poll_after_seconds", 3))
+    except (TypeError, ValueError):
+        seconds = 3
+    return min(max(seconds, 1), 60) * 1000
+
+
 class LabAgent(QObject):
     """Опрос backend и оборудования по event loop Qt; сетевые операции не блокируют UI."""
 
@@ -57,6 +92,12 @@ class LabAgent(QObject):
             return
         if data is None:
             self.status_changed.emit("Ожидаем, пока преподаватель запустит лабораторную.")
+            self._finish_cycle()
+            return
+        if isinstance(data, dict) and data.get("action") == "configure_modem":
+            # Модемы опрашивает сервер: клиенту читать нечего, опрос держит студента на связи.
+            self._poll_interval_ms = _poll_interval_ms(data)
+            self.status_changed.emit(describe_modem_task(data))
             self._finish_cycle()
             return
         if not isinstance(data, dict) or data.get("action") != "collect_observation":

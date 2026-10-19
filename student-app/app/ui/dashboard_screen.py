@@ -110,6 +110,9 @@ class DashboardScreen(QWidget):
         outer.addWidget(grades_card)
 
         self.status_label = QLabel("Готово", objectName="subtitle")
+        # В лабораторной с модемами здесь адрес модема: строка длинная, адрес можно скопировать.
+        self.status_label.setWordWrap(True)
+        self.status_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         outer.addWidget(self.status_label)
 
     def set_icon(self, pixmap) -> None:
