@@ -1183,13 +1183,27 @@ export interface components {
              * Command Action
              * @enum {string}
              */
-            command_action: "collect_observation" | "operate_station";
+            command_action: "collect_observation" | "operate_station" | "configure_modem";
             /**
              * Setup
              * @default students
              * @enum {string}
              */
             setup: "students" | "modems";
+        };
+        /**
+         * LabCommandModemOut
+         * @description Модем пары в задании студенту: куда заходить в веб-интерфейс.
+         */
+        LabCommandModemOut: {
+            /** Title */
+            title: string;
+            /** Web Url */
+            web_url: string | null;
+            /** Student Name */
+            student_name: string | null;
+            /** Is Yours */
+            is_yours: boolean;
         };
         /** LabCommandOut */
         LabCommandOut: {
@@ -1221,12 +1235,17 @@ export interface components {
              * @default collect_observation
              * @enum {string}
              */
-            action: "collect_observation" | "operate_station";
+            action: "collect_observation" | "operate_station" | "configure_modem";
             /**
              * Next Poll After Seconds
              * @default 3
              */
             next_poll_after_seconds: number;
+            /**
+             * Modems
+             * @default []
+             */
+            modems: components["schemas"]["LabCommandModemOut"][];
         };
         /** LabGradeIn */
         LabGradeIn: {
@@ -1264,6 +1283,7 @@ export interface components {
             modem_pairs: components["schemas"]["LabModemPairIn"][];
             /**
              * @default {
+             *       "medium": "bus",
              *       "translation_khz": 0
              *     }
              */
@@ -1318,9 +1338,18 @@ export interface components {
         };
         /**
          * LabLinkSettings
-         * @description Как соединены модемы: по ПЧ кабелем (0) или через спутник со сдвигом частоты.
+         * @description Как соединены модемы по ПЧ.
+         *
+         *     bus — общая шина (сумматор/делитель): все слышат всех, у пар должны быть свои частоты;
+         *     cable — кабель внутри пары; satellite — через BUC/LNB и транспондер со сдвигом частоты.
          */
         LabLinkSettings: {
+            /**
+             * Medium
+             * @default bus
+             * @enum {string}
+             */
+            medium: "bus" | "cable" | "satellite";
             /**
              * Translation Khz
              * @default 0
@@ -1498,6 +1527,11 @@ export interface components {
              * @default 0
              */
             best_percent: number;
+            /**
+             * Start Percent
+             * @default 0
+             */
+            start_percent: number;
             /** Completed At */
             completed_at?: string | null;
             progress?: components["schemas"]["PairProgress"] | null;

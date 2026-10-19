@@ -30,6 +30,7 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router"
 import { toast } from "sonner"
 
+import { ConfirmDialog } from "@/components/ConfirmDialog"
 import { EmptyState } from "@/components/EmptyState"
 import { PageHeader } from "@/components/PageHeader"
 import { InlineLoader } from "@/components/StatusScreens"
@@ -59,6 +60,7 @@ import {
   fromLayout,
   link,
   linkInOrder,
+  linkOf,
   seatInOrder,
   studentOf,
   summarize,
@@ -71,14 +73,32 @@ type AppNode = StudentNodeType | ModemNodeType
 
 const nodeTypes = { student: StudentNode, modem: ModemNode }
 
+// Среда связи: от неё зависят проверки трактов и то, слышат ли пары друг друга.
 const LINK_MODES = [
-  { value: "cable", label: "По ПЧ, кабелем модем к модему", translation: 0 },
+  {
+    value: "bus",
+    medium: "bus",
+    label: "Общая шина ПЧ: все модемы слышат всех, у каждой пары свои частоты",
+    translation: 0,
+  },
+  {
+    value: "cable",
+    medium: "cable",
+    label: "Кабель ПЧ внутри пары: пары друг друга не слышат",
+    translation: 0,
+  },
   {
     value: "satellite",
+    medium: "satellite",
     label: "Через спутник, C-диапазон (сдвиг 2 325 МГц)",
     translation: 2_325_000,
   },
-  { value: "custom", label: "Через спутник, свой сдвиг частоты", translation: undefined },
+  {
+    value: "custom",
+    medium: "satellite",
+    label: "Через спутник, свой сдвиг частоты",
+    translation: undefined,
+  },
 ] as const
 type LinkMode = (typeof LINK_MODES)[number]["value"]
 
@@ -88,19 +108,31 @@ const MODEM_X = 400
 // С запасом под карточку с предупреждением в две строки.
 const MODEM_STEP = 168
 
-// Сервер сортирует по коду символа («Ё» раньше «А»), а рассаживаем по алфавиту.
+// Рассаживаем по алфавиту, «Ё» вместе с «Е» — как и в списке группы.
 const byName = new Intl.Collator("ru").compare
 
 function parseNodeId(id: string): { kind: "student" | "modem"; id: number } {
   return { kind: id.startsWith("s-") ? "student" : "modem", id: Number(id.slice(2)) }
 }
 
-/** Модем уже со связью до старта — вероятно, остался настроенным от прошлой группы. */
+/**
+ * Модем не сброшен после прошлой группы: запущен профиль SCPC, заведены маршруты SVLAN или
+ * уже есть связь. Пара на таком модеме получит процент без работы.
+ */
+function isConfigured(modem: Modem): boolean {
+  const routes = modem.config?.routes ?? []
+  return (
+    modem.config?.active_profile?.mode === "SCPC modem" ||
+    routes.some((route) => route.kind === "tx_map" || route.kind === "svlan_rx") ||
+    modem.status?.demodulator.is_up === true
+  )
+}
+
 function modemWarning(modem: Modem): string | undefined {
   if (modem.state === "offline") return "не отвечает"
   if (modem.state === "wrong_device") return "по адресу отвечает другой модем"
-  if (modem.status?.unit.mode === "SCPC modem" && modem.status.demodulator.is_up) {
-    return "уже настроен и со связью — сбросьте к заводским (Save/load → Factory default)"
+  if (isConfigured(modem)) {
+    return "настроен с прошлого раза — сбросьте к заводским (Save/load → Load Factory default)"
   }
   return undefined
 }
@@ -120,8 +152,9 @@ export function ModemLabSetupPage() {
   const queryClient = useQueryClient()
 
   const [wiring, setWiring] = useState<Wiring>(EMPTY_WIRING)
-  const [linkMode, setLinkMode] = useState<LinkMode>("cable")
+  const [linkMode, setLinkMode] = useState<LinkMode>("bus")
   const [customShift, setCustomShift] = useState("")
+  const [confirmStart, setConfirmStart] = useState(false)
   const [nodes, setNodes, onNodesChange] = useNodesState<AppNode>([])
   const [flow, setFlow] = useState<ReactFlowInstance<AppNode, Edge>>()
 
@@ -135,9 +168,15 @@ export function ModemLabSetupPage() {
 
   function applyLayout(data: ModemLayout, rosterIds: number[]) {
     setWiring(fromLayout(data, modemIds, rosterIds))
-    const mode = LINK_MODES.find((item) => item.translation === data.link.translation_khz)
-    setLinkMode(mode?.value ?? "custom")
-    if (!mode) setCustomShift(String(data.link.translation_khz))
+    // Спутник со своим сдвигом подходит под «свой сдвиг»: у него translation не задан.
+    const mode =
+      LINK_MODES.find(
+        (item) =>
+          item.medium === data.link.medium &&
+          (item.translation === undefined || item.translation === data.link.translation_khz),
+      ) ?? LINK_MODES[0]
+    setLinkMode(mode.value)
+    if (mode.value === "custom") setCustomShift(String(data.link.translation_khz))
   }
 
   /** Выбор группы: схема прошлого запуска подставляется сама, её можно сразу поправить. */
@@ -280,11 +319,11 @@ export function ModemLabSetupPage() {
     [wiring, modemList, studentList],
   )
   const errors = summary.issues.filter((issue) => issue.level === "error")
-  const translation =
-    linkMode === "custom"
-      ? Number(customShift)
-      : (LINK_MODES.find((item) => item.value === linkMode)?.translation ?? 0)
+  const mode = LINK_MODES.find((item) => item.value === linkMode) ?? LINK_MODES[0]
+  const translation = mode.value === "custom" ? Number(customShift) : (mode.translation ?? 0)
   const shiftInvalid = !Number.isInteger(translation) || translation < 0 || translation > 20_000_000
+  // Модемы пар, которые не сбросили после прошлой группы: начать можно, но только осознанно.
+  const configured = modemList.filter((modem) => linkOf(wiring, modem.id) && isConfigured(modem))
 
   function start() {
     if (!lab || groupId === undefined) return
@@ -294,7 +333,7 @@ export function ModemLabSetupPage() {
         group_id: groupId,
         pairs: [],
         modem_pairs: summary.pairs,
-        link: { translation_khz: translation },
+        link: { medium: mode.medium, translation_khz: translation },
       },
       {
         onSuccess: (launch) => {
@@ -510,7 +549,7 @@ export function ModemLabSetupPage() {
                 shiftInvalid ||
                 startLab.isPending
               }
-              onClick={start}
+              onClick={() => (configured.length ? setConfirmStart(true) : start())}
             >
               {startLab.isPending ? <LoaderCircle className="animate-spin" /> : <Play />}
               Начать лабораторную
@@ -518,6 +557,24 @@ export function ModemLabSetupPage() {
           </aside>
         </div>
       )}
+
+      <ConfirmDialog
+        open={confirmStart}
+        onOpenChange={setConfirmStart}
+        title="Модемы не сброшены"
+        description={
+          <>
+            {configured.map((modem) => `«${modem.title}»`).join(", ")} остались настроенными после
+            прошлой группы: пара получит процент без работы. Сбросьте их (Save/load → Load Factory
+            default) или начните всё равно — процент на старте будет виден на дашборде.
+          </>
+        }
+        confirmLabel="Начать всё равно"
+        onConfirm={() => {
+          setConfirmStart(false)
+          start()
+        }}
+      />
     </>
   )
 }

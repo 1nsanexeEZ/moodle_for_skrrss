@@ -73,7 +73,8 @@ function LaunchBody({ lab, onClose }: { lab: Lab; onClose: () => void }) {
         group_id: groupId,
         pairs: pairs.map((student_ids) => ({ student_ids })),
         modem_pairs: [],
-        link: { translation_khz: 0 },
+        // Среда связи нужна только лабораторной с модемами, здесь сервер её не читает.
+        link: { medium: "bus", translation_khz: 0 },
       },
       {
         onSuccess: (launch) => {

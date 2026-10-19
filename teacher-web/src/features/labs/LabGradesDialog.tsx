@@ -38,14 +38,18 @@ export function LabGradesDialog({ launch, open, onOpenChange }: LabGradesDialogP
 
 /**
  * Оценка студента в диалоге: из журнала, иначе предложенная по проценту пары. Пара, которая
- * ничего не сделала, скорее всего, отсутствовала — ей двойку ставят только явно.
+ * ничего не сделала, скорее всего, отсутствовала — ей двойку ставят только явно. Паре, чьи
+ * модемы не сбросили после прошлой группы, процент достался без работы — тоже только явно.
  */
 function initialGrades(launch: LabLaunch): Record<number, number | null> {
   return Object.fromEntries(
     launch.pairs.flatMap((pair) =>
       pair.members.map((member) => [
         member.student_id,
-        member.grade ?? (pair.best_percent > 0 ? (pair.suggested_grade ?? null) : null),
+        member.grade ??
+          (pair.best_percent > 0 && pair.start_percent === 0
+            ? (pair.suggested_grade ?? null)
+            : null),
       ]),
     ),
   )
@@ -97,6 +101,12 @@ function GradesBody({ launch, onClose }: { launch: LabLaunch; onClose: () => voi
                 {pair.suggested_grade != null && ` · предложено ${pair.suggested_grade}`}
               </span>
             </div>
+            {pair.start_percent > 0 && (
+              <p className="mt-1 text-[11px] text-warning">
+                На старте уже было {pair.start_percent} % — модемы не сбросили после прошлой группы,
+                оценка не выбрана.
+              </p>
+            )}
             <ul className="mt-2 space-y-2">
               {pair.members.map((member) => {
                 const value = grades[member.student_id] ?? null

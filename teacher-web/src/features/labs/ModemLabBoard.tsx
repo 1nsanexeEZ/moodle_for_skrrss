@@ -9,6 +9,7 @@ import {
   NotebookPen,
   Radio,
   SatelliteDish,
+  TriangleAlert,
   Trophy,
 } from "lucide-react"
 import { useState } from "react"
@@ -39,6 +40,22 @@ function percentTone(percent: number): string {
   if (percent >= 60) return "bg-primary"
   if (percent >= 25) return "bg-warning"
   return "bg-muted-foreground/40"
+}
+
+function linkText(link: LabLaunch["link"]): string {
+  if (!link) return ""
+  if (link.medium === "satellite") {
+    return `Связь через спутник, сдвиг ${link.translation_khz.toLocaleString("ru-RU")} кГц.`
+  }
+  if (link.medium === "cable") return "Кабель ПЧ внутри пары: пары друг друга не слышат."
+  return "Общая шина ПЧ: все модемы слышат всех, у каждой пары свои частоты."
+}
+
+/** На общей среде частоту приёма пары занимает чужая несущая (пункты free_* этапа частот). */
+function isJammed(pair: Pair): boolean {
+  return !!pair.progress?.stages.some((stage) =>
+    stage.items.some((item) => item.key.startsWith("free_") && item.ok === false),
+  )
 }
 
 export function ModemLabBoard({ launch }: { launch: LabLaunch }) {
@@ -82,10 +99,8 @@ export function ModemLabBoard({ launch }: { launch: LabLaunch }) {
           <p className="mt-1 text-xs text-muted-foreground">
             {launch.status === "active"
               ? "Сервер опрашивает модемы каждые 5 секунд, настройки — каждые 15. Процент пересчитывается сам."
-              : "Запуск завершён — показано последнее состояние."}
-            {launch.link?.translation_khz
-              ? ` Связь через спутник, сдвиг ${launch.link.translation_khz.toLocaleString("ru-RU")} кГц.`
-              : " Связь по ПЧ, модем к модему."}
+              : "Запуск завершён — показано последнее состояние."}{" "}
+            {linkText(launch.link)}
           </p>
         </div>
         <Button
@@ -130,6 +145,16 @@ function PairCard({ pair, startedAt }: { pair: Pair; startedAt: string }) {
                   Выполнено за {sinceStart(startedAt, pair.completed_at)}
                 </Badge>
               )}
+              {isJammed(pair) && (
+                <Badge
+                  className="bg-warning/12 text-foreground ring-1 ring-warning/30 ring-inset"
+                  variant="secondary"
+                  title="На частоте приёма передаёт другая пара или сам модем — см. «Что проверено»"
+                >
+                  <TriangleAlert className="text-warning" />
+                  Частота занята
+                </Badge>
+              )}
             </div>
             <p className="mt-0.5 truncate text-sm text-muted-foreground">{students}</p>
           </div>
@@ -137,6 +162,14 @@ function PairCard({ pair, startedAt }: { pair: Pair; startedAt: string }) {
             <div className="text-3xl font-semibold tabular">{percent}%</div>
             {pair.best_percent > percent && (
               <div className="text-[11px] text-muted-foreground">лучший {pair.best_percent}%</div>
+            )}
+            {pair.start_percent > 0 && (
+              <div
+                className="text-[11px] text-warning"
+                title="Модемы не сбросили после прошлой группы: этот процент получен без работы"
+              >
+                на старте {pair.start_percent}%
+              </div>
             )}
             {pair.suggested_grade != null && (
               <div className="mt-1 flex items-center justify-end gap-1.5 text-[11px] text-muted-foreground">
@@ -305,7 +338,11 @@ function ModemTile({ modem, grade }: { modem: PairModem; grade?: number | null }
           <Lamp on={status.modulator.is_up} label="MOD" />
           <Lamp
             on={status.demodulator.is_up}
-            label={`DEM ${status.demodulator.is_up ? `${status.demodulator.cn_db?.toFixed(1)} дБ` : ""}`}
+            label={
+              status.demodulator.is_up && status.demodulator.cn_db != null
+                ? `DEM ${status.demodulator.cn_db.toFixed(1)} дБ`
+                : "DEM"
+            }
           />
         </div>
       ) : (
