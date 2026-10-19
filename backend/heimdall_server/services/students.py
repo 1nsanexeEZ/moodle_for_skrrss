@@ -1,10 +1,32 @@
+import string
 from collections.abc import Sequence
 from typing import Any
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import ColumnElement, Select, func, select
 
 from heimdall_server.models import Grade, Student
 from heimdall_server.schemas.students import StudentListItem, StudentOut
+
+# Кластеры преподавателей созданы с --locale=C: там «Ё» (U+0401) идёт раньше «А», а «ё» — после
+# «я». translate() приводит буквы к строчным и «ё» к «е»; строчные а–я в кодовой таблице идут по
+# алфавиту, так что порядок не зависит ни от локали кластера, ни от наличия ICU.
+_UPPER = string.ascii_uppercase + "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯё"
+_LOWER = _UPPER.lower().replace("ё", "е")
+
+
+def alphabetical(column: Any) -> ColumnElement[str]:
+    """Ключ сортировки по русскому алфавиту («Ё» вместе с «Е», регистр не важен)."""
+    return func.translate(func.coalesce(column, ""), _UPPER, _LOWER).collate("C")
+
+
+def by_full_name() -> tuple[ColumnElement[Any], ...]:
+    """Порядок студентов по ФИО; id в конце, чтобы однофамильцы шли стабильно."""
+    return (
+        alphabetical(Student.last_name),
+        alphabetical(Student.first_name),
+        alphabetical(Student.middle_name),
+        Student.id,
+    )
 
 
 def students_with_stats() -> Select[tuple[Student, int, Any]]:
@@ -21,7 +43,7 @@ def students_with_stats() -> Select[tuple[Student, int, Any]]:
     return (
         select(Student, func.coalesce(stats.c.grades_count, 0), stats.c.average_grade)
         .outerjoin(stats, stats.c.student_id == Student.id)
-        .order_by(Student.last_name, Student.first_name, Student.middle_name)
+        .order_by(*by_full_name())
     )
 
 

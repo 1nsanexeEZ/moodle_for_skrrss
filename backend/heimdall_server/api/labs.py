@@ -53,6 +53,7 @@ from heimdall_server.services.lab_stages import (
 )
 from heimdall_server.services.modem_poller import modem_base_url, modem_state
 from heimdall_server.services.scpc_progress import PairProgress
+from heimdall_server.services.students import by_full_name
 from heimdall_server.uhp.models import UhpStatus
 
 router = APIRouter(prefix="/labs", tags=["Лабораторные"], dependencies=teacher_required)
@@ -68,7 +69,7 @@ async def list_group_students(group_id: int, db: DbSession) -> list[LabStudentOu
     if await db.get(Group, group_id) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Группа не найдена")
     students = await db.scalars(
-        select(Student).where(Student.group_id == group_id).order_by(Student.last_name, Student.id)
+        select(Student).where(Student.group_id == group_id).order_by(*by_full_name())
     )
     return [LabStudentOut(id=student.id, full_name=student.full_name) for student in students]
 
