@@ -1,4 +1,4 @@
-import type { QuestionOut } from "./api"
+import type { AttemptBrief, QuestionOut } from "./api"
 
 export type QuestionType = QuestionOut["type"]
 
@@ -28,6 +28,38 @@ export const ATTEMPT_STATUS_LABELS = {
   timed_out: "Время вышло",
   annulled: "Аннулирован",
 } as const
+
+/**
+ * Раскладка дашборда: «спалившийся» — любой с хотя бы одним нарушением в попытке, даже если
+ * преподаватель потом нажал «Продолжить». Остальные либо пишут, либо уже сдали честно.
+ */
+export function splitAttempts(attempts: AttemptBrief[]) {
+  const caught = attempts
+    .filter((a) => a.violations > 0)
+    .sort(
+      (a, b) =>
+        (a.first_violation_at ?? "").localeCompare(b.first_violation_at ?? "") || a.id - b.id,
+    )
+  const clean = attempts.filter((a) => a.violations === 0)
+  return {
+    caught,
+    writing: clean.filter((a) => a.status === "in_progress" || a.status === "locked"),
+    finished: clean.filter((a) => a.status !== "in_progress" && a.status !== "locked"),
+  }
+}
+
+/** Причины нарушений, которые присылает приложение студента. */
+const VIOLATION_LABELS: Record<string, string> = {
+  focus_lost: "Alt+Tab / ушёл из окна",
+  minimized: "Свернул окно",
+  fullscreen_exit: "Вышел из полноэкранного режима",
+}
+
+/** Тип нарушения → понятная преподавателю причина; незнакомый тип показываем как есть. */
+export function violationLabel(type: string | null | undefined): string {
+  if (!type) return "Нарушение"
+  return VIOLATION_LABELS[type] ?? type
+}
 
 /** Секунды → «25 мин» или «1 ч 30 мин». */
 export function formatDuration(seconds: number): string {
