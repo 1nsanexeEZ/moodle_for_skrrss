@@ -13,7 +13,7 @@ public sealed class HeimdallApiClient : IDisposable
 
   public HeimdallApiClient(Uri baseAddress, HttpMessageHandler? handler = null)
   {
-    _httpClient = new HttpClient(handler ?? new HttpClientHandler())
+    _httpClient = new HttpClient(handler ?? new HttpClientHandler { UseProxy = false })
     {
       BaseAddress = new Uri(baseAddress.AbsoluteUri.TrimEnd('/') + "/"),
       Timeout = TimeSpan.FromSeconds(10)
