@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from heimdall_server.config import Settings
 from heimdall_server.models import LabModem
+from heimdall_server.schemas.modems import ModemState
 from heimdall_server.uhp.client import (
     HTTP_OPTIONS,
     UhpClient,
@@ -32,6 +33,19 @@ MAX_PARALLEL_MODEMS = 8
 
 def modem_base_url(address: str) -> str:
     return f"http://{address}"
+
+
+def stale_after(settings: Settings) -> timedelta:
+    # Три пропущенных опроса подряд — данные уже не «сейчас».
+    return timedelta(seconds=max(20.0, settings.uhp_status_interval_s * 3))
+
+
+def modem_state(modem: LabModem, settings: Settings, now: datetime) -> ModemState:
+    if is_failing(modem):
+        return "wrong_device" if modem.wrong_device else "offline"
+    if modem.status_at is not None and now - modem.status_at <= stale_after(settings):
+        return "online"
+    return "unknown"
 
 
 def is_failing(modem: LabModem) -> bool:
@@ -93,6 +107,7 @@ class ModemPoller:
             if due and not self._lock(modem.id).locked():
                 jobs.append((modem.id, with_config))
         if not jobs:
+            await self.update_progress()
             return
         semaphore = asyncio.Semaphore(MAX_PARALLEL_MODEMS)
 
@@ -101,6 +116,14 @@ class ModemPoller:
                 await self.refresh(modem_id, with_config)
 
         await asyncio.gather(*(limited(modem_id, cfg) for modem_id, cfg in jobs))
+        await self.update_progress()
+
+    async def update_progress(self) -> None:
+        """Пересчитать процент выполнения пар в идущих лабораторных по свежим снимкам."""
+        from heimdall_server.services.lab_progress import refresh_active_launches
+
+        async with self._sessionmaker() as db:
+            await refresh_active_launches(db, self._settings)
 
     def _lock(self, modem_id: int) -> asyncio.Lock:
         return self._locks.setdefault(modem_id, asyncio.Lock())

@@ -2,12 +2,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { useDiscipline } from "@/features/disciplines/DisciplineProvider"
 import type { DisciplineKey } from "@/features/disciplines/disciplines"
+import { invalidateRoster } from "@/features/groups/api"
 import { api, unwrap, type Schemas } from "@/lib/api/client"
 
 export type Lab = Schemas["LabCatalogItem"]
 export type LabStudent = Schemas["LabStudentOut"]
 export type LabLaunch = Schemas["LabLaunchOut"]
 export type LabLaunchCreate = Schemas["LabLaunchCreate"]
+export type ModemLayout = Schemas["LabModemLayoutOut"]
+export type LabGrades = Schemas["LabGradesIn"]
 
 export const labKeys = {
   catalog: (discipline: DisciplineKey) => ["labs", "catalog", discipline] as const,
@@ -16,6 +19,7 @@ export const labKeys = {
   launchList: (discipline: DisciplineKey) => ["labs", "launches", "list", discipline] as const,
   monitor: (id: number) => ["labs", "launches", "detail", id] as const,
   students: (groupId: number | undefined) => ["labs", "groups", groupId, "students"] as const,
+  modemLayout: (groupId: number | undefined) => ["labs", "modem-layout", groupId] as const,
 }
 
 export function useLabCatalog() {
@@ -26,15 +30,21 @@ export function useLabCatalog() {
   })
 }
 
-export function useLabGroupStudents(groupId: number | undefined) {
-  return useQuery({
+export function groupStudentsQuery(groupId: number) {
+  return {
     queryKey: labKeys.students(groupId),
     queryFn: () =>
       unwrap(
         api.GET("/api/labs/groups/{group_id}/students", {
-          params: { path: { group_id: groupId! } },
+          params: { path: { group_id: groupId } },
         }),
       ),
+  }
+}
+
+export function useLabGroupStudents(groupId: number | undefined) {
+  return useQuery({
+    ...groupStudentsQuery(groupId ?? 0),
     enabled: groupId !== undefined,
   })
 }
@@ -86,4 +96,37 @@ export function useCloseLab() {
       void queryClient.invalidateQueries({ queryKey: labKeys.launches })
     },
   })
+}
+
+/** Оценки участникам запуска в журнал. Повторно — заменяют прежние. */
+export function useGradeLab(launchId: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: LabGrades) =>
+      unwrap(
+        api.POST("/api/labs/launches/{launch_id}/grades", {
+          params: { path: { launch_id: launchId } },
+          body,
+        }),
+      ),
+    onSuccess: (launch) => {
+      queryClient.setQueryData(labKeys.monitor(launchId), launch)
+      // Оценки видны в карточке студента, группе и на главной.
+      void invalidateRoster(queryClient)
+    },
+  })
+}
+
+/** Схема прошлого запуска с модемами: пары модемов и (для той же группы) студенты. */
+export function modemLayoutQuery(groupId: number) {
+  return {
+    queryKey: labKeys.modemLayout(groupId),
+    queryFn: () =>
+      unwrap(api.GET("/api/labs/modem-layout", { params: { query: { group_id: groupId } } })),
+    staleTime: 0,
+  }
+}
+
+export function useModemLayout(groupId: number | undefined) {
+  return useQuery({ ...modemLayoutQuery(groupId ?? 0), enabled: groupId !== undefined })
 }

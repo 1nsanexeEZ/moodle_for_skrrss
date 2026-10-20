@@ -1,0 +1,580 @@
+import "@xyflow/react/dist/style.css"
+
+import {
+  Background,
+  BackgroundVariant,
+  ConnectionMode,
+  Controls,
+  MarkerType,
+  ReactFlow,
+  useNodesState,
+  type Connection,
+  type Edge,
+  type EdgeChange,
+  type IsValidConnection,
+  type ReactFlowInstance,
+} from "@xyflow/react"
+import {
+  AlertCircle,
+  Eraser,
+  History,
+  Link2,
+  LoaderCircle,
+  Play,
+  SatelliteDish,
+  TriangleAlert,
+  Users,
+} from "lucide-react"
+import { useQueryClient } from "@tanstack/react-query"
+import { useCallback, useEffect, useMemo, useState } from "react"
+import { Link, useNavigate, useParams } from "react-router"
+import { toast } from "sonner"
+
+import { ConfirmDialog } from "@/components/ConfirmDialog"
+import { EmptyState } from "@/components/EmptyState"
+import { PageHeader } from "@/components/PageHeader"
+import { InlineLoader } from "@/components/StatusScreens"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { useTheme } from "@/components/theme-provider"
+import { DisciplineTag } from "@/features/disciplines/DisciplineTag"
+import { useGroups } from "@/features/groups/api"
+import { useModems, type Modem } from "@/features/modems/api"
+import { errorText } from "@/lib/api/client"
+import { pluralize } from "@/lib/format"
+import { cn } from "@/lib/utils"
+
+import {
+  groupStudentsQuery,
+  modemLayoutQuery,
+  useLabCatalog,
+  useLabGroupStudents,
+  useModemLayout,
+  useStartLab,
+  type ModemLayout,
+} from "../api"
+import { ModemNode, StudentNode, type ModemNodeType, type StudentNodeType } from "./nodes"
+import {
+  EMPTY_WIRING,
+  assign,
+  fromLayout,
+  link,
+  linkInOrder,
+  linkOf,
+  seatInOrder,
+  studentOf,
+  summarize,
+  unassign,
+  unlink,
+  type Wiring,
+} from "./wiring"
+
+type AppNode = StudentNodeType | ModemNodeType
+
+const nodeTypes = { student: StudentNode, modem: ModemNode }
+
+// Среда связи: от неё зависят проверки трактов и то, слышат ли пары друг друга.
+const LINK_MODES = [
+  {
+    value: "bus",
+    medium: "bus",
+    label: "Общая шина ПЧ: все модемы слышат всех, у каждой пары свои частоты",
+    translation: 0,
+  },
+  {
+    value: "cable",
+    medium: "cable",
+    label: "Кабель ПЧ внутри пары: пары друг друга не слышат",
+    translation: 0,
+  },
+  {
+    value: "satellite",
+    medium: "satellite",
+    label: "Через спутник, C-диапазон (сдвиг 2 325 МГц)",
+    translation: 2_325_000,
+  },
+  {
+    value: "custom",
+    medium: "satellite",
+    label: "Через спутник, свой сдвиг частоты",
+    translation: undefined,
+  },
+] as const
+type LinkMode = (typeof LINK_MODES)[number]["value"]
+
+const STUDENT_X = 0
+const STUDENT_STEP = 64
+const MODEM_X = 400
+// С запасом под карточку с предупреждением в две строки.
+const MODEM_STEP = 168
+
+// Рассаживаем по алфавиту, «Ё» вместе с «Е» — как и в списке группы.
+const byName = new Intl.Collator("ru").compare
+
+function parseNodeId(id: string): { kind: "student" | "modem"; id: number } {
+  return { kind: id.startsWith("s-") ? "student" : "modem", id: Number(id.slice(2)) }
+}
+
+/**
+ * Модем не сброшен после прошлой группы: запущен профиль SCPC, заведены маршруты SVLAN или
+ * уже есть связь. Пара на таком модеме получит процент без работы.
+ */
+function isConfigured(modem: Modem): boolean {
+  const routes = modem.config?.routes ?? []
+  return (
+    modem.config?.active_profile?.mode === "SCPC modem" ||
+    routes.some((route) => route.kind === "tx_map" || route.kind === "svlan_rx") ||
+    modem.status?.demodulator.is_up === true
+  )
+}
+
+function modemWarning(modem: Modem): string | undefined {
+  if (modem.state === "offline") return "не отвечает"
+  if (modem.state === "wrong_device") return "по адресу отвечает другой модем"
+  if (isConfigured(modem)) {
+    return "настроен с прошлого раза — сбросьте к заводским (Save/load → Load Factory default)"
+  }
+  return undefined
+}
+
+export function ModemLabSetupPage() {
+  const { labKey } = useParams()
+  const navigate = useNavigate()
+  const { resolvedTheme } = useTheme()
+  const { data: catalog, isPending: catalogPending } = useLabCatalog()
+  const lab = catalog?.find((item) => item.key === labKey)
+  const { data: groups } = useGroups()
+  const [groupId, setGroupId] = useState<number>()
+  const { data: students } = useLabGroupStudents(groupId)
+  const { data: modems, isPending: modemsPending } = useModems()
+  const layout = useModemLayout(groupId)
+  const startLab = useStartLab()
+  const queryClient = useQueryClient()
+
+  const [wiring, setWiring] = useState<Wiring>(EMPTY_WIRING)
+  const [linkMode, setLinkMode] = useState<LinkMode>("bus")
+  const [customShift, setCustomShift] = useState("")
+  const [confirmStart, setConfirmStart] = useState(false)
+  const [nodes, setNodes, onNodesChange] = useNodesState<AppNode>([])
+  const [flow, setFlow] = useState<ReactFlowInstance<AppNode, Edge>>()
+
+  const modemList = useMemo(() => modems ?? [], [modems])
+  const studentList = useMemo(
+    () => [...(students ?? [])].sort((a, b) => byName(a.full_name, b.full_name)),
+    [students],
+  )
+  const modemIds = useMemo(() => modemList.map((modem) => modem.id), [modemList])
+  const studentIds = useMemo(() => studentList.map((student) => student.id), [studentList])
+
+  function applyLayout(data: ModemLayout, rosterIds: number[]) {
+    setWiring(fromLayout(data, modemIds, rosterIds))
+    // Спутник со своим сдвигом подходит под «свой сдвиг»: у него translation не задан.
+    const mode =
+      LINK_MODES.find(
+        (item) =>
+          item.medium === data.link.medium &&
+          (item.translation === undefined || item.translation === data.link.translation_khz),
+      ) ?? LINK_MODES[0]
+    setLinkMode(mode.value)
+    if (mode.value === "custom") setCustomShift(String(data.link.translation_khz))
+  }
+
+  /** Выбор группы: схема прошлого запуска подставляется сама, её можно сразу поправить. */
+  async function selectGroup(value: string) {
+    const id = value ? Number(value) : undefined
+    setGroupId(id)
+    setWiring(EMPTY_WIRING)
+    if (id === undefined) return
+    try {
+      const [data, roster] = await Promise.all([
+        queryClient.fetchQuery(modemLayoutQuery(id)),
+        queryClient.fetchQuery(groupStudentsQuery(id)),
+      ])
+      if (data.pairs.length)
+        applyLayout(
+          data,
+          roster.map((student) => student.id),
+        )
+    } catch {
+      // без прошлой схемы — собираем с нуля
+    }
+  }
+
+  const pairLabels = useMemo(() => {
+    const labels = new Map<number, string>()
+    wiring.links.forEach(([a, b], index) => {
+      labels.set(a, `Пара ${index + 1}`)
+      labels.set(b, `Пара ${index + 1}`)
+    })
+    return labels
+  }, [wiring.links])
+
+  // Узлы: данные пересобираются, позиции после перетаскивания сохраняются.
+  useEffect(() => {
+    setNodes((previous) => {
+      const position = (id: string, fallback: { x: number; y: number }) =>
+        previous.find((node) => node.id === id)?.position ?? fallback
+      const studentNodes: StudentNodeType[] = studentList.map((student, index) => {
+        const seat = wiring.assignments[student.id]
+        return {
+          id: `s-${student.id}`,
+          type: "student",
+          position: position(`s-${student.id}`, { x: STUDENT_X, y: index * STUDENT_STEP }),
+          data: {
+            name: student.full_name,
+            seat: seat !== undefined ? modemList.find((m) => m.id === seat)?.title : undefined,
+          },
+        }
+      })
+      const modemNodes: ModemNodeType[] = modemList.map((modem, index) => ({
+        id: `m-${modem.id}`,
+        type: "modem",
+        position: position(`m-${modem.id}`, { x: MODEM_X, y: index * MODEM_STEP }),
+        data: { modem, pair: pairLabels.get(modem.id), warning: modemWarning(modem) },
+      }))
+      return [...studentNodes, ...modemNodes]
+    })
+  }, [studentList, modemList, wiring.assignments, pairLabels, setNodes])
+
+  // Студенты группы появляются после первого показа холста — вписываем схему заново.
+  useEffect(() => {
+    void flow?.fitView({ padding: 0.15 })
+  }, [flow, studentList.length, modemList.length])
+
+  const edges = useMemo<Edge[]>(() => {
+    const seats: Edge[] = Object.entries(wiring.assignments).map(([student, modem]) => ({
+      id: `a-${student}`,
+      source: `s-${student}`,
+      sourceHandle: "out",
+      target: `m-${modem}`,
+      targetHandle: "student",
+      type: "smoothstep",
+      style: { stroke: "var(--primary)", strokeWidth: 2 },
+      markerEnd: { type: MarkerType.ArrowClosed, color: "var(--primary)" },
+    }))
+    const pairs: Edge[] = wiring.links.map(([a, b], index) => ({
+      id: `l-${a}-${b}`,
+      source: `m-${a}`,
+      sourceHandle: "link",
+      target: `m-${b}`,
+      targetHandle: "link",
+      type: "smoothstep",
+      animated: true,
+      label: `Пара ${index + 1}`,
+      labelBgPadding: [6, 3],
+      labelBgBorderRadius: 6,
+      labelStyle: { fontSize: 11, fontWeight: 600 },
+      style: { stroke: "var(--success)", strokeWidth: 2.5 },
+    }))
+    return [...seats, ...pairs]
+  }, [wiring])
+
+  const isValidConnection = useCallback<IsValidConnection>((connection) => {
+    if (!connection.source || !connection.target || connection.source === connection.target) {
+      return false
+    }
+    const kinds = [parseNodeId(connection.source).kind, parseNodeId(connection.target).kind]
+    return kinds.includes("modem") // студент со студентом не соединяется
+  }, [])
+
+  const onConnect = useCallback((connection: Connection) => {
+    const source = parseNodeId(connection.source)
+    const target = parseNodeId(connection.target)
+    if (source.kind === "modem" && target.kind === "modem") {
+      setWiring((current) => link(current, source.id, target.id))
+    } else if (source.kind !== target.kind) {
+      const student = source.kind === "student" ? source : target
+      const modem = source.kind === "modem" ? source : target
+      setWiring((current) => assign(current, student.id, modem.id))
+    }
+  }, [])
+
+  const removeEdge = useCallback((id: string) => {
+    const [kind, first, second] = id.split("-")
+    setWiring((current) =>
+      kind === "a"
+        ? unassign(current, Number(first))
+        : unlink(current, Number(first), Number(second)),
+    )
+  }, [])
+
+  const onEdgesChange = useCallback(
+    (changes: EdgeChange[]) => {
+      for (const change of changes) if (change.type === "remove") removeEdge(change.id)
+    },
+    [removeEdge],
+  )
+
+  const summary = useMemo(
+    () =>
+      summarize(
+        wiring,
+        modemList.map((modem) => ({
+          id: modem.id,
+          title: modem.title,
+          warning: modemWarning(modem),
+        })),
+        studentList,
+      ),
+    [wiring, modemList, studentList],
+  )
+  const errors = summary.issues.filter((issue) => issue.level === "error")
+  const mode = LINK_MODES.find((item) => item.value === linkMode) ?? LINK_MODES[0]
+  const translation = mode.value === "custom" ? Number(customShift) : (mode.translation ?? 0)
+  const shiftInvalid = !Number.isInteger(translation) || translation < 0 || translation > 20_000_000
+  // Модемы пар, которые не сбросили после прошлой группы: начать можно, но только осознанно.
+  const configured = modemList.filter((modem) => linkOf(wiring, modem.id) && isConfigured(modem))
+
+  function start() {
+    if (!lab || groupId === undefined) return
+    startLab.mutate(
+      {
+        lab_key: lab.key,
+        group_id: groupId,
+        pairs: [],
+        modem_pairs: summary.pairs,
+        link: { medium: mode.medium, translation_khz: translation },
+      },
+      {
+        onSuccess: (launch) => {
+          toast.success("Лабораторная начата")
+          navigate(`/labs/launches/${launch.id}`)
+        },
+        onError: (error) => toast.error(errorText(error)),
+      },
+    )
+  }
+
+  if (catalogPending || modemsPending) return <InlineLoader />
+  if (!lab) return <p className="text-sm text-destructive">Лабораторная не найдена.</p>
+
+  return (
+    <>
+      <PageHeader
+        back={{ to: "/labs", label: "К лабораторным" }}
+        title="Схема пары"
+        tag={<DisciplineTag discipline={lab.discipline} />}
+        description={`${lab.title}. Протяните связь от студента к модему, за которым он сидит, а затем соедините модемы в пары — точкой справа у модема.`}
+      />
+
+      {!modemList.length ? (
+        <EmptyState
+          icon={SatelliteDish}
+          title="Сначала добавьте модемы"
+          description="Схема строится из модемов справочника. Добавьте модемы аудитории один раз — дальше они будут здесь."
+          actions={
+            <Button asChild>
+              <Link to="/modems">Открыть «Модемы»</Link>
+            </Button>
+          }
+        />
+      ) : (
+        <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+          <section className="min-w-0 space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={groupId ?? ""}
+                onChange={(event) => void selectGroup(event.target.value)}
+                className="h-9 min-w-48 rounded-lg border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                aria-label="Группа"
+              >
+                <option value="">Выберите группу</option>
+                {groups?.map((group) => (
+                  <option key={group.id} value={group.id}>
+                    Группа {group.name} ·{" "}
+                    {pluralize(group.student_count, ["студент", "студента", "студентов"])}
+                  </option>
+                ))}
+              </select>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!layout.data?.pairs.length}
+                onClick={() => layout.data && applyLayout(layout.data, studentIds)}
+              >
+                <History />
+                Как в прошлый раз
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setWiring((current) => linkInOrder(current, modemIds))}
+              >
+                <Link2 />
+                Модемы попарно
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!studentList.length || !wiring.links.length}
+                onClick={() => setWiring((current) => seatInOrder(current, studentIds))}
+              >
+                <Users />
+                Рассадить по списку
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setWiring(EMPTY_WIRING)}>
+                <Eraser />
+                Очистить
+              </Button>
+            </div>
+
+            <div className="h-[620px] overflow-hidden rounded-2xl border bg-muted/20">
+              <ReactFlow<AppNode>
+                nodes={nodes}
+                edges={edges}
+                nodeTypes={nodeTypes}
+                onNodesChange={onNodesChange}
+                onEdgesChange={onEdgesChange}
+                onConnect={onConnect}
+                onInit={setFlow}
+                onEdgeDoubleClick={(_event, edge) => removeEdge(edge.id)}
+                isValidConnection={isValidConnection}
+                connectionMode={ConnectionMode.Loose}
+                colorMode={resolvedTheme}
+                deleteKeyCode={["Backspace", "Delete"]}
+                fitView
+                fitViewOptions={{ padding: 0.15 }}
+                minZoom={0.3}
+                proOptions={{ hideAttribution: true }}
+              >
+                <Background variant={BackgroundVariant.Dots} gap={18} size={1.2} />
+                <Controls showInteractive={false} />
+              </ReactFlow>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {groupId === undefined
+                ? "Выберите группу — слева появятся её студенты."
+                : "Удалить связь: выделите её и нажмите Delete или щёлкните по ней дважды. Карточки можно перетаскивать."}
+            </p>
+          </section>
+
+          <aside className="space-y-4">
+            <section className="rounded-2xl border bg-card p-4 shadow-xs">
+              <h2 className="text-sm font-semibold">Как связаны модемы</h2>
+              <p className="mt-1 text-xs text-muted-foreground">
+                От этого зависит, как сравниваются частоты передачи одного модема и приёма другого.
+              </p>
+              <div className="mt-3 space-y-2">
+                {LINK_MODES.map((mode) => (
+                  <label key={mode.value} className="flex items-start gap-2 text-sm">
+                    <input
+                      type="radio"
+                      name="link-mode"
+                      className="mt-1 accent-primary"
+                      checked={linkMode === mode.value}
+                      onChange={() => setLinkMode(mode.value)}
+                    />
+                    {mode.label}
+                  </label>
+                ))}
+                {linkMode === "custom" && (
+                  <div className="pl-6">
+                    <Input
+                      inputMode="numeric"
+                      placeholder="Сдвиг, кГц"
+                      value={customShift}
+                      onChange={(event) => setCustomShift(event.target.value.trim())}
+                      aria-invalid={shiftInvalid}
+                    />
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Частота передачи минус частота приёма на транспондере, в кГц
+                    </p>
+                  </div>
+                )}
+              </div>
+            </section>
+
+            <section className="rounded-2xl border bg-card p-4 shadow-xs">
+              <h2 className="text-sm font-semibold">
+                Пары {summary.pairs.length ? `· ${summary.pairs.length}` : ""}
+              </h2>
+              {summary.pairs.length ? (
+                <ol className="mt-3 space-y-2">
+                  {wiring.links.map(([a, b], index) => {
+                    const seats = [a, b].map((modemId) => ({
+                      modem: modemList.find((item) => item.id === modemId),
+                      student: studentList.find((item) => item.id === studentOf(wiring, modemId)),
+                    }))
+                    if (seats.every((seat) => !seat.student)) return null
+                    return (
+                      <li key={`${a}-${b}`} className="rounded-xl bg-muted/40 px-3 py-2 text-xs">
+                        <span className="font-semibold">Пара {index + 1}</span>
+                        {seats.map(({ modem, student }) => (
+                          <span key={modem?.id} className="mt-1 flex justify-between gap-2">
+                            <span className="truncate">{modem?.title}</span>
+                            <span className="truncate text-muted-foreground">
+                              {student?.full_name ?? "ведёт напарник"}
+                            </span>
+                          </span>
+                        ))}
+                      </li>
+                    )
+                  })}
+                </ol>
+              ) : (
+                <p className="mt-2 text-xs text-muted-foreground">Пока ни одной готовой пары.</p>
+              )}
+            </section>
+
+            {summary.issues.length > 0 && (
+              <ul className="space-y-1.5">
+                {summary.issues.map((issue) => (
+                  <li
+                    key={issue.text}
+                    className={cn(
+                      "flex gap-2 rounded-xl px-3 py-2 text-xs",
+                      issue.level === "error"
+                        ? "bg-destructive/8 text-destructive"
+                        : "bg-warning/12 text-foreground",
+                    )}
+                  >
+                    {issue.level === "error" ? (
+                      <AlertCircle className="mt-px size-3.5 shrink-0" />
+                    ) : (
+                      <TriangleAlert className="mt-px size-3.5 shrink-0 text-warning" />
+                    )}
+                    {issue.text}
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <Button
+              className="w-full"
+              size="lg"
+              disabled={
+                groupId === undefined ||
+                !summary.pairs.length ||
+                errors.length > 0 ||
+                shiftInvalid ||
+                startLab.isPending
+              }
+              onClick={() => (configured.length ? setConfirmStart(true) : start())}
+            >
+              {startLab.isPending ? <LoaderCircle className="animate-spin" /> : <Play />}
+              Начать лабораторную
+            </Button>
+          </aside>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={confirmStart}
+        onOpenChange={setConfirmStart}
+        title="Модемы не сброшены"
+        description={
+          <>
+            {configured.map((modem) => `«${modem.title}»`).join(", ")} остались настроенными после
+            прошлой группы: пара получит процент без работы. Сбросьте их (Save/load → Load Factory
+            default) или начните всё равно — процент на старте будет виден на дашборде.
+          </>
+        }
+        confirmLabel="Начать всё равно"
+        onConfirm={() => {
+          setConfirmStart(false)
+          start()
+        }}
+      />
+    </>
+  )
+}

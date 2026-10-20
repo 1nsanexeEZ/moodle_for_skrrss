@@ -1,0 +1,390 @@
+import {
+  CheckCircle2,
+  ChevronDown,
+  Circle,
+  CircleAlert,
+  CircleHelp,
+  ExternalLink,
+  Gauge,
+  NotebookPen,
+  Radio,
+  SatelliteDish,
+  TriangleAlert,
+  Trophy,
+} from "lucide-react"
+import { useState } from "react"
+
+import { GradeBadge } from "@/components/GradeBadge"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import type { Schemas } from "@/lib/api/client"
+import { cn } from "@/lib/utils"
+
+import type { LabLaunch } from "./api"
+import { LabGradesDialog } from "./LabGradesDialog"
+
+type Pair = LabLaunch["pairs"][number]
+type Stage = Schemas["ProgressStage"]
+type PairModem = Schemas["LabPairModemOut"]
+
+const timeFormat = new Intl.DateTimeFormat("ru-RU", { hour: "2-digit", minute: "2-digit" })
+
+/** «через 12 мин» от начала лабораторной. */
+function sinceStart(startedAt: string, at: string): string {
+  const minutes = Math.max(0, Math.round((Date.parse(at) - Date.parse(startedAt)) / 60_000))
+  return minutes < 60 ? `${minutes} мин` : `${Math.floor(minutes / 60)} ч ${minutes % 60} мин`
+}
+
+function percentTone(percent: number): string {
+  if (percent >= 100) return "bg-success"
+  if (percent >= 60) return "bg-primary"
+  if (percent >= 25) return "bg-warning"
+  return "bg-muted-foreground/40"
+}
+
+function linkText(link: LabLaunch["link"]): string {
+  if (!link) return ""
+  if (link.medium === "satellite") {
+    return `Связь через спутник, сдвиг ${link.translation_khz.toLocaleString("ru-RU")} кГц.`
+  }
+  if (link.medium === "cable") return "Кабель ПЧ внутри пары: пары друг друга не слышат."
+  return "Общая шина ПЧ: все модемы слышат всех, у каждой пары свои частоты."
+}
+
+/** На общей среде частоту приёма пары занимает чужая несущая (пункты free_* этапа частот). */
+function isJammed(pair: Pair): boolean {
+  return !!pair.progress?.stages.some((stage) =>
+    stage.items.some((item) => item.key.startsWith("free_") && item.ok === false),
+  )
+}
+
+export function ModemLabBoard({ launch }: { launch: LabLaunch }) {
+  const pairs = launch.pairs
+  const average = pairs.length
+    ? Math.round(pairs.reduce((sum, pair) => sum + pair.progress_percent, 0) / pairs.length)
+    : 0
+  const linked = pairs.filter((pair) => pair.progress?.link_up).length
+  const completed = pairs.filter((pair) => pair.completed_at).length
+  const modems = pairs.flatMap((pair) => pair.modems)
+  const online = modems.filter((modem) => modem.state === "online").length
+  const graded = pairs.flatMap((pair) => pair.members).filter((member) => member.grade != null)
+  const [grading, setGrading] = useState(false)
+
+  return (
+    <>
+      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Tile icon={Gauge} label="Средний прогресс" value={`${average} %`} />
+        <Tile
+          icon={Radio}
+          label="Связь поднята"
+          value={`${linked} из ${pairs.length}`}
+          className="text-primary"
+        />
+        <Tile
+          icon={Trophy}
+          label="Выполнили"
+          value={`${completed} из ${pairs.length}`}
+          className="text-success"
+        />
+        <Tile
+          icon={SatelliteDish}
+          label="Модемов на связи"
+          value={`${online} из ${modems.length}`}
+        />
+      </div>
+
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="font-semibold">Пары</h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {launch.status === "active"
+              ? "Сервер опрашивает модемы каждые 5 секунд, настройки — каждые 15. Процент пересчитывается сам."
+              : "Запуск завершён — показано последнее состояние."}{" "}
+            {linkText(launch.link)}
+          </p>
+        </div>
+        <Button
+          variant={launch.status === "active" ? "outline" : "default"}
+          onClick={() => setGrading(true)}
+        >
+          <NotebookPen />
+          {graded.length ? `Оценки в журнале · ${graded.length}` : "Оценки в журнал"}
+        </Button>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
+        {pairs.map((pair) => (
+          <PairCard key={pair.id} pair={pair} startedAt={launch.started_at} />
+        ))}
+      </div>
+
+      <LabGradesDialog launch={launch} open={grading} onOpenChange={setGrading} />
+    </>
+  )
+}
+
+function PairCard({ pair, startedAt }: { pair: Pair; startedAt: string }) {
+  const [open, setOpen] = useState(false)
+  const progress = pair.progress
+  const percent = pair.progress_percent
+  const students = pair.members.map((member) => member.full_name).join(", ")
+
+  return (
+    <article className="flex flex-col rounded-2xl border bg-card shadow-xs">
+      <div className="p-5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="font-semibold">Пара {pair.position}</h3>
+              {pair.completed_at && (
+                <Badge
+                  className="bg-success/12 text-success ring-1 ring-success/25 ring-inset"
+                  variant="secondary"
+                >
+                  <CheckCircle2 />
+                  Выполнено за {sinceStart(startedAt, pair.completed_at)}
+                </Badge>
+              )}
+              {isJammed(pair) && (
+                <Badge
+                  className="bg-warning/12 text-foreground ring-1 ring-warning/30 ring-inset"
+                  variant="secondary"
+                  title="На частоте приёма передаёт другая пара или сам модем — см. «Что проверено»"
+                >
+                  <TriangleAlert className="text-warning" />
+                  Частота занята
+                </Badge>
+              )}
+            </div>
+            <p className="mt-0.5 truncate text-sm text-muted-foreground">{students}</p>
+          </div>
+          <div className="text-right">
+            <div className="text-3xl font-semibold tabular">{percent}%</div>
+            {pair.best_percent > percent && (
+              <div className="text-[11px] text-muted-foreground">лучший {pair.best_percent}%</div>
+            )}
+            {pair.start_percent > 0 && (
+              <div
+                className="text-[11px] text-warning"
+                title="Модемы не сбросили после прошлой группы: этот процент получен без работы"
+              >
+                на старте {pair.start_percent}%
+              </div>
+            )}
+            {pair.suggested_grade != null && (
+              <div className="mt-1 flex items-center justify-end gap-1.5 text-[11px] text-muted-foreground">
+                предложено
+                <GradeBadge value={pair.suggested_grade} size="sm" />
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="mt-3 h-2 overflow-hidden rounded-full bg-muted">
+          <div
+            className={cn("h-full rounded-full transition-all duration-700", percentTone(percent))}
+            style={{ width: `${percent}%` }}
+          />
+        </div>
+        {progress && (
+          <p className="mt-2 text-xs">
+            <span className="text-muted-foreground">
+              {progress.stage === "done" ? "" : "Следующий этап: "}
+            </span>
+            <span className="font-medium">{progress.stage_title}</span>
+          </p>
+        )}
+
+        {progress && (
+          <ol className="mt-3 flex gap-1" aria-label="Этапы">
+            {progress.stages.map((stage) => (
+              <li
+                key={stage.key}
+                title={`${stage.title}: ${stage.passed} из ${stage.total}`}
+                className={cn(
+                  "h-1.5 flex-1 rounded-full",
+                  stage.passed === stage.total
+                    ? "bg-success"
+                    : stage.passed > 0
+                      ? "bg-warning"
+                      : "bg-muted",
+                )}
+              />
+            ))}
+          </ol>
+        )}
+      </div>
+
+      <div className="grid grid-cols-2 gap-px border-t bg-border">
+        {pair.modems.map((modem) => (
+          <ModemTile
+            key={modem.position}
+            modem={modem}
+            grade={pair.members.find((member) => member.student_id === modem.student_id)?.grade}
+          />
+        ))}
+      </div>
+
+      {progress && (
+        <div className="border-t">
+          <Button
+            variant="ghost"
+            className="h-10 w-full justify-between rounded-none rounded-b-2xl px-5 text-xs"
+            onClick={() => setOpen((value) => !value)}
+            aria-expanded={open}
+          >
+            {open ? "Скрыть проверки" : "Что проверено"}
+            <ChevronDown className={cn("transition-transform", open && "rotate-180")} />
+          </Button>
+          {open && (
+            <div className="space-y-4 px-5 pb-5">
+              {progress.stages.map((stage) => (
+                <StageDetails key={stage.key} stage={stage} startedAt={startedAt} />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </article>
+  )
+}
+
+function StageDetails({ stage, startedAt }: { stage: Stage; startedAt: string }) {
+  const done = stage.passed === stage.total
+  return (
+    <section>
+      <div className="flex items-baseline justify-between gap-2">
+        <h4 className={cn("text-sm font-medium", done && "text-success")}>{stage.title}</h4>
+        <span className="shrink-0 text-[11px] text-muted-foreground">
+          {stage.reached_at
+            ? `${done ? "" : "было "}выполнено через ${sinceStart(startedAt, stage.reached_at)} · ${timeFormat.format(new Date(stage.reached_at))}`
+            : `${stage.weight} %`}
+        </span>
+      </div>
+      <ul className="mt-1.5 space-y-1">
+        {stage.items.map((item) => {
+          const Icon = item.ok
+            ? CheckCircle2
+            : item.ok === null
+              ? CircleHelp
+              : stage.passed
+                ? CircleAlert
+                : Circle
+          return (
+            <li key={item.key} className="flex gap-2 text-xs">
+              <Icon
+                className={cn(
+                  "mt-px size-3.5 shrink-0",
+                  item.ok
+                    ? "text-success"
+                    : item.ok === null
+                      ? "text-muted-foreground"
+                      : "text-warning",
+                )}
+              />
+              <span className="min-w-0">
+                <span className={cn(item.ok && "text-muted-foreground")}>{item.title}</span>
+                {!item.ok && item.hint && (
+                  <span className="mt-0.5 block text-muted-foreground">{item.hint}</span>
+                )}
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
+function ModemTile({ modem, grade }: { modem: PairModem; grade?: number | null }) {
+  const status = modem.status
+  const online = modem.state === "online"
+  return (
+    <div className="min-w-0 bg-card px-4 py-3">
+      <div className="flex items-center gap-1.5">
+        <span
+          className={cn(
+            "size-2 shrink-0 rounded-full",
+            online
+              ? "bg-success"
+              : modem.state === "unknown"
+                ? "bg-muted-foreground/50"
+                : "bg-destructive",
+          )}
+        />
+        <span className="truncate text-sm font-medium">{modem.title}</span>
+        {modem.web_url && (
+          <a
+            href={modem.web_url}
+            target="_blank"
+            rel="noreferrer"
+            className="ml-auto text-muted-foreground hover:text-primary"
+            aria-label={`Веб-интерфейс «${modem.title}»`}
+          >
+            <ExternalLink className="size-3.5" />
+          </a>
+        )}
+      </div>
+      <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+        <span className="truncate">{modem.student_name ?? "ведёт напарник"}</span>
+        {grade != null && (
+          <span title="Оценка в журнале" className="shrink-0">
+            <GradeBadge value={grade} size="sm" className="h-5 min-w-5 text-[11px]" />
+          </span>
+        )}
+      </div>
+      {online && status ? (
+        <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
+          <Lamp on={status.modulator.is_up} label="MOD" />
+          <Lamp
+            on={status.demodulator.is_up}
+            label={
+              status.demodulator.is_up && status.demodulator.cn_db != null
+                ? `DEM ${status.demodulator.cn_db.toFixed(1)} дБ`
+                : "DEM"
+            }
+          />
+        </div>
+      ) : (
+        <div className="mt-2 text-[11px] text-destructive">
+          {modem.modem_id === null ? "модем удалён из справочника" : "нет связи с модемом"}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Lamp({ on, label }: { on: boolean; label: string }) {
+  return (
+    <span
+      className={cn(
+        "rounded-md px-1.5 py-0.5 font-semibold tracking-wide",
+        on ? "bg-success/15 text-success" : "bg-muted text-muted-foreground",
+      )}
+    >
+      {label.trim()}
+    </span>
+  )
+}
+
+function Tile({
+  icon: Icon,
+  label,
+  value,
+  className,
+}: {
+  icon: typeof Radio
+  label: string
+  value: string
+  className?: string
+}) {
+  return (
+    <div className="rounded-2xl border bg-card p-4 shadow-xs">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs text-muted-foreground">{label}</span>
+        <Icon className={cn("size-4 text-muted-foreground", className)} />
+      </div>
+      <div className={cn("mt-1 text-2xl font-semibold tabular", className)}>{value}</div>
+    </div>
+  )
+}

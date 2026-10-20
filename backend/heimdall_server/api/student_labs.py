@@ -6,11 +6,41 @@ from sqlalchemy.orm import selectinload
 
 from heimdall_server.api.deps import DbSession
 from heimdall_server.api.student_app import CurrentStudentSession
-from heimdall_server.models import LabLaunch, LabObservation, LabPair, LabParticipant
-from heimdall_server.schemas.labs import LabCommandOut, LabObservationIn
+from heimdall_server.models import (
+    LabLaunch,
+    LabObservation,
+    LabPair,
+    LabPairModem,
+    LabParticipant,
+)
+from heimdall_server.schemas.labs import LabCommandModemOut, LabCommandOut, LabObservationIn
 from heimdall_server.services.lab_catalog import LABS_BY_KEY
+from heimdall_server.services.modem_poller import modem_base_url
 
 router = APIRouter(prefix="/student/labs", tags=["Приложение студента: лабораторные"])
+
+# Задание в лабораторной с модемами за пару не меняется, но опрос держит студента «на связи»:
+# свежим считается контакт не старше 15 секунд.
+MODEM_TASK_POLL_SECONDS = 10
+
+
+async def _pair_modems(db: DbSession, pair_id: int, student_id: int) -> list[LabCommandModemOut]:
+    slots = await db.scalars(
+        select(LabPairModem)
+        .options(selectinload(LabPairModem.modem), selectinload(LabPairModem.student))
+        .where(LabPairModem.pair_id == pair_id)
+        .order_by(LabPairModem.position)
+    )
+    return [
+        LabCommandModemOut(
+            title=slot.modem_title,
+            web_url=modem_base_url(slot.modem.address) if slot.modem else None,
+            student_name=slot.student.full_name if slot.student else None,
+            # Модем без студента ведёт напарник, а в такой паре студент один — значит, он сам.
+            is_yours=slot.student_id in (student_id, None),
+        )
+        for slot in slots
+    ]
 
 
 async def _participant_for_launch(
@@ -62,6 +92,23 @@ async def next_command(session: CurrentStudentSession, db: DbSession) -> LabComm
         raise HTTPException(status.HTTP_409_CONFLICT, "Лабораторная больше не поддерживается")
     now = datetime.now(UTC)
     participant.last_seen_at = now
+    if lab.setup == "modems":
+        # Модемы опрашивает сервер, а студент настраивает свой модем в браузере: в задании —
+        # модемы пары и адреса их веб-интерфейсов. Опрос заодно отмечает присутствие.
+        modems = await _pair_modems(db, participant.pair_id, session.student_id)
+        await db.commit()
+        return LabCommandOut(
+            launch_id=launch.id,
+            lab_key=launch.lab_key,  # type: ignore[arg-type]
+            lab_title=lab.title,
+            discipline=launch.discipline,  # type: ignore[arg-type]
+            pair_id=participant.pair_id,
+            pair_position=participant.pair.position,
+            pair_status="completed" if participant.pair.completed_at else "monitoring",
+            action=lab.command_action,
+            next_poll_after_seconds=MODEM_TASK_POLL_SECONDS,
+            modems=modems,
+        )
     if participant.pair.status == "waiting":
         participant.pair.status = "monitoring"
         participant.pair.stage = "client_connected"

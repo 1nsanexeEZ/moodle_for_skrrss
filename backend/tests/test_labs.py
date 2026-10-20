@@ -52,8 +52,9 @@ async def test_teacher_can_start_lab_with_selected_pairs_and_students_receive_co
     group_id, students = await _make_group(app)
     catalog = await teacher_client.get("/api/labs/catalog")
     assert catalog.status_code == 200
-    assert catalog.json()[0]["key"] == "uhp-20x-link-setup"
-    assert catalog.json()[0]["integration_status"] == "read_only"
+    # Первая UHP-лабораторная (опрос модема приложением) убрана из каталога, но запускается.
+    assert catalog.json()[0]["key"] == "uhp-scpc-link"
+    assert catalog.json()[0]["integration_status"] == "server_polling"
 
     roster = await teacher_client.get(f"/api/labs/groups/{group_id}/students")
     assert roster.status_code == 200

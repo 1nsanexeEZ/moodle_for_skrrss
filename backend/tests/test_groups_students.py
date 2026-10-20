@@ -2,8 +2,10 @@ import io
 
 from httpx import AsyncClient
 from openpyxl import Workbook
+from sqlalchemy import literal_column, select, text
 
 from heimdall_server.services.codes import CODE_ALPHABET
+from heimdall_server.services.students import alphabetical
 
 
 async def _group(client: AsyncClient, name: str = "333") -> dict:
@@ -145,6 +147,32 @@ async def test_search_students(teacher_client: AsyncClient) -> None:
     assert [s["full_name"] for s in found] == ["Петрова Анна"]
     assert found[0]["group"]["name"] == "333"
     assert len((await teacher_client.get("/api/students", params={"search": "%"})).json()) == 0
+
+
+async def test_students_sorted_by_russian_alphabet(teacher_client: AsyncClient) -> None:
+    # В кластере с --locale=C «Ё» (U+0401) шла бы раньше «А», а строчная «ё» — после «я».
+    group = await _group(teacher_client)
+    for last_name in ["Жуков", "Ёлкин", "Алексеев"]:
+        await _student(teacher_client, group["id"], last_name=last_name)
+    expected = ["Алексеев", "Ёлкин", "Жуков"]
+
+    labs = (await teacher_client.get(f"/api/labs/groups/{group['id']}/students")).json()
+    assert [s["full_name"].split()[0] for s in labs] == expected
+    roster = (await teacher_client.get(f"/api/groups/{group['id']}/students")).json()
+    assert [s["last_name"] for s in roster] == expected
+    found = (await teacher_client.get("/api/students", params={"limit": 2})).json()
+    assert [s["last_name"] for s in found] == expected[:2]
+
+
+async def test_alphabetical_key_merges_yo_with_ye(app) -> None:
+    names = ["ёжиков", "Жуков", "Ершов", "Ёлкин", "Егоров", "Алексеев", "яковлев", "Яшин"]
+    values = select(literal_column("name")).select_from(
+        text("(VALUES " + ", ".join(f"('{name}')" for name in names) + ") AS v(name)")
+    )
+    query = values.order_by(alphabetical(literal_column("name")))
+    async with app.state.sessionmaker() as db:
+        ordered = list(await db.scalars(query))
+    assert ordered == ["Алексеев", "Егоров", "ёжиков", "Ёлкин", "Ершов", "Жуков", "яковлев", "Яшин"]
 
 
 async def test_grades(teacher_client: AsyncClient) -> None:

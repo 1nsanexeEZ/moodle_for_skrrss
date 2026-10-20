@@ -124,6 +124,21 @@ async def test_satellite_pair_needs_lnb_power(make_bench):
     assert not (await bench.client(0).read_status()).demodulator.is_up
 
 
+async def test_bus_carriers_on_one_frequency_jam_each_other(make_bench):
+    bench = make_bench(count=4, medium="bus")
+    await configure_scpc(bench, 0, tx=1_410_000, rx=1_400_000)
+    await configure_scpc(bench, 1, tx=1_400_000, rx=1_410_000)
+    assert (await bench.client(1).read_status()).demodulator.is_up
+
+    # Модем другой пары передаёт на той же частоте, что и модем 1: помеха на приёме модема 2.
+    await configure_scpc(bench, 2, tx=1_410_000, rx=1_420_000)
+    assert not (await bench.client(1).read_status()).demodulator.is_up
+    assert (await bench.client(0).read_status()).demodulator.is_up  # 1 400 000 свободна
+
+    await configure_scpc(bench, 2, tx=1_460_000, rx=1_450_000)
+    assert (await bench.client(1).read_status()).demodulator.is_up
+
+
 async def test_routes_can_be_added_and_deleted(make_bench):
     bench = make_bench(count=1)
     await bench.submit(0, "cM4", ia="192.168.2.0", ib=24, dc=22, dd=2, de=7, ta="")

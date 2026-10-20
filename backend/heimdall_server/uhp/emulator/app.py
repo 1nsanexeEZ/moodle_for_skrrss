@@ -29,6 +29,9 @@ from heimdall_server.uhp.emulator.state import (
 
 Params = dict[str, str]
 
+# Готовые пары на общей среде разнесены по частоте, чтобы не мешать друг другу.
+READY_PAIR_STEP_KHZ = 50_000
+
 
 def _int(params: Params, name: str, current: int, low: int, high: int) -> int:
     """Число из формы; неверное или вне диапазона оставляет прежнее значение, как модем."""
@@ -260,12 +263,14 @@ def build_air(
     ready_pairs: int = 0,
     first_ip_octet: int = 101,
 ) -> Air:
-    """Набор модемов с общим «эфиром». Первые `ready_pairs` пар сразу настроены."""
+    """Набор модемов с общим «эфиром». Первые `ready_pairs` пар сразу настроены, каждая на
+    своих частотах (шаг 50 МГц), чтобы на общей среде пары не мешали друг другу."""
     air = Air(medium, translation_khz)
     for index in range(count):
         air.add(EmulatedModem(f"4990{index + 1:04d}", f"10.0.1.{first_ip_octet + index}"))
     for pair in range(min(ready_pairs, count // 2)):
-        configure_ready_pair(air.modems[2 * pair], air.modems[2 * pair + 1], air)
+        first, second = air.modems[2 * pair], air.modems[2 * pair + 1]
+        configure_ready_pair(first, second, air, offset_khz=pair * READY_PAIR_STEP_KHZ)
     return air
 
 

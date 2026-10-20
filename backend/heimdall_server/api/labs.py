@@ -5,21 +5,31 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
 from heimdall_server.api.common import teacher_required
-from heimdall_server.api.deps import DbSession
+from heimdall_server.api.deps import AppSettings, DbSession
+from heimdall_server.config import Settings
 from heimdall_server.disciplines import Discipline
 from heimdall_server.models import (
+    Grade,
     Group,
     LabLaunch,
+    LabModem,
     LabObservation,
     LabPair,
+    LabPairModem,
     LabParticipant,
     Student,
 )
 from heimdall_server.schemas.labs import (
     LabCatalogItem,
+    LabGradesIn,
     LabLaunchCreate,
     LabLaunchOut,
+    LabLayoutPairOut,
+    LabLinkSettings,
     LabMemberOut,
+    LabModemLayoutOut,
+    LabModemSlotIn,
+    LabPairModemOut,
     LabPairOut,
     LabStudentOut,
     RadioStationStatus,
@@ -27,14 +37,30 @@ from heimdall_server.schemas.labs import (
     UhpDeviceStatus,
 )
 from heimdall_server.services.lab_catalog import LAB_CATALOG, LABS_BY_KEY
+from heimdall_server.services.lab_progress import (
+    MODEM_LAB_KEYS,
+    current_sequence,
+    evaluate_pairs,
+    grade_comment,
+    launch_link,
+    suggested_grade,
+)
 from heimdall_server.services.lab_stages import (
     STATUS_EVENT_TYPES,
     StageInputs,
     is_fresh,
     pair_stage,
 )
+from heimdall_server.services.modem_poller import modem_base_url, modem_state
+from heimdall_server.services.scpc_progress import Link, PairProgress
+from heimdall_server.services.students import by_full_name
+from heimdall_server.uhp.models import UhpStatus
 
 router = APIRouter(prefix="/labs", tags=["Лабораторные"], dependencies=teacher_required)
+
+
+def _link_out(link: Link) -> LabLinkSettings:
+    return LabLinkSettings(medium=link.medium, translation_khz=link.translation_khz)
 
 
 @router.get("/catalog", response_model=list[LabCatalogItem])
@@ -47,12 +73,33 @@ async def list_group_students(group_id: int, db: DbSession) -> list[LabStudentOu
     if await db.get(Group, group_id) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Группа не найдена")
     students = await db.scalars(
-        select(Student).where(Student.group_id == group_id).order_by(Student.last_name, Student.id)
+        select(Student).where(Student.group_id == group_id).order_by(*by_full_name())
     )
     return [LabStudentOut(id=student.id, full_name=student.full_name) for student in students]
 
 
-async def _load_launch(db: DbSession, launch_id: int) -> LabLaunchOut:
+def _pair_modems(pair: LabPair, settings: Settings, now: datetime) -> list[LabPairModemOut]:
+    return [
+        LabPairModemOut(
+            position=slot.position,
+            modem_id=slot.modem_id,
+            title=slot.modem_title,
+            address=slot.modem.address if slot.modem else None,
+            web_url=modem_base_url(slot.modem.address) if slot.modem else None,
+            state=modem_state(slot.modem, settings, now) if slot.modem else "unknown",
+            student_id=slot.student_id,
+            student_name=slot.student.full_name if slot.student else None,
+            status=(
+                UhpStatus.model_validate(slot.modem.status)
+                if slot.modem and slot.modem.status
+                else None
+            ),
+        )
+        for slot in sorted(pair.modems, key=lambda item: item.position)
+    ]
+
+
+async def _load_launch(db: DbSession, launch_id: int, settings: Settings) -> LabLaunchOut:
     launch = await db.scalar(
         select(LabLaunch)
         .options(
@@ -60,6 +107,12 @@ async def _load_launch(db: DbSession, launch_id: int) -> LabLaunchOut:
             selectinload(LabLaunch.pairs)
             .selectinload(LabPair.members)
             .selectinload(LabParticipant.student),
+            selectinload(LabLaunch.pairs)
+            .selectinload(LabPair.modems)
+            .selectinload(LabPairModem.modem),
+            selectinload(LabLaunch.pairs)
+            .selectinload(LabPair.modems)
+            .selectinload(LabPairModem.student),
         )
         .where(LabLaunch.id == launch_id)
     )
@@ -145,6 +198,32 @@ async def _load_launch(db: DbSession, launch_id: int) -> LabLaunchOut:
         last_transmissions=last_transmissions,
         now=now,
     )
+    with_modems = lab.setup == "modems"
+    grades = dict(
+        (
+            await db.execute(
+                select(Grade.student_id, Grade.value).where(
+                    Grade.source_type == "lab", Grade.source_id == launch.id
+                )
+            )
+        ).all()
+    )
+
+    def pair_status(pair: LabPair) -> str:
+        if pair.status == "completed" or (with_modems and pair.completed_at is not None):
+            return "completed"
+        if launch.status != "active":
+            return "waiting"
+        if with_modems:
+            # Пара «на связи», когда сервер видит хотя бы один её модем.
+            online = any(
+                slot.modem is not None and modem_state(slot.modem, settings, now) == "online"
+                for slot in pair.modems
+            )
+            return "monitoring" if online else "waiting"
+        fresh = any(is_fresh(member.last_seen_at, now) for member in pair.members)
+        return "monitoring" if fresh else "waiting"
+
     return LabLaunchOut(
         id=launch.id,
         lab_key=launch.lab_key,  # type: ignore[arg-type]
@@ -155,21 +234,14 @@ async def _load_launch(db: DbSession, launch_id: int) -> LabLaunchOut:
         status=launch.status,  # type: ignore[arg-type]
         started_at=launch.started_at,
         ended_at=launch.ended_at,
+        setup=lab.setup,
+        link=_link_out(launch_link(launch)) if with_modems else None,
         pairs=[
             LabPairOut(
                 id=pair.id,
                 position=pair.position,
-                status=(
-                    "completed"
-                    if pair.status == "completed"
-                    else "monitoring"
-                    if any(
-                        launch.status == "active" and is_fresh(member.last_seen_at, now)
-                        for member in pair.members
-                    )
-                    else "waiting"
-                ),
-                stage=pair_stage(launch.discipline, pair, inputs),
+                status=pair_status(pair),  # type: ignore[arg-type]
+                stage=pair.stage if with_modems else pair_stage(launch.discipline, pair, inputs),
                 last_report_at=pair.last_report_at,
                 observation_count=observations.get(pair.id, 0),
                 members=[
@@ -179,36 +251,31 @@ async def _load_launch(db: DbSession, launch_id: int) -> LabLaunchOut:
                         last_seen_at=member.last_seen_at,
                         is_online=launch.status == "active" and is_fresh(member.last_seen_at, now),
                         device_status=device_statuses.get(member.student_id),
+                        grade=grades.get(member.student_id),
                     )
                     for member in sorted(pair.members, key=lambda item: item.student_id)
                 ],
+                modems=_pair_modems(pair, settings, now) if with_modems else [],
+                progress_percent=pair.progress_percent,
+                best_percent=pair.best_percent,
+                start_percent=pair.start_percent,
+                completed_at=pair.completed_at,
+                progress=PairProgress.model_validate(pair.progress) if pair.progress else None,
+                suggested_grade=suggested_grade(pair) if with_modems else None,
             )
             for pair in sorted(launch.pairs, key=lambda item: item.position)
         ],
     )
 
 
-@router.post("/launches", response_model=LabLaunchOut, status_code=status.HTTP_201_CREATED)
-async def start_lab(body: LabLaunchCreate, db: DbSession) -> LabLaunchOut:
-    lab = LABS_BY_KEY.get(body.lab_key)
-    if lab is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Лабораторная не найдена")
-    if any(len(pair.student_ids) != lab.team_size for pair in body.pairs):
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST,
-            f"Для этой лабораторной в каждой паре должно быть участников: {lab.team_size}",
-        )
-    group = await db.get(Group, body.group_id)
-    if group is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Группа не найдена")
-
-    requested_ids = [student_id for pair in body.pairs for student_id in pair.student_ids]
-    students = list(
-        await db.scalars(
-            select(Student).where(Student.id.in_(requested_ids), Student.group_id == group.id)
+async def _check_students(db: DbSession, group: Group, student_ids: list[int]) -> None:
+    """Студенты из выбранной группы и не заняты в другой идущей лабораторной."""
+    found = await db.scalar(
+        select(func.count(Student.id)).where(
+            Student.id.in_(student_ids), Student.group_id == group.id
         )
     )
-    if len(students) != len(requested_ids):
+    if found != len(set(student_ids)):
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
             "Все участники пар должны быть студентами выбранной группы",
@@ -218,7 +285,7 @@ async def start_lab(body: LabLaunchCreate, db: DbSession) -> LabLaunchOut:
         .join(LabPair, LabPair.id == LabParticipant.pair_id)
         .join(LabLaunch, LabLaunch.id == LabPair.launch_id)
         .where(
-            LabParticipant.student_id.in_(requested_ids),
+            LabParticipant.student_id.in_(student_ids),
             LabLaunch.status == "active",
         )
         .limit(1)
@@ -229,7 +296,105 @@ async def start_lab(body: LabLaunchCreate, db: DbSession) -> LabLaunchOut:
             "Один из выбранных студентов уже участвует в активной лабораторной",
         )
 
+
+def _student_pairs(body: LabLaunchCreate, team_size: int) -> list[LabPair]:
+    if not body.pairs:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Сформируйте пары студентов")
+    if any(len(pair.student_ids) != team_size for pair in body.pairs):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            f"Для этой лабораторной в каждой паре должно быть участников: {team_size}",
+        )
+    return [
+        LabPair(
+            position=position,
+            status="waiting",
+            stage="waiting_for_client",
+            last_report_at=None,
+            members=[
+                LabParticipant(student_id=student_id, last_seen_at=None)
+                for student_id in pair.student_ids
+            ],
+        )
+        for position, pair in enumerate(body.pairs, start=1)
+    ]
+
+
+async def _modem_pairs(db: DbSession, body: LabLaunchCreate) -> list[LabPair]:
+    if not body.modem_pairs:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, "Соедините студентов с модемами и модемы в пары"
+        )
+    modem_ids = [slot.modem_id for pair in body.modem_pairs for slot in pair.modems]
+    modems = {
+        modem.id: modem
+        for modem in await db.scalars(select(LabModem).where(LabModem.id.in_(modem_ids)))
+    }
+    if len(modems) != len(modem_ids):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Модем не найден в справочнике")
+    busy = await db.scalar(
+        select(LabPairModem.modem_title)
+        .join(LabPair, LabPair.id == LabPairModem.pair_id)
+        .join(LabLaunch, LabLaunch.id == LabPair.launch_id)
+        .where(LabPairModem.modem_id.in_(modem_ids), LabLaunch.status == "active")
+        .limit(1)
+    )
+    if busy is not None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, f"Модем «{busy}» уже занят в идущей лабораторной"
+        )
+    return [
+        LabPair(
+            position=position,
+            status="waiting",
+            stage="profile",
+            last_report_at=None,
+            members=[
+                LabParticipant(student_id=student_id, last_seen_at=None)
+                for student_id in pair.student_ids
+            ],
+            modems=[
+                LabPairModem(
+                    position=slot_position,
+                    modem=modems[slot.modem_id],
+                    modem_title=modems[slot.modem_id].title,
+                    student_id=slot.student_id,
+                    baseline_sequence=current_sequence(modems[slot.modem_id]),
+                )
+                for slot_position, slot in enumerate(pair.modems, start=1)
+            ],
+        )
+        for position, pair in enumerate(body.modem_pairs, start=1)
+    ]
+
+
+@router.post("/launches", response_model=LabLaunchOut, status_code=status.HTTP_201_CREATED)
+async def start_lab(body: LabLaunchCreate, db: DbSession, settings: AppSettings) -> LabLaunchOut:
+    lab = LABS_BY_KEY.get(body.lab_key)
+    if lab is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Лабораторная не найдена")
+    group = await db.get(Group, body.group_id)
+    if group is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Группа не найдена")
+
+    with_modems = lab.setup == "modems"
+    if with_modems:
+        pairs = await _modem_pairs(db, body)
+        student_ids = [student_id for pair in body.modem_pairs for student_id in pair.student_ids]
+    else:
+        pairs = _student_pairs(body, lab.team_size)
+        student_ids = [student_id for pair in body.pairs for student_id in pair.student_ids]
+    await _check_students(db, group, student_ids)
+
     now = datetime.now(UTC)
+    if with_modems:
+        # Первый расчёт сразу по последним снимкам модемов, не дожидаясь круга опроса.
+        link = Link(medium=body.link.medium, translation_khz=body.link.translation_khz)
+        all_modems = list(await db.scalars(select(LabModem)))
+        evaluate_pairs(pairs, link, all_modems, settings, now)
+        for pair in pairs:
+            # Больше 0 — модемы остались настроенными после прошлой группы.
+            pair.start_percent = pair.progress_percent
     launch = LabLaunch(
         lab_key=body.lab_key,
         discipline=lab.discipline,
@@ -237,44 +402,73 @@ async def start_lab(body: LabLaunchCreate, db: DbSession) -> LabLaunchOut:
         status="active",
         started_at=now,
         ended_at=None,
-        pairs=[
-            LabPair(
-                position=position,
-                status="waiting",
-                stage="waiting_for_client",
-                last_report_at=None,
-                members=[
-                    LabParticipant(student_id=student_id, last_seen_at=None)
-                    for student_id in pair.student_ids
-                ],
-            )
-            for position, pair in enumerate(body.pairs, start=1)
-        ],
+        settings=body.link.model_dump() if with_modems else None,
+        pairs=pairs,
     )
     db.add(launch)
     await db.flush()
     await db.commit()
-    return await _load_launch(db, launch.id)
+    return await _load_launch(db, launch.id, settings)
+
+
+@router.get("/modem-layout", response_model=LabModemLayoutOut)
+async def last_modem_layout(group_id: int, db: DbSession) -> LabModemLayoutOut:
+    """Раскладка последнего запуска с модемами: пары модемов и, для той же группы, студенты."""
+    launch = await db.scalar(
+        select(LabLaunch)
+        .options(selectinload(LabLaunch.pairs).selectinload(LabPair.modems))
+        .where(LabLaunch.lab_key.in_(MODEM_LAB_KEYS))
+        .order_by(
+            (LabLaunch.group_id == group_id).desc(),
+            LabLaunch.started_at.desc(),
+            LabLaunch.id.desc(),
+        )
+        .limit(1)
+    )
+    if launch is None:
+        return LabModemLayoutOut(
+            source_launch_id=None, same_group=False, link=LabLinkSettings(), pairs=[]
+        )
+    same_group = launch.group_id == group_id
+    pairs = []
+    for pair in sorted(launch.pairs, key=lambda item: item.position):
+        slots = [
+            LabModemSlotIn(
+                modem_id=slot.modem_id, student_id=slot.student_id if same_group else None
+            )
+            for slot in sorted(pair.modems, key=lambda item: item.position)
+            if slot.modem_id is not None
+        ]
+        if len(slots) == 2 and slots[0].modem_id != slots[1].modem_id:
+            pairs.append(LabLayoutPairOut(modems=slots))
+    return LabModemLayoutOut(
+        source_launch_id=launch.id,
+        same_group=same_group,
+        link=_link_out(launch_link(launch)),
+        pairs=pairs,
+    )
 
 
 @router.get("/launches", response_model=list[LabLaunchOut])
-async def list_launches(db: DbSession, discipline: Discipline | None = None) -> list[LabLaunchOut]:
+async def list_launches(
+    db: DbSession, settings: AppSettings, discipline: Discipline | None = None
+) -> list[LabLaunchOut]:
     query = (
         select(LabLaunch.id).order_by(LabLaunch.created_at.desc(), LabLaunch.id.desc()).limit(100)
     )
     if discipline is not None:
         query = query.where(LabLaunch.discipline == discipline)
     launch_ids = list(await db.scalars(query))
-    return [await _load_launch(db, launch_id) for launch_id in launch_ids]
+    return [await _load_launch(db, launch_id, settings) for launch_id in launch_ids]
 
 
 @router.get("/launches/{launch_id}", response_model=LabLaunchOut)
-async def get_launch(launch_id: int, db: DbSession) -> LabLaunchOut:
-    return await _load_launch(db, launch_id)
+async def get_launch(launch_id: int, db: DbSession, settings: AppSettings) -> LabLaunchOut:
+    return await _load_launch(db, launch_id, settings)
 
 
 @router.post("/launches/{launch_id}/close", response_model=LabLaunchOut)
-async def close_launch(launch_id: int, db: DbSession) -> LabLaunchOut:
+async def close_launch(launch_id: int, db: DbSession, settings: AppSettings) -> LabLaunchOut:
     launch = await db.get(LabLaunch, launch_id)
     if launch is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Запуск лабораторной не найден")
@@ -283,4 +477,53 @@ async def close_launch(launch_id: int, db: DbSession) -> LabLaunchOut:
     launch.status = "completed"
     launch.ended_at = datetime.now(UTC)
     await db.commit()
-    return await _load_launch(db, launch_id)
+    return await _load_launch(db, launch_id, settings)
+
+
+@router.post("/launches/{launch_id}/grades", response_model=LabLaunchOut)
+async def grade_launch(
+    launch_id: int, body: LabGradesIn, db: DbSession, settings: AppSettings
+) -> LabLaunchOut:
+    """Записать оценки участникам запуска в журнал. Повторно — заменить прежние."""
+    launch = await db.scalar(
+        select(LabLaunch)
+        .options(selectinload(LabLaunch.pairs).selectinload(LabPair.members))
+        .where(LabLaunch.id == launch_id)
+    )
+    if launch is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Запуск лабораторной не найден")
+    pair_of = {member.student_id: pair for pair in launch.pairs for member in pair.members}
+    if any(item.student_id not in pair_of for item in body.grades):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "Оценку можно поставить только участникам этой лабораторной",
+        )
+    lab = LABS_BY_KEY.get(launch.lab_key)
+    title = lab.title if lab else "Лабораторная работа"
+    existing = {
+        grade.student_id: grade
+        for grade in await db.scalars(
+            select(Grade).where(Grade.source_type == "lab", Grade.source_id == launch.id)
+        )
+    }
+    for item in body.grades:
+        pair = pair_of[item.student_id]
+        comment = grade_comment(pair, launch.started_at) if lab and lab.setup == "modems" else None
+        grade = existing.get(item.student_id)
+        if grade is None:
+            db.add(
+                Grade(
+                    student_id=item.student_id,
+                    value=item.value,
+                    source_type="lab",
+                    source_id=launch.id,
+                    title=title,
+                    comment=comment,
+                )
+            )
+        else:
+            grade.value = item.value
+            grade.title = title
+            grade.comment = comment
+    await db.commit()
+    return await _load_launch(db, launch_id, settings)

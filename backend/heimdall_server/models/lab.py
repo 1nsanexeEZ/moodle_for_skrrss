@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import JSON, ForeignKey, String, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
@@ -8,6 +8,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from heimdall_server.models.base import Base, CreatedAtMixin
 
 if TYPE_CHECKING:
+    from heimdall_server.models.modem import LabModem
     from heimdall_server.models.student import Group, Student
 
 JSON_TYPE = JSON().with_variant(JSONB, "postgresql")
@@ -23,6 +24,8 @@ class LabLaunch(CreatedAtMixin, Base):
     discipline: Mapped[str] = mapped_column(String(20), default="skrrss", server_default="skrrss")
     started_at: Mapped[datetime]
     ended_at: Mapped[datetime | None]
+    # Параметры запуска, например {"translation_khz": 0} для лабораторной с модемами.
+    settings: Mapped[dict[str, Any] | None] = mapped_column(JSON_TYPE)
 
     group: Mapped["Group"] = relationship()
     pairs: Mapped[list["LabPair"]] = relationship(
@@ -42,6 +45,14 @@ class LabPair(CreatedAtMixin, Base):
     status: Mapped[str] = mapped_column(String(20), default="waiting")
     stage: Mapped[str] = mapped_column(String(40), default="waiting_for_client")
     last_report_at: Mapped[datetime | None]
+    # Процент выполнения (лабораторные с модемами): текущий, лучший за запуск и когда впервые
+    # достигнуто 100 %. progress — разбор по этапам (services/scpc_progress.PairProgress).
+    progress_percent: Mapped[int] = mapped_column(default=0, server_default="0")
+    best_percent: Mapped[int] = mapped_column(default=0, server_default="0")
+    # Процент сразу после запуска: больше 0 — модемы не сбросили после прошлой группы.
+    start_percent: Mapped[int] = mapped_column(default=0, server_default="0")
+    completed_at: Mapped[datetime | None]
+    progress: Mapped[dict[str, Any] | None] = mapped_column(JSON_TYPE)
 
     launch: Mapped[LabLaunch] = relationship(back_populates="pairs")
     members: Mapped[list["LabParticipant"]] = relationship(
@@ -50,6 +61,37 @@ class LabPair(CreatedAtMixin, Base):
     observations: Mapped[list["LabObservation"]] = relationship(
         back_populates="pair", cascade="all, delete-orphan", passive_deletes=True
     )
+    modems: Mapped[list["LabPairModem"]] = relationship(
+        back_populates="pair",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="LabPairModem.position",
+    )
+
+
+class LabPairModem(CreatedAtMixin, Base):
+    """Модем в паре лабораторной и студент, который на нём работает."""
+
+    __tablename__ = "lab_pair_modems"
+    __table_args__ = (UniqueConstraint("pair_id", "position"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    pair_id: Mapped[int] = mapped_column(ForeignKey("lab_pairs.id", ondelete="CASCADE"), index=True)
+    position: Mapped[int]  # 1 или 2: модем A и модем B
+    # Модем могут удалить из справочника — история запуска остаётся с названием.
+    modem_id: Mapped[int | None] = mapped_column(
+        ForeignKey("lab_modems.id", ondelete="SET NULL"), index=True
+    )
+    modem_title: Mapped[str] = mapped_column(String(60))
+    student_id: Mapped[int | None] = mapped_column(
+        ForeignKey("students.id", ondelete="SET NULL"), index=True
+    )
+    # Номер сохранённой конфигурации на момент запуска: Save config после старта его увеличит.
+    baseline_sequence: Mapped[int | None]
+
+    pair: Mapped[LabPair] = relationship(back_populates="modems")
+    modem: Mapped["LabModem | None"] = relationship()
+    student: Mapped["Student | None"] = relationship()
 
 
 class LabParticipant(CreatedAtMixin, Base):

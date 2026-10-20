@@ -1,0 +1,391 @@
+"""Лабораторная SCPC с модемами: запуск по схеме «студенты ↔ модемы», процент и дашборд."""
+
+from collections.abc import AsyncIterator
+
+import pytest
+from fastapi import FastAPI
+from httpx import AsyncClient
+
+from heimdall_server.services.modem_poller import ModemPoller
+from heimdall_server.uhp.emulator import Air, build_air
+from heimdall_server.uhp.emulator.state import Route, configure_ready_pair
+from tests.test_labs import _make_group, _student_headers
+from tests.test_modems import Network
+
+
+@pytest.fixture
+async def air(app: FastAPI) -> AsyncIterator[Air]:
+    """Четыре модема: пара 1↔2 уже настроена, 3 и 4 — с заводскими настройками."""
+    air = build_air(4, ready_pairs=1)
+    poller: ModemPoller = app.state.modem_poller
+    poller.transport = Network(air)
+    yield air
+    poller.transport = None
+
+
+@pytest.fixture
+async def bus_air(app: FastAPI) -> AsyncIterator[Air]:
+    """Аудитория: 6 модемов на общей шине ПЧ, пары 1 и 2 настроены на разных частотах."""
+    air = build_air(6, medium="bus", ready_pairs=2)
+    poller: ModemPoller = app.state.modem_poller
+    poller.transport = Network(air)
+    yield air
+    poller.transport = None
+
+
+async def register_modems(client: AsyncClient, air: Air) -> list[int]:
+    ids = []
+    for index, modem in enumerate(air.modems):
+        response = await client.post(
+            "/api/labs/modems",
+            json={"title": f"Стол {index + 1}", "address": modem.management_ip},
+        )
+        assert response.status_code == 201, response.text
+        ids.append(response.json()["id"])
+    return ids
+
+
+async def poll_with_config(poller: ModemPoller, modem_ids: list[int]) -> None:
+    """Как кнопка «Проверить» у каждого модема: перечитать и состояние, и настройки."""
+    for modem_id in modem_ids:
+        await poller.refresh(modem_id, with_config=True)
+    await poller.update_progress()
+
+
+def launch_body(group_id: int, modem_ids: list[int], students: list[dict]) -> dict:
+    return {
+        "lab_key": "uhp-scpc-link",
+        "group_id": group_id,
+        "modem_pairs": [
+            {
+                "modems": [
+                    {"modem_id": modem_ids[0], "student_id": students[0]["id"]},
+                    {"modem_id": modem_ids[1], "student_id": students[1]["id"]},
+                ]
+            },
+            {
+                # Один студент ведёт оба модема.
+                "modems": [
+                    {"modem_id": modem_ids[2], "student_id": students[2]["id"]},
+                    {"modem_id": modem_ids[3], "student_id": None},
+                ]
+            },
+        ],
+    }
+
+
+def add_routes(air: Air) -> None:
+    first, second = air.modems[0].config.routes, air.modems[1].config.routes
+    first += [
+        Route("M", "192.168.2.0 /24", "Station - 2", svlan=22),
+        Route("V", "Svlan-1", svlan=1),
+    ]
+    second += [
+        Route("M", "192.168.1.0 /24", "Station - 1", svlan=1),
+        Route("V", "Svlan-22", svlan=22),
+    ]
+
+
+async def test_modem_lab_progress_from_launch_to_hundred_percent(
+    app: FastAPI, teacher_client: AsyncClient, air: Air
+):
+    poller: ModemPoller = app.state.modem_poller
+    group_id, students = await _make_group(app)
+    modem_ids = await register_modems(teacher_client, air)
+    await poller.poll_due()  # справочник знает состояние модемов до старта
+
+    response = await teacher_client.post(
+        "/api/labs/launches", json=launch_body(group_id, modem_ids, students)
+    )
+    assert response.status_code == 201, response.text
+    launch = response.json()
+    assert launch["setup"] == "modems"
+    assert launch["link"] == {"medium": "bus", "translation_khz": 0}
+    first, second = launch["pairs"]
+    assert [m["title"] for m in first["modems"]] == ["Стол 1", "Стол 2"]
+    assert [m["student_name"] for m in first["modems"]] == [
+        students[0]["name"],
+        students[1]["name"],
+    ]
+    assert second["modems"][1]["student_id"] is None
+    assert [member["student_id"] for member in second["members"]] == [students[2]["id"]]
+
+    # Пара 1 уже со связью, но без SVLAN и без сохранения после старта; пара 2 — с нуля.
+    # Процент на старте запоминается: модемы пары 1 не сбросили после прошлой группы.
+    assert first["progress_percent"] == 85
+    assert first["start_percent"] == 85
+    assert first["progress"]["link_up"] is True
+    assert first["stage"] == "routing"
+    assert first["status"] == "monitoring"
+    assert second["progress_percent"] == 0
+    assert second["start_percent"] == 0
+    assert second["stage"] == "profile"
+    profile_stage = first["progress"]["stages"][0]
+    assert profile_stage["key"] == "profile" and profile_stage["reached_at"] is not None
+
+    # Студенты настроили SVLAN и сохранили конфиг.
+    add_routes(air)
+    for modem in air.modems[:2]:
+        modem.save_config()
+    # Настройки фоновый опрос перечитывает раз в 15 с — здесь читаем их сразу.
+    await poll_with_config(poller, modem_ids)
+    first = (await teacher_client.get(f"/api/labs/launches/{launch['id']}")).json()["pairs"][0]
+    assert first["progress_percent"] == 100
+    assert first["best_percent"] == 100
+    assert first["stage"] == "done"
+    assert first["status"] == "completed"
+    completed_at = first["completed_at"]
+    assert completed_at is not None
+
+    # Потом кто-то выключил передатчик: текущий процент падает, лучший и время 100 % остаются.
+    air.modems[0].config.profile(1).tx_on = False
+    await poll_with_config(poller, modem_ids)
+    first = (await teacher_client.get(f"/api/labs/launches/{launch['id']}")).json()["pairs"][0]
+    assert first["progress_percent"] < 100
+    assert first["best_percent"] == 100
+    assert first["completed_at"] == completed_at
+    assert first["modems"][0]["status"]["modulator"]["is_up"] is False
+
+
+async def test_modem_lab_conflicts_and_validation(
+    app: FastAPI, teacher_client: AsyncClient, air: Air
+):
+    group_id, students = await _make_group(app, student_count=6)
+    modem_ids = await register_modems(teacher_client, air)
+    body = launch_body(group_id, modem_ids, students)
+    assert (await teacher_client.post("/api/labs/launches", json=body)).status_code == 201
+
+    # Модем занят в идущей лабораторной.
+    busy = {
+        "lab_key": "uhp-scpc-link",
+        "group_id": group_id,
+        "modem_pairs": [
+            {
+                "modems": [
+                    {"modem_id": modem_ids[0], "student_id": students[4]["id"]},
+                    {"modem_id": modem_ids[1], "student_id": students[5]["id"]},
+                ]
+            }
+        ],
+    }
+    response = await teacher_client.post("/api/labs/launches", json=busy)
+    assert response.status_code == 409
+    assert "Стол 1" in response.json()["detail"]
+
+    same_modem = {
+        "lab_key": "uhp-scpc-link",
+        "group_id": group_id,
+        "modem_pairs": [
+            {
+                "modems": [
+                    {"modem_id": modem_ids[0], "student_id": students[4]["id"]},
+                    {"modem_id": modem_ids[0], "student_id": None},
+                ]
+            }
+        ],
+    }
+    assert (await teacher_client.post("/api/labs/launches", json=same_modem)).status_code == 422
+
+    no_students = {
+        "lab_key": "uhp-scpc-link",
+        "group_id": group_id,
+        "modem_pairs": [
+            {"modems": [{"modem_id": modem_ids[0]}, {"modem_id": modem_ids[1]}]},
+        ],
+    }
+    assert (await teacher_client.post("/api/labs/launches", json=no_students)).status_code == 422
+
+    # Лабораторной с модемами нужны пары модемов, а не пары студентов.
+    student_pairs = {
+        "lab_key": "uhp-scpc-link",
+        "group_id": group_id,
+        "pairs": [{"student_ids": [students[4]["id"], students[5]["id"]]}],
+    }
+    assert (await teacher_client.post("/api/labs/launches", json=student_pairs)).status_code == 400
+
+
+async def test_student_app_gets_its_modem_and_is_seen(
+    app: FastAPI, client: AsyncClient, teacher_client: AsyncClient, air: Air
+):
+    group_id, students = await _make_group(app)
+    modem_ids = await register_modems(teacher_client, air)
+    launch = (
+        await teacher_client.post(
+            "/api/labs/launches", json=launch_body(group_id, modem_ids, students)
+        )
+    ).json()
+    headers = await _student_headers(client, students[0])
+    response = await client.get("/api/student/labs/command", headers=headers)
+    assert response.status_code == 200, response.text
+    command = response.json()
+    assert command["action"] == "configure_modem"
+    assert command["launch_id"] == launch["id"]
+    assert command["pair_position"] == 1
+    assert command["next_poll_after_seconds"] == 10
+    assert command["modems"] == [
+        {
+            "title": "Стол 1",
+            "web_url": "http://10.0.1.101",
+            "student_name": students[0]["name"],
+            "is_yours": True,
+        },
+        {
+            "title": "Стол 2",
+            "web_url": "http://10.0.1.102",
+            "student_name": students[1]["name"],
+            "is_yours": False,
+        },
+    ]
+
+    # Студент один ведёт оба модема пары 2 — оба модема его.
+    headers = await _student_headers(client, students[2])
+    command = (await client.get("/api/student/labs/command", headers=headers)).json()
+    assert [modem["is_yours"] for modem in command["modems"]] == [True, True]
+    assert command["modems"][1]["student_name"] is None
+
+    launch = (await teacher_client.get(f"/api/labs/launches/{launch['id']}")).json()
+    member = launch["pairs"][0]["members"][0]
+    assert member["last_seen_at"] is not None
+
+
+async def test_pairs_on_one_bus_must_use_own_frequencies(
+    app: FastAPI, teacher_client: AsyncClient, bus_air: Air
+):
+    poller: ModemPoller = app.state.modem_poller
+    group_id, students = await _make_group(app, student_count=6)
+    modem_ids = await register_modems(teacher_client, bus_air)
+    await poller.poll_due()
+    body = {
+        "lab_key": "uhp-scpc-link",
+        "group_id": group_id,
+        "modem_pairs": [
+            {
+                "modems": [
+                    {"modem_id": modem_ids[2 * pair], "student_id": students[2 * pair]["id"]},
+                    {
+                        "modem_id": modem_ids[2 * pair + 1],
+                        "student_id": students[2 * pair + 1]["id"],
+                    },
+                ]
+            }
+            for pair in range(3)
+        ],
+        "link": {"medium": "bus"},
+    }
+    response = await teacher_client.post("/api/labs/launches", json=body)
+    assert response.status_code == 201, response.text
+    launch = response.json()
+    assert [pair["start_percent"] for pair in launch["pairs"]] == [85, 85, 0]
+    assert all(pair["progress"]["link_up"] for pair in launch["pairs"][:2])
+
+    # Пара 3 настроилась на частоты пары 1 из примера пособия: на шине это помеха обеим.
+    configure_ready_pair(bus_air.modems[4], bus_air.modems[5], bus_air)
+    await poll_with_config(poller, modem_ids)
+    launch = (await teacher_client.get(f"/api/labs/launches/{launch['id']}")).json()
+    first, second, third = launch["pairs"]
+
+    def plan(pair: dict) -> dict[str, dict]:
+        stage = next(s for s in pair["progress"]["stages"] if s["key"] == "plan")
+        return {item["key"]: item for item in stage["items"]}
+
+    assert plan(first)["free_ab"]["ok"] is False
+    assert "(пара 3)" in plan(first)["free_ab"]["hint"]
+    assert plan(third)["free_ab"]["ok"] is False
+    assert "(пара 1)" in plan(third)["free_ab"]["hint"]
+    assert first["progress"]["link_up"] is False
+    # Пара 2 на своих частотах: ей пара 3 не мешает.
+    assert all(item["ok"] for item in plan(second).values())
+    assert second["progress"]["link_up"] is True
+
+
+async def test_layout_of_previous_launch(app: FastAPI, teacher_client: AsyncClient, air: Air):
+    group_id, students = await _make_group(app)
+    empty = (
+        await teacher_client.get("/api/labs/modem-layout", params={"group_id": group_id})
+    ).json()
+    assert empty["pairs"] == [] and empty["source_launch_id"] is None
+
+    modem_ids = await register_modems(teacher_client, air)
+    body = launch_body(group_id, modem_ids, students) | {"link": {"translation_khz": 2_325_000}}
+    launch = (await teacher_client.post("/api/labs/launches", json=body)).json()
+    await teacher_client.post(f"/api/labs/launches/{launch['id']}/close")
+
+    layout = (
+        await teacher_client.get("/api/labs/modem-layout", params={"group_id": group_id})
+    ).json()
+    assert layout["same_group"] is True
+    # Клиент передал только сдвиг: ненулевой сдвиг бывает только у спутника.
+    assert layout["link"] == {"medium": "satellite", "translation_khz": 2_325_000}
+    assert layout["pairs"][0]["modems"] == [
+        {"modem_id": modem_ids[0], "student_id": students[0]["id"]},
+        {"modem_id": modem_ids[1], "student_id": students[1]["id"]},
+    ]
+
+    # Для другой группы — только пары модемов, без чужих студентов.
+    async with app.state.sessionmaker() as db:
+        from heimdall_server.models import Group
+
+        other = Group(name="335")
+        db.add(other)
+        await db.commit()
+        other_id = other.id
+    layout = (
+        await teacher_client.get("/api/labs/modem-layout", params={"group_id": other_id})
+    ).json()
+    assert layout["same_group"] is False
+    assert all(slot["student_id"] is None for pair in layout["pairs"] for slot in pair["modems"])
+
+
+async def test_grades_go_to_journal_and_are_replaced_on_regrade(
+    app: FastAPI, teacher_client: AsyncClient, air: Air
+):
+    poller: ModemPoller = app.state.modem_poller
+    group_id, students = await _make_group(app, student_count=4)
+    modem_ids = await register_modems(teacher_client, air)
+    await poller.poll_due()
+    launch = (
+        await teacher_client.post(
+            "/api/labs/launches", json=launch_body(group_id, modem_ids, students)
+        )
+    ).json()
+    first, second = launch["pairs"]
+    # Пара 1 со связью, но без SVLAN и сохранения — 85 %, пара 2 с нуля.
+    assert first["suggested_grade"] == 4
+    assert second["suggested_grade"] == 2
+    assert all(member["grade"] is None for member in first["members"])
+
+    url = f"/api/labs/launches/{launch['id']}/grades"
+    body = {
+        "grades": [
+            {"student_id": students[0]["id"], "value": 4},
+            {"student_id": students[1]["id"], "value": 5},
+        ]
+    }
+    response = await teacher_client.post(url, json=body)
+    assert response.status_code == 200, response.text
+    assert [m["grade"] for m in response.json()["pairs"][0]["members"]] == [4, 5]
+
+    grades = (await teacher_client.get(f"/api/students/{students[0]['id']}/grades")).json()
+    assert len(grades) == 1
+    assert grades[0]["value"] == 4
+    assert grades[0]["source_type"] == "lab"
+    assert grades[0]["source_id"] == launch["id"]
+    assert grades[0]["title"] == "Связь SCPC «точка-точка» между модемами UHP-20X"
+    assert grades[0]["comment"] == "Пара 1: выполнено 85 %"
+
+    # Повторная оценка заменяет прежнюю, а не добавляет вторую.
+    regrade = {"grades": [{"student_id": students[0]["id"], "value": 3}]}
+    assert (await teacher_client.post(url, json=regrade)).status_code == 200
+    grades = (await teacher_client.get(f"/api/students/{students[0]['id']}/grades")).json()
+    assert [grade["value"] for grade in grades] == [3]
+
+    # Студент не из этого запуска, повтор студента, оценка вне 2–5.
+    stranger = {"grades": [{"student_id": students[3]["id"], "value": 5}]}
+    assert (await teacher_client.post(url, json=stranger)).status_code == 400
+    twice = {"grades": [{"student_id": students[0]["id"], "value": 5}] * 2}
+    assert (await teacher_client.post(url, json=twice)).status_code == 422
+    out_of_range = {"grades": [{"student_id": students[0]["id"], "value": 6}]}
+    assert (await teacher_client.post(url, json=out_of_range)).status_code == 422
+    assert (
+        await teacher_client.post("/api/labs/launches/999999/grades", json=regrade)
+    ).status_code == 404
