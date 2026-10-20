@@ -33,6 +33,16 @@ public sealed record AvailableTest(
 
   public string DurationLabel => $"{Math.Max(1, TimeLimitSeconds / 60)} мин · {QuestionCount} вопросов";
 
+  public string TimeLimitLabel => $"{Math.Max(1, TimeLimitSeconds / 60)} мин";
+
+  public string QuestionCountLabel => $"Вопросов: {QuestionCount}";
+
+  public string DescriptionText => Description?.Trim() ?? string.Empty;
+
+  public bool HasDescription => !string.IsNullOrWhiteSpace(Description);
+
+  public bool IsFinished => AttemptStatus is "submitted" or "timed_out" or "annulled";
+
   public bool CanOpenAttempt => true;
 }
 
