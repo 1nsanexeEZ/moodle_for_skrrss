@@ -62,7 +62,7 @@ def test_dama_hub_writes_station_serial_and_matching_frequencies():
     assert values["Serial number станции"] == "97360"
     assert values["TDM TX — прямой канал"] == "1 410 000 кГц"
     assert values["RX и Return channel — обратный"] == "1 400 000 кГц"
-    assert any("Serial number 97360" in step and "TX mode = ON" in step for step in section.steps)
+    assert any("Serial number: 97360" in step and "TX mode: ON" in step for step in section.steps)
 
 
 def test_scpc_student_alone_gets_both_modems_with_mirrored_frequencies():

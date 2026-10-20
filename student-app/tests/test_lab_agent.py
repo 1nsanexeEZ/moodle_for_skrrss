@@ -158,7 +158,10 @@ def test_dashboard_card_shows_task_sections_and_progress(qapp):
                 {
                     "title": "Модем «Место 1 — A» — станция, DAMA station",
                     "params": [{"name": "RX — прямой канал центра", "value": "1 410 000 кГц"}],
-                    "steps": ["Site setup: LO = 0", "Save config"],
+                    "steps": [
+                        "Site setup\nСлева нажмите «Site setup».\nНажмите Apply.",
+                        "Save config",
+                    ],
                 }
             ],
         },
@@ -174,7 +177,9 @@ def test_dashboard_card_shows_task_sections_and_progress(qapp):
     assert any("http://10.0.0.191" in text for text in texts)
     assert "Модем «Место 1 — A» — станция, DAMA station" in texts
     assert any("<b>1 410 000 кГц</b>" in text for text in texts)
-    assert any("<li>Save config</li>" in text for text in texts)
+    steps = next(text for text in texts if "<ol" in text)
+    assert "<b>Site setup</b><br>– Слева нажмите «Site setup».<br>– Нажмите Apply." in steps
+    assert "<b>Save config</b></li>" in steps
 
     screen.set_lab_task(None)
     assert card.isHidden()

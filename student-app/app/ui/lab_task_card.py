@@ -30,6 +30,13 @@ def _modem_line(modem: dict) -> str:
     return text
 
 
+def _step_item(step: str) -> str:
+    """Шаг задания: первая строка — что открыть (жирным), дальше — по действию на строку."""
+    head, *actions = step.split("\n")
+    lines = [f"<b>{escape(head)}</b>", *(f"– {escape(action)}" for action in actions)]
+    return f"<li style='margin-bottom:10px'>{'<br>'.join(lines)}</li>"
+
+
 class LabTaskCard(QFrame):
     """Задание лабораторной с модемами: свой модем и напарник, что настроить и процент пары.
 
@@ -161,7 +168,7 @@ class LabTaskCard(QFrame):
             self.body.addWidget(grid_box)
         steps = [str(step) for step in section.get("steps") or []]
         if steps:
-            items = "".join(f"<li>{escape(step)}</li>" for step in steps)
+            items = "".join(_step_item(step) for step in steps)
             self.body.addWidget(
                 self._label(f"<ol style='margin-left:-20px'>{items}</ol>", rich=True)
             )
