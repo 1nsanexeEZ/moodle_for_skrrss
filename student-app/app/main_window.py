@@ -227,6 +227,7 @@ class HeimdallStudentWindow(QWidget):
                 )
                 return
             lab_agent.status_changed.connect(self.dashboard_screen.set_status)
+            lab_agent.task_changed.connect(self.dashboard_screen.set_lab_task)
             self.runtime = lab_agent
         else:
             radio_agent = RadioAgent(self.api_client, parent=self)
@@ -243,6 +244,7 @@ class HeimdallStudentWindow(QWidget):
         self.runtime.deleteLater()
         self.runtime = None
         self.dashboard_screen.set_station_available(False)
+        self.dashboard_screen.set_lab_task(None)
 
     def open_station(self) -> None:
         if not isinstance(self.runtime, RadioAgent) or not self.runtime.has_assignment:

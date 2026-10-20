@@ -260,6 +260,26 @@ class LabCommandModemOut(BaseModel):
     role: ModemRole | None = None  # DAMA: центр или станция
 
 
+class LabTaskParam(BaseModel):
+    name: str
+    value: str
+
+
+class LabTaskSection(BaseModel):
+    """Что настроить на одном модеме: главные значения и порядок действий."""
+
+    title: str
+    params: list[LabTaskParam]
+    steps: list[str]
+
+
+class LabTaskOut(BaseModel):
+    """Задание студенту в лабораторной с модемами (services/lab_tasks)."""
+
+    goal: str
+    sections: list[LabTaskSection]  # только модемы самого студента
+
+
 class LabCommandOut(BaseModel):
     launch_id: int
     lab_key: LabKey
@@ -272,6 +292,10 @@ class LabCommandOut(BaseModel):
     next_poll_after_seconds: int = 3
     # Для configure_modem: модемы пары, свой отмечен is_yours.
     modems: list[LabCommandModemOut] = []
+    task: LabTaskOut | None = None
+    # Сколько пара уже выполнила и что дальше — без подсказок, они у преподавателя.
+    progress_percent: int = 0
+    stage_title: str | None = None
 
 
 class LabGradeIn(BaseModel):

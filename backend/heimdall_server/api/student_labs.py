@@ -13,8 +13,15 @@ from heimdall_server.models import (
     LabPairModem,
     LabParticipant,
 )
-from heimdall_server.schemas.labs import LabCommandModemOut, LabCommandOut, LabObservationIn
+from heimdall_server.schemas.labs import (
+    LabCatalogItem,
+    LabCommandModemOut,
+    LabCommandOut,
+    LabObservationIn,
+)
 from heimdall_server.services.lab_catalog import LABS_BY_KEY
+from heimdall_server.services.lab_progress import launch_link
+from heimdall_server.services.lab_tasks import TaskModem, build_task
 from heimdall_server.services.modem_poller import modem_base_url
 
 router = APIRouter(prefix="/student/labs", tags=["Приложение студента: лабораторные"])
@@ -24,24 +31,60 @@ router = APIRouter(prefix="/student/labs", tags=["Приложение студ�
 MODEM_TASK_POLL_SECONDS = 10
 
 
-async def _pair_modems(db: DbSession, pair_id: int, student_id: int) -> list[LabCommandModemOut]:
-    slots = await db.scalars(
-        select(LabPairModem)
-        .options(selectinload(LabPairModem.modem), selectinload(LabPairModem.student))
-        .where(LabPairModem.pair_id == pair_id)
-        .order_by(LabPairModem.position)
+async def _modem_task(
+    db: DbSession, launch: LabLaunch, lab: LabCatalogItem, pair: LabPair, student_id: int
+) -> LabCommandOut:
+    """Задание в лабораторной с модемами: модемы пары, что настроить на своём и процент пары."""
+    slots = list(
+        await db.scalars(
+            select(LabPairModem)
+            .options(selectinload(LabPairModem.modem), selectinload(LabPairModem.student))
+            .where(LabPairModem.pair_id == pair.id)
+            .order_by(LabPairModem.position)
+        )
     )
-    return [
+    # Модем без студента ведёт напарник, а в такой паре студент один — значит, он сам.
+    yours = [slot.student_id in (student_id, None) for slot in slots]
+    modems = [
         LabCommandModemOut(
             title=slot.modem_title,
             web_url=modem_base_url(slot.modem.address) if slot.modem else None,
             student_name=slot.student.full_name if slot.student else None,
-            # Модем без студента ведёт напарник, а в такой паре студент один — значит, он сам.
-            is_yours=slot.student_id in (student_id, None),
+            is_yours=is_yours,
             role=slot.role,  # type: ignore[arg-type]
         )
-        for slot in slots
+        for slot, is_yours in zip(slots, yours, strict=True)
     ]
+    task = build_task(
+        lab.topology,
+        pair.position,
+        [
+            TaskModem(
+                title=slot.modem_title,
+                role=slot.role,
+                is_yours=is_yours,
+                serial_number=slot.modem.serial_number if slot.modem else None,
+            )
+            for slot, is_yours in zip(slots, yours, strict=True)
+        ],
+        launch_link(launch),
+    )
+    progress = pair.progress or {}
+    return LabCommandOut(
+        launch_id=launch.id,
+        lab_key=launch.lab_key,  # type: ignore[arg-type]
+        lab_title=lab.title,
+        discipline=launch.discipline,  # type: ignore[arg-type]
+        pair_id=pair.id,
+        pair_position=pair.position,
+        pair_status="completed" if pair.completed_at else "monitoring",
+        action=lab.command_action,
+        next_poll_after_seconds=MODEM_TASK_POLL_SECONDS,
+        modems=modems,
+        task=task,
+        progress_percent=pair.progress_percent,
+        stage_title=progress.get("stage_title"),
+    )
 
 
 async def _participant_for_launch(
@@ -75,11 +118,7 @@ async def next_command(session: CurrentStudentSession, db: DbSession) -> LabComm
         .options(selectinload(LabParticipant.pair))
         .join(LabPair, LabPair.id == LabParticipant.pair_id)
         .join(LabLaunch, LabLaunch.id == LabPair.launch_id)
-        .where(
-            LabParticipant.student_id == session.student_id,
-            LabLaunch.status == "active",
-            LabPair.status != "completed",
-        )
+        .where(LabParticipant.student_id == session.student_id, LabLaunch.status == "active")
         .order_by(LabLaunch.started_at.desc())
         .limit(1)
     )
@@ -91,25 +130,17 @@ async def next_command(session: CurrentStudentSession, db: DbSession) -> LabComm
     lab = LABS_BY_KEY.get(launch.lab_key)
     if lab is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Лабораторная больше не поддерживается")
-    now = datetime.now(UTC)
-    participant.last_seen_at = now
     if lab.setup == "modems":
         # Модемы опрашивает сервер, а студент настраивает свой модем в браузере: в задании —
-        # модемы пары и адреса их веб-интерфейсов. Опрос заодно отмечает присутствие.
-        modems = await _pair_modems(db, participant.pair_id, session.student_id)
+        # модемы пары, что настроить и процент. Выполненная пара видит задание до конца
+        # запуска. Опрос заодно отмечает присутствие.
+        participant.last_seen_at = datetime.now(UTC)
+        command = await _modem_task(db, launch, lab, participant.pair, session.student_id)
         await db.commit()
-        return LabCommandOut(
-            launch_id=launch.id,
-            lab_key=launch.lab_key,  # type: ignore[arg-type]
-            lab_title=lab.title,
-            discipline=launch.discipline,  # type: ignore[arg-type]
-            pair_id=participant.pair_id,
-            pair_position=participant.pair.position,
-            pair_status="completed" if participant.pair.completed_at else "monitoring",
-            action=lab.command_action,
-            next_poll_after_seconds=MODEM_TASK_POLL_SECONDS,
-            modems=modems,
-        )
+        return command
+    if participant.pair.status == "completed":
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+    participant.last_seen_at = datetime.now(UTC)
     if participant.pair.status == "waiting":
         participant.pair.status = "monitoring"
         participant.pair.stage = "client_connected"

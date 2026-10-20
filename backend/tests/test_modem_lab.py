@@ -308,6 +308,19 @@ async def test_dama_launch_needs_hub_and_station(
     headers = await _student_headers(client, students[0])
     command = (await client.get("/api/student/labs/command", headers=headers)).json()
     assert [modem["role"] for modem in command["modems"]] == ["station", "hub"]
+    # В задании — только его модем: станция, приём прямого канала центра.
+    (section,) = command["task"]["sections"]
+    assert section["title"] == "Модем «Стол 1» — станция, DAMA station"
+    assert command["progress_percent"] == pair["progress_percent"]
+    assert command["stage_title"] == "Профили DAMA hub и DAMA station запущены"
+
+    # Центру — Return channel с серийным номером станции из справочника (SN «Стол 1»).
+    headers = await _student_headers(client, students[1])
+    command = (await client.get("/api/student/labs/command", headers=headers)).json()
+    (section,) = command["task"]["sections"]
+    serial = {p["name"]: p["value"] for p in section["params"]}["Serial number станции"]
+    modem = (await teacher_client.get(f"/api/labs/modems/{modem_ids[0]}")).json()
+    assert serial == modem["serial_number"][-5:]
 
 
 async def test_pairs_on_one_bus_must_use_own_frequencies(

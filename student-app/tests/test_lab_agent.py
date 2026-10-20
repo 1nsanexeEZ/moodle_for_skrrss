@@ -131,6 +131,55 @@ def test_agent_shows_assigned_modem_when_server_polls_modems(qapp):
     agent.stop()
 
 
+def test_agent_hands_modem_task_to_dashboard_and_clears_it(qapp):
+    agent = LabAgent(StubModemTaskApi(), router=UnusedRouter())
+    tasks = []
+    agent.task_changed.connect(tasks.append)
+
+    agent.start()
+    assert tasks[-1] is MODEM_TASK
+
+    agent._handle_command(agent._generation, None, None)  # лабораторная закончилась
+    assert tasks[-1] is None
+    agent.stop()
+
+
+def test_dashboard_card_shows_task_sections_and_progress(qapp):
+    from app.ui.dashboard_screen import DashboardScreen
+
+    screen = DashboardScreen()
+    command = MODEM_TASK | {
+        "progress_percent": 40,
+        "stage_title": "Обратный канал: станция → центр",
+        "pair_status": "monitoring",
+        "task": {
+            "goal": "Пара 1: поднять связь DAMA",
+            "sections": [
+                {
+                    "title": "Модем «Место 1 — A» — станция, DAMA station",
+                    "params": [{"name": "RX — прямой канал центра", "value": "1 410 000 кГц"}],
+                    "steps": ["Site setup: LO = 0", "Save config"],
+                }
+            ],
+        },
+    }
+
+    screen.set_lab_task(command)
+
+    card = screen.lab_card
+    assert not card.isHidden()
+    assert card.percent.text() == "40 %"
+    assert card.stage.text() == "Следующий этап: Обратный канал: станция → центр"
+    texts = [widget.text() for widget in card.findChildren(type(card.title)) if widget.text()]
+    assert any("http://10.0.0.191" in text for text in texts)
+    assert "Модем «Место 1 — A» — станция, DAMA station" in texts
+    assert any("<b>1 410 000 кГц</b>" in text for text in texts)
+    assert any("<li>Save config</li>" in text for text in texts)
+
+    screen.set_lab_task(None)
+    assert card.isHidden()
+
+
 def test_modem_task_lists_both_modems_when_student_works_alone():
     task = MODEM_TASK | {
         "modems": [

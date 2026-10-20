@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.models import AvailableTest, Grade, StudentSession
+from app.ui.lab_task_card import LabTaskCard
 from app.ui.styles import APP_STYLES
 
 
@@ -79,7 +80,13 @@ class DashboardScreen(QWidget):
         self.station_button.hide()
         outer.addWidget(self.station_button)
 
-        test_card = QFrame(objectName="gradeCard")
+        # Задание лабораторной с модемами: видно, пока идёт лабораторная.
+        self.lab_card = LabTaskCard()
+        self.lab_card.hide()
+        self._has_tests = False
+        outer.addWidget(self.lab_card, 3)
+
+        self.test_card = test_card = QFrame(objectName="gradeCard")
         test_layout = QVBoxLayout(test_card)
         test_layout.setContentsMargins(20, 16, 20, 14)
         test_layout.setSpacing(8)
@@ -99,7 +106,7 @@ class DashboardScreen(QWidget):
         test_layout.addWidget(self.test_scroll, 1)
         outer.addWidget(test_card, 1)
 
-        grades_card = QFrame(objectName="gradeCard")
+        self.grades_card = grades_card = QFrame(objectName="gradeCard")
         grades_layout = QVBoxLayout(grades_card)
         grades_layout.setContentsMargins(20, 14, 20, 12)
         grades_layout.setSpacing(8)
@@ -141,6 +148,8 @@ class DashboardScreen(QWidget):
                 self.grades_list.addItem(item)
 
     def set_tests(self, tests: list[AvailableTest]) -> None:
+        self._has_tests = bool(tests)
+        self._fit_lab_layout()
         while self.test_list_layout.count():
             item = self.test_list_layout.takeAt(0)
             widget = item.widget()
@@ -191,6 +200,21 @@ class DashboardScreen(QWidget):
 
     def set_station_available(self, available: bool) -> None:
         self.station_button.setVisible(available)
+
+    def set_lab_task(self, command: dict | None) -> None:
+        """Задание лабораторной с модемами или None, когда лабораторная не идёт."""
+        if command is None:
+            self.lab_card.hide()
+        else:
+            self.lab_card.show_task(command)
+            self.lab_card.show()
+        self._fit_lab_layout()
+
+    def _fit_lab_layout(self) -> None:
+        """Пока идёт лабораторная, место — заданию: оценки и пустой список тестов прячутся."""
+        lab = not self.lab_card.isHidden()
+        self.grades_card.setVisible(not lab)
+        self.test_card.setVisible(not lab or self._has_tests)
 
     def set_status(self, text: str, is_error: bool = False) -> None:
         self.status_label.setText(text)

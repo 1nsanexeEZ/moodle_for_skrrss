@@ -51,6 +51,8 @@ class LabAgent(QObject):
     """Опрос backend и оборудования по event loop Qt; сетевые операции не блокируют UI."""
 
     status_changed = Signal(str)
+    # Задание лабораторной с модемами (команда configure_modem) или None, если её нет.
+    task_changed = Signal(object)
 
     def __init__(
         self,
@@ -98,15 +100,19 @@ class LabAgent(QObject):
             self._finish_cycle()
             return
         if data is None:
+            self._poll_interval_ms = LAB_POLL_INTERVAL_MS
+            self.task_changed.emit(None)
             self.status_changed.emit("Ожидаем, пока преподаватель запустит лабораторную.")
             self._finish_cycle()
             return
         if isinstance(data, dict) and data.get("action") == "configure_modem":
             # Модемы опрашивает сервер: клиенту читать нечего, опрос держит студента на связи.
             self._poll_interval_ms = _poll_interval_ms(data)
+            self.task_changed.emit(data)
             self.status_changed.emit(describe_modem_task(data))
             self._finish_cycle()
             return
+        self.task_changed.emit(None)
         if not isinstance(data, dict) or data.get("action") != "collect_observation":
             self.status_changed.emit("Сервер прислал неизвестную лабораторную команду.")
             self._finish_cycle()

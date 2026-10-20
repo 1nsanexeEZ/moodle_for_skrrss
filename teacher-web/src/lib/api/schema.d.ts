@@ -1250,6 +1250,14 @@ export interface components {
              * @default []
              */
             modems: components["schemas"]["LabCommandModemOut"][];
+            task?: components["schemas"]["LabTaskOut"] | null;
+            /**
+             * Progress Percent
+             * @default 0
+             */
+            progress_percent: number;
+            /** Stage Title */
+            stage_title?: string | null;
         };
         /** LabGradeIn */
         LabGradeIn: {
@@ -1552,6 +1560,35 @@ export interface components {
             id: number;
             /** Full Name */
             full_name: string;
+        };
+        /**
+         * LabTaskOut
+         * @description Задание студенту в лабораторной с модемами (services/lab_tasks).
+         */
+        LabTaskOut: {
+            /** Goal */
+            goal: string;
+            /** Sections */
+            sections: components["schemas"]["LabTaskSection"][];
+        };
+        /** LabTaskParam */
+        LabTaskParam: {
+            /** Name */
+            name: string;
+            /** Value */
+            value: string;
+        };
+        /**
+         * LabTaskSection
+         * @description Что настроить на одном модеме: главные значения и порядок действий.
+         */
+        LabTaskSection: {
+            /** Title */
+            title: string;
+            /** Params */
+            params: components["schemas"]["LabTaskParam"][];
+            /** Steps */
+            steps: string[];
         };
         /** LoginRequest */
         LoginRequest: {
