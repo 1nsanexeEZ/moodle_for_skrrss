@@ -13,12 +13,21 @@ public sealed class HeimdallApiClient : IDisposable
 
   public HeimdallApiClient(Uri baseAddress, HttpMessageHandler? handler = null)
   {
-    _httpClient = new HttpClient(handler ?? new HttpClientHandler { UseProxy = false })
+    _httpClient = new HttpClient(handler ?? CreateDefaultHandler())
     {
       BaseAddress = new Uri(baseAddress.AbsoluteUri.TrimEnd('/') + "/"),
       Timeout = TimeSpan.FromSeconds(10)
     };
   }
+
+  private static SocketsHttpHandler CreateDefaultHandler() => new()
+  {
+    // Сервер в локальной сети: системный прокси (например, VPN) отвечает на такие запросы 502.
+    UseProxy = false,
+    // Uvicorn закрывает простаивающее соединение через 5 с — ровно с периодом опроса попытки.
+    // Не держим соединение дольше, чтобы не отправить запрос в уже закрытый сокет.
+    PooledConnectionIdleTimeout = TimeSpan.FromSeconds(2)
+  };
 
   public async Task<ServerHealth> CheckServerAsync(CancellationToken cancellationToken = default)
   {
