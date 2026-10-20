@@ -228,12 +228,14 @@ async def test_student_app_gets_its_modem_and_is_seen(
             "web_url": "http://10.0.1.101",
             "student_name": students[0]["name"],
             "is_yours": True,
+            "role": None,
         },
         {
             "title": "Стол 2",
             "web_url": "http://10.0.1.102",
             "student_name": students[1]["name"],
             "is_yours": False,
+            "role": None,
         },
     ]
 
@@ -317,8 +319,8 @@ async def test_layout_of_previous_launch(app: FastAPI, teacher_client: AsyncClie
     # Клиент передал только сдвиг: ненулевой сдвиг бывает только у спутника.
     assert layout["link"] == {"medium": "satellite", "translation_khz": 2_325_000}
     assert layout["pairs"][0]["modems"] == [
-        {"modem_id": modem_ids[0], "student_id": students[0]["id"]},
-        {"modem_id": modem_ids[1], "student_id": students[1]["id"]},
+        {"modem_id": modem_ids[0], "student_id": students[0]["id"], "role": None},
+        {"modem_id": modem_ids[1], "student_id": students[1]["id"], "role": None},
     ]
 
     # Для другой группы — только пары модемов, без чужих студентов.
