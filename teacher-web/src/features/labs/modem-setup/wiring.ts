@@ -8,9 +8,13 @@ import type { Schemas } from "@/lib/api/client"
 export type Wiring = {
   /** studentId → modemId */
   assignments: Record<number, number>
-  /** Пары модемов в порядке создания: [модем A, модем B]. */
+  /** Пары модемов в порядке создания: [модем A, модем B]. В DAMA A — центр, B — станция. */
   links: [number, number][]
 }
+
+export type ModemRole = NonNullable<Schemas["LabModemSlotIn"]["role"]>
+
+export const ROLE_TITLES: Record<ModemRole, string> = { hub: "Центр", station: "Станция" }
 
 export const EMPTY_WIRING: Wiring = { assignments: {}, links: [] }
 
@@ -47,6 +51,21 @@ export function link(wiring: Wiring, a: number, b: number): Wiring {
   if (a === b) return wiring
   const links = wiring.links.filter(([x, y]) => ![a, b].includes(x) && ![a, b].includes(y))
   return { ...wiring, links: [...links, [a, b]] }
+}
+
+/** DAMA: роль модема по его месту в паре — первый центр, второй станция. */
+export function roleOf(wiring: Wiring, modemId: number): ModemRole | undefined {
+  const pair = linkOf(wiring, modemId)
+  if (!pair) return undefined
+  return pair[0] === modemId ? "hub" : "station"
+}
+
+/** DAMA: поменять в паре центр и станцию местами. */
+export function swapRoles(wiring: Wiring, modemId: number): Wiring {
+  return {
+    ...wiring,
+    links: wiring.links.map(([a, b]) => (a === modemId || b === modemId ? [b, a] : [a, b])),
+  }
 }
 
 export function unlink(wiring: Wiring, a: number, b: number): Wiring {
@@ -86,11 +105,15 @@ export type WiringSummary = {
 
 type Named = { id: number; title: string }
 
-/** Пары для запуска и то, что мешает его начать (error) или стоит проверить (warning). */
+/**
+ * Пары для запуска и то, что мешает его начать (error) или стоит проверить (warning).
+ * `withRoles` — лабораторная DAMA: каждому модему пары передаётся роль центра или станции.
+ */
 export function summarize(
   wiring: Wiring,
   modems: (Named & { warning?: string })[],
   students: { id: number; full_name: string }[],
+  withRoles = false,
 ): WiringSummary {
   const title = (id: number) => modems.find((modem) => modem.id === id)?.title ?? `модем ${id}`
   const issues: WiringIssue[] = []
@@ -106,9 +129,10 @@ export function summarize(
       return
     }
     pairs.push({
-      modems: slots.map((slot) => ({
+      modems: slots.map((slot, position) => ({
         modem_id: slot.modem_id,
         student_id: slot.student_id ?? null,
+        role: withRoles ? (position === 0 ? "hub" : "station") : null,
       })),
     })
   })
@@ -138,7 +162,10 @@ export function summarize(
   return { pairs, issues }
 }
 
-/** Схема из прошлого запуска: только те модемы и студенты, что есть сейчас. */
+/**
+ * Схема из прошлого запуска: только те модемы и студенты, что есть сейчас. Если в прошлый раз
+ * были роли DAMA, центр встаёт в паре первым.
+ */
 export function fromLayout(
   layout: Schemas["LabModemLayoutOut"],
   modemIds: number[],
@@ -146,7 +173,9 @@ export function fromLayout(
 ): Wiring {
   let wiring = EMPTY_WIRING
   for (const pair of layout.pairs) {
-    const [a, b] = pair.modems
+    const [a, b] = [...pair.modems].sort(
+      (x, y) => Number(y.role === "hub") - Number(x.role === "hub"),
+    )
     if (!a || !b || !modemIds.includes(a.modem_id) || !modemIds.includes(b.modem_id)) continue
     wiring = link(wiring, a.modem_id, b.modem_id)
     for (const slot of pair.modems) {

@@ -228,12 +228,14 @@ async def test_student_app_gets_its_modem_and_is_seen(
             "web_url": "http://10.0.1.101",
             "student_name": students[0]["name"],
             "is_yours": True,
+            "role": None,
         },
         {
             "title": "Стол 2",
             "web_url": "http://10.0.1.102",
             "student_name": students[1]["name"],
             "is_yours": False,
+            "role": None,
         },
     ]
 
@@ -246,6 +248,66 @@ async def test_student_app_gets_its_modem_and_is_seen(
     launch = (await teacher_client.get(f"/api/labs/launches/{launch['id']}")).json()
     member = launch["pairs"][0]["members"][0]
     assert member["last_seen_at"] is not None
+
+
+async def test_dama_launch_needs_hub_and_station(
+    app: FastAPI, client: AsyncClient, teacher_client: AsyncClient, air: Air
+):
+    """Преподаватель назначает в паре центр и станцию; пара считается по правилам DAMA."""
+    group_id, students = await _make_group(app)
+    modem_ids = await register_modems(teacher_client, air)
+    await app.state.modem_poller.poll_due()
+
+    def body(roles: tuple[str | None, str | None]) -> dict:
+        return {
+            "lab_key": "uhp-dama-link",
+            "group_id": group_id,
+            "modem_pairs": [
+                {
+                    "modems": [
+                        {
+                            "modem_id": modem_ids[0],
+                            "student_id": students[0]["id"],
+                            "role": roles[0],
+                        },
+                        {
+                            "modem_id": modem_ids[1],
+                            "student_id": students[1]["id"],
+                            "role": roles[1],
+                        },
+                    ]
+                }
+            ],
+        }
+
+    for roles in ((None, None), ("hub", "hub"), ("station", None)):
+        response = await teacher_client.post("/api/labs/launches", json=body(roles))
+        assert response.status_code == 400, roles
+        assert "центр" in response.json()["detail"]
+
+    # Центр — второй модем пары: роль решает, а не порядок.
+    response = await teacher_client.post("/api/labs/launches", json=body(("station", "hub")))
+    assert response.status_code == 201, response.text
+    pair = response.json()["pairs"][0]
+    assert [modem["role"] for modem in pair["modems"]] == ["station", "hub"]
+    stages = [stage["key"] for stage in pair["progress"]["stages"]]
+    assert stages[:4] == ["profile", "rf", "forward", "return"]
+    profile = {item["key"]: item for item in pair["progress"]["stages"][0]["items"]}
+    # Модемы эмулятора в режиме SCPC: профиль 1 не DAMA ни у центра, ни у станции.
+    assert profile["profile_hub"]["ok"] is False and "Стол 2" in profile["profile_hub"]["title"]
+    assert profile["profile_station"]["ok"] is False
+    assert pair["progress"]["link_up"] is False
+
+    # Схема «как в прошлый раз» помнит роли.
+    layout = (
+        await teacher_client.get("/api/labs/modem-layout", params={"group_id": group_id})
+    ).json()
+    assert [slot["role"] for slot in layout["pairs"][0]["modems"]] == ["station", "hub"]
+
+    # Студент видит, что его модем — станция, а у напарника центр.
+    headers = await _student_headers(client, students[0])
+    command = (await client.get("/api/student/labs/command", headers=headers)).json()
+    assert [modem["role"] for modem in command["modems"]] == ["station", "hub"]
 
 
 async def test_pairs_on_one_bus_must_use_own_frequencies(
@@ -317,8 +379,8 @@ async def test_layout_of_previous_launch(app: FastAPI, teacher_client: AsyncClie
     # Клиент передал только сдвиг: ненулевой сдвиг бывает только у спутника.
     assert layout["link"] == {"medium": "satellite", "translation_khz": 2_325_000}
     assert layout["pairs"][0]["modems"] == [
-        {"modem_id": modem_ids[0], "student_id": students[0]["id"]},
-        {"modem_id": modem_ids[1], "student_id": students[1]["id"]},
+        {"modem_id": modem_ids[0], "student_id": students[0]["id"], "role": None},
+        {"modem_id": modem_ids[1], "student_id": students[1]["id"], "role": None},
     ]
 
     # Для другой группы — только пары модемов, без чужих студентов.

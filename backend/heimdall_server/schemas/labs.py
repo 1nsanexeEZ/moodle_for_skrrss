@@ -10,7 +10,13 @@ from heimdall_server.schemas.students import GradeValue
 from heimdall_server.services.scpc_progress import LinkMedium, PairProgress
 from heimdall_server.uhp.models import UhpStatus
 
-LabKey = Literal["uhp-scpc-link", "uhp-20x-link-setup", "uhp-200-link-setup", "radio-net-basic"]
+LabKey = Literal[
+    "uhp-dama-link", "uhp-scpc-link", "uhp-20x-link-setup", "uhp-200-link-setup", "radio-net-basic"
+]
+# Как устроена пара модемов: scpc — два равных модема «точка-точка»; dama — центр (DAMA hub)
+# и станция (DAMA station), роли выбирает преподаватель.
+LabTopology = Literal["scpc", "dama"]
+ModemRole = Literal["hub", "station"]
 # collect_observation — клиент читает устройство и шлёт отчёт; operate_station — эмулятор
 # радиостанции; configure_modem — студент настраивает модем сам, сервер опрашивает его.
 CommandAction = Literal["collect_observation", "operate_station", "configure_modem"]
@@ -32,6 +38,7 @@ class LabCatalogItem(BaseModel):
     team_size: Annotated[int, Field(ge=2, le=8)]
     command_action: CommandAction
     setup: LabSetup = "students"
+    topology: LabTopology | None = None
 
 
 class LabStudentOut(BaseModel):
@@ -49,6 +56,8 @@ class LabModemSlotIn(BaseModel):
 
     modem_id: int
     student_id: int | None = None
+    # Только для DAMA: центр или станция.
+    role: ModemRole | None = None
 
 
 class LabModemPairIn(BaseModel):
@@ -174,6 +183,7 @@ class LabPairModemOut(BaseModel):
     state: ModemState
     student_id: int | None
     student_name: StudentName | None
+    role: ModemRole | None = None
     status: UhpStatus | None
 
 
@@ -247,6 +257,7 @@ class LabCommandModemOut(BaseModel):
     web_url: str | None  # None — модем удалили из справочника
     student_name: StudentName | None
     is_yours: bool  # за этим модемом сидит сам студент (или модем ведёт он один)
+    role: ModemRole | None = None  # DAMA: центр или станция
 
 
 class LabCommandOut(BaseModel):

@@ -89,6 +89,7 @@ def _pair_modems(pair: LabPair, settings: Settings, now: datetime) -> list[LabPa
             state=modem_state(slot.modem, settings, now) if slot.modem else "unknown",
             student_id=slot.student_id,
             student_name=slot.student.full_name if slot.student else None,
+            role=slot.role,  # type: ignore[arg-type]
             status=(
                 UhpStatus.model_validate(slot.modem.status)
                 if slot.modem and slot.modem.status
@@ -320,10 +321,19 @@ def _student_pairs(body: LabLaunchCreate, team_size: int) -> list[LabPair]:
     ]
 
 
-async def _modem_pairs(db: DbSession, body: LabLaunchCreate) -> list[LabPair]:
+async def _modem_pairs(db: DbSession, body: LabLaunchCreate, lab: LabCatalogItem) -> list[LabPair]:
     if not body.modem_pairs:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, "Соедините студентов с модемами и модемы в пары"
+        )
+    with_roles = lab.topology == "dama"
+    if with_roles and any(
+        sorted(str(slot.role) for slot in pair.modems) != ["hub", "station"]
+        for pair in body.modem_pairs
+    ):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "В каждой паре DAMA один модем — центр (DAMA hub), другой — станция",
         )
     modem_ids = [slot.modem_id for pair in body.modem_pairs for slot in pair.modems]
     modems = {
@@ -359,6 +369,7 @@ async def _modem_pairs(db: DbSession, body: LabLaunchCreate) -> list[LabPair]:
                     modem=modems[slot.modem_id],
                     modem_title=modems[slot.modem_id].title,
                     student_id=slot.student_id,
+                    role=slot.role if with_roles else None,
                     baseline_sequence=current_sequence(modems[slot.modem_id]),
                 )
                 for slot_position, slot in enumerate(pair.modems, start=1)
@@ -379,7 +390,7 @@ async def start_lab(body: LabLaunchCreate, db: DbSession, settings: AppSettings)
 
     with_modems = lab.setup == "modems"
     if with_modems:
-        pairs = await _modem_pairs(db, body)
+        pairs = await _modem_pairs(db, body, lab)
         student_ids = [student_id for pair in body.modem_pairs for student_id in pair.student_ids]
     else:
         pairs = _student_pairs(body, lab.team_size)
@@ -391,7 +402,7 @@ async def start_lab(body: LabLaunchCreate, db: DbSession, settings: AppSettings)
         # Первый расчёт сразу по последним снимкам модемов, не дожидаясь круга опроса.
         link = Link(medium=body.link.medium, translation_khz=body.link.translation_khz)
         all_modems = list(await db.scalars(select(LabModem)))
-        evaluate_pairs(pairs, link, all_modems, settings, now)
+        evaluate_pairs(pairs, link, all_modems, settings, now, lab.topology)
         for pair in pairs:
             # Больше 0 — модемы остались настроенными после прошлой группы.
             pair.start_percent = pair.progress_percent
@@ -434,7 +445,9 @@ async def last_modem_layout(group_id: int, db: DbSession) -> LabModemLayoutOut:
     for pair in sorted(launch.pairs, key=lambda item: item.position):
         slots = [
             LabModemSlotIn(
-                modem_id=slot.modem_id, student_id=slot.student_id if same_group else None
+                modem_id=slot.modem_id,
+                student_id=slot.student_id if same_group else None,
+                role=slot.role,  # type: ignore[arg-type]
             )
             for slot in sorted(pair.modems, key=lambda item: item.position)
             if slot.modem_id is not None

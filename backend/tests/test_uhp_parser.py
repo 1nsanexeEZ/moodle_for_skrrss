@@ -167,6 +167,82 @@ async def test_client_reads_snapshot_only_from_read_only_pages():
     assert "/z" not in requested
 
 
+CEL_FIXTURES = Path(__file__).parent / "fixtures" / "cel20x"
+
+
+async def test_cel20x_firmware_3_8_snapshot():
+    """CEL-20X 3.8.1.40: другая модель, колонка RIP в маршрутах, скрытый флажок Demodulator 1."""
+
+    def modem(request: httpx.Request) -> httpx.Response:
+        name = request.url.raw_path.decode().lstrip("/").replace("?da=", "_")
+        return httpx.Response(200, text=(CEL_FIXTURES / f"{name}.html").read_text("utf-8"))
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(modem)) as http:
+        snapshot = await UhpClient("http://10.215.17.103", http).read_snapshot()
+
+    overview = snapshot.status.overview
+    assert (overview.model, overview.software_version) == ("CEL-20X", "3.8.1.40")
+    assert overview.serial_number == "20097360"
+    assert snapshot.status.unit.mode == "Star station"
+    assert snapshot.config is not None
+    profile = snapshot.config.active_profile
+    assert profile is not None and profile.number == 2 and profile.mode == "Star station"
+    assert profile.rx.demodulator1_enabled is True
+    tx_map = next(route for route in snapshot.config.routes if route.kind == "tx_map")
+    assert (tx_map.network, tx_map.svlan, tx_map.priority) == ("192.168.2.0 /24", 14, "P1L")
+    assert tx_map.title == ""
+
+
+def fixture_modem(folder: str) -> httpx.MockTransport:
+    """Модем из фикстур: `/cr3?da=1` → cr3_1.html, `/cq3?da=1&dA=0` → cq3_1_rc0.html."""
+    root = Path(__file__).parent / "fixtures" / folder
+    requested: list[str] = []
+
+    def modem(request: httpx.Request) -> httpx.Response:
+        path = request.url.raw_path.decode()
+        requested.append(path)
+        name = path.lstrip("/").replace("?da=", "_").replace("&dA=", "_rc")
+        return httpx.Response(200, text=(root / f"{name}.html").read_text("utf-8"))
+
+    transport = httpx.MockTransport(modem)
+    transport.requested = requested  # type: ignore[attr-defined]
+    return transport
+
+
+async def test_cel20x_dama_hub_tabs_with_return_channels():
+    transport = fixture_modem("cel20x_dama_hub")
+    async with httpx.AsyncClient(transport=transport) as http:
+        client = UhpClient("http://10.215.17.104", http)
+        status = await client.read_status()
+        profile = await client._profile(http, 1)
+
+    assert status.demodulator.lnb_power is True  # «LNB-pwr: 18V»
+    assert (profile.mode, profile.valid, profile.autorun) == ("DAMA hub", False, False)
+    assert profile.tx is not None and profile.tx.frequency_khz == 950_000
+    assert profile.modulator is not None and profile.modulator.tx_on is False
+    first, second = profile.return_channels
+    assert (first.index, second.index) == (0, 1)
+    assert (first.station_number, first.serial_number, first.tx_mode_on) == (0, 0, False)
+    assert (second.frequency_khz, second.symbol_rate_ksps) == (950_300, 300)
+    assert "/cq3?da=1&dA=1" in transport.requested  # type: ignore[attr-defined]
+    assert set(transport.requested) <= READ_ONLY_PATHS  # type: ignore[attr-defined]
+
+
+async def test_cel20x_dama_station_has_no_tx_tabs():
+    transport = fixture_modem("cel20x_dama_station")
+    async with httpx.AsyncClient(transport=transport) as http:
+        snapshot = await UhpClient("http://10.215.17.104", http).read_snapshot()
+
+    assert snapshot.status.unit.state == "No RX"
+    assert snapshot.config is not None
+    profile = snapshot.config.active_profile
+    assert profile is not None and profile.mode == "DAMA station"
+    assert (profile.rx.frequency_khz, profile.rx.symbol_rate_ksps) == (3_769_000, 9000)
+    assert profile.tx is None and profile.modulator is None and profile.return_channels == []
+    # Станции не открывают вкладки передачи: у DAMA station их нет.
+    assert not any(path.startswith(("/ct3", "/cm3", "/cq3")) for path in transport.requested)  # type: ignore[attr-defined]
+
+
 async def test_client_refuses_pages_outside_allowlist():
     client = UhpClient("http://10.0.1.191", httpx.AsyncClient())
     with pytest.raises(ValueError):

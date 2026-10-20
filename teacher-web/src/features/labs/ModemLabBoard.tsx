@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils"
 
 import type { LabLaunch } from "./api"
 import { LabGradesDialog } from "./LabGradesDialog"
+import { RoleBadge } from "./modem-setup/RoleBadge"
 
 type Pair = LabLaunch["pairs"][number]
 type Stage = Schemas["ProgressStage"]
@@ -313,6 +314,7 @@ function ModemTile({ modem, grade }: { modem: PairModem; grade?: number | null }
           )}
         />
         <span className="truncate text-sm font-medium">{modem.title}</span>
+        {modem.role && <RoleBadge role={modem.role} className="shrink-0" />}
         {modem.web_url && (
           <a
             href={modem.web_url}

@@ -21,7 +21,9 @@ from heimdall_server.uhp.models import (
 )
 from heimdall_server.uhp.pages import (
     CONFIG_PAGES,
+    DEFAULT_TABS,
     LOG_PAGE,
+    MODE_TABS,
     READ_ONLY_PATHS,
     STATUS_PAGES,
     profile_pages,
@@ -89,8 +91,20 @@ class UhpClient:
         )
 
     async def _profile(self, http: httpx.AsyncClient, number: int) -> UhpProfileConfig:
-        pages = {name: await self._get(http, path) for name, path in profile_pages(number).items()}
-        return parser.parse_profile(pages["basic"], pages["rx"], pages["tx"], pages["modulator"])
+        """Basic, а за ней только вкладки, которые есть у профиля в его режиме."""
+        paths = profile_pages(number)
+        basic = await self._get(http, paths["basic"])
+        mode = parser.parse_profile_mode(basic)
+        pages = {
+            tab: await self._get(http, paths[tab]) for tab in MODE_TABS.get(mode, DEFAULT_TABS)
+        }
+        return parser.parse_profile(
+            basic,
+            pages["rx"],
+            pages.get("tx"),
+            pages.get("modulator"),
+            [pages[tab] for tab in ("return_channel_1", "return_channel_2") if tab in pages],
+        )
 
     async def _config(self, http: httpx.AsyncClient) -> UhpConfig:
         pages = {name: await self._get(http, path) for name, path in CONFIG_PAGES.items()}

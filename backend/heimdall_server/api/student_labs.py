@@ -38,6 +38,7 @@ async def _pair_modems(db: DbSession, pair_id: int, student_id: int) -> list[Lab
             student_name=slot.student.full_name if slot.student else None,
             # Модем без студента ведёт напарник, а в такой паре студент один — значит, он сам.
             is_yours=slot.student_id in (student_id, None),
+            role=slot.role,  # type: ignore[arg-type]
         )
         for slot in slots
     ]

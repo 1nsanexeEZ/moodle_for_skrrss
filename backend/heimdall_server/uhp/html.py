@@ -39,6 +39,10 @@ class FormFields:
 
     def flag(self, name: str) -> bool:
         value = self.values.get(name)
+        # Флажок, который в этом режиме менять нельзя, прошивка отдаёт скрытым полем: например,
+        # Demodulator 1 у профиля Star station на CEL-20X 3.8 — <input type=hidden name=df value=1>.
+        if isinstance(value, str) and value.strip() in ("0", "1"):
+            return value.strip() == "1"
         if not isinstance(value, bool):
             raise UhpPageError(f"Нет флажка «{name}»")
         return value
