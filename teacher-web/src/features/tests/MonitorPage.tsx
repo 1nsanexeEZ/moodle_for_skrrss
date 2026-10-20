@@ -1,159 +1,81 @@
 import {
-  AlertTriangle,
   CheckCircle2,
   CircleDashed,
-  Clock,
+  Drama,
   Loader2,
-  Play,
+  Minimize2,
+  Projector,
   Square,
-  TimerReset,
 } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { useParams } from "react-router"
 import { toast } from "sonner"
 
 import { ConfirmDialog } from "@/components/ConfirmDialog"
-import { GradeBadge } from "@/components/GradeBadge"
 import { PageHeader } from "@/components/PageHeader"
 import { InlineLoader } from "@/components/StatusScreens"
 import { Button } from "@/components/ui/button"
 import { DisciplineMismatchNotice } from "@/features/disciplines/DisciplineMismatchNotice"
 import { DisciplineTag } from "@/features/disciplines/DisciplineTag"
 import { errorText } from "@/lib/api/client"
-import { pluralize } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 import {
-  useAddTime,
   useCloseSession,
-  useContinueAttempt,
   useFinishAttempt,
   useMonitor,
   type AttemptBrief,
+  type TestSessionMonitor,
 } from "./api"
-import { ATTEMPT_STATUS_LABELS, remaining } from "./shared"
+import { MonitorBoard } from "./MonitorBoard"
+import { splitAttempts } from "./shared"
 
-const STATUS_META: Record<
-  AttemptBrief["status"],
-  { icon: typeof CheckCircle2; className: string }
-> = {
-  in_progress: { icon: Loader2, className: "text-primary" },
-  locked: { icon: AlertTriangle, className: "text-destructive" },
-  submitted: { icon: CheckCircle2, className: "text-success" },
-  timed_out: { icon: Clock, className: "text-warning" },
-  annulled: { icon: Square, className: "text-destructive" },
-}
+/**
+ * Режим «На проектор»: дашборд поверх всего интерфейса и, если браузер разрешит, во весь
+ * экран. Выход — кнопкой или Esc (в полноэкранном режиме Esc сначала обрабатывает браузер,
+ * поэтому слушаем и fullscreenchange).
+ */
+function useProjector(paused: boolean) {
+  const [on, setOn] = useState(false)
 
-/** Тикаем раз в секунду, чтобы оставшееся время на карточках шло вживую. */
-function useNow() {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(id)
+  const enter = useCallback(() => {
+    setOn(true)
+    document.documentElement.requestFullscreen?.().catch(() => {})
   }, [])
-  return now
-}
 
-function AttemptCard({ attempt, sessionId }: { attempt: AttemptBrief; sessionId: number }) {
-  const now = useNow()
-  const continueAttempt = useContinueAttempt()
-  const finishAttempt = useFinishAttempt()
-  const addTime = useAddTime()
-  const meta = STATUS_META[attempt.status]
-  const Icon = meta.icon
-  const locked = attempt.status === "locked"
-  const active = attempt.status === "in_progress" || locked
-  const done = attempt.status === "submitted" || attempt.status === "timed_out"
+  const exit = useCallback(() => {
+    setOn(false)
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
+  }, [])
 
-  return (
-    <div
-      className={cn(
-        "rounded-2xl border bg-card p-4 shadow-xs transition-colors",
-        locked && "animate-pulse border-destructive/60 bg-destructive/5",
-      )}
-    >
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="truncate font-medium">{attempt.student_name}</div>
-          <div className={cn("mt-0.5 flex items-center gap-1.5 text-xs", meta.className)}>
-            <Icon className={cn("size-3.5", attempt.status === "in_progress" && "animate-spin")} />
-            {ATTEMPT_STATUS_LABELS[attempt.status]}
-            {locked && attempt.last_event && (
-              <span className="text-destructive">· {attempt.last_event}</span>
-            )}
-          </div>
-        </div>
-        {done || attempt.status === "annulled" ? (
-          <GradeBadge value={attempt.grade} size="md" />
-        ) : (
-          <span className="font-mono text-sm text-muted-foreground tabular">
-            {remaining(attempt.deadline_at, now)}
-          </span>
-        )}
-      </div>
+  useEffect(() => {
+    if (!on) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !paused) exit()
+    }
+    const onFullscreen = () => {
+      if (!document.fullscreenElement) setOn(false)
+    }
+    const overflow = document.body.style.overflow
+    document.body.style.overflow = "hidden"
+    window.addEventListener("keydown", onKey)
+    document.addEventListener("fullscreenchange", onFullscreen)
+    return () => {
+      document.body.style.overflow = overflow
+      window.removeEventListener("keydown", onKey)
+      document.removeEventListener("fullscreenchange", onFullscreen)
+    }
+  }, [on, paused, exit])
 
-      <div className="mt-2 text-xs text-muted-foreground">
-        Отвечено: {attempt.answered}
-        {attempt.max_score != null && attempt.score != null && (
-          <>
-            {" "}
-            · {attempt.score}/{attempt.max_score} баллов
-          </>
-        )}
-      </div>
-
-      {locked && (
-        <div className="mt-3 flex gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            className="flex-1"
-            disabled={continueAttempt.isPending}
-            onClick={() =>
-              continueAttempt.mutate(
-                { attemptId: attempt.id, sessionId },
-                { onError: (e) => toast.error(errorText(e)) },
-              )
-            }
-          >
-            <Play />
-            Продолжить
-          </Button>
-          <Button
-            size="sm"
-            variant="destructive"
-            className="flex-1"
-            disabled={finishAttempt.isPending}
-            onClick={() =>
-              finishAttempt.mutate(
-                { attemptId: attempt.id, sessionId },
-                {
-                  onSuccess: () => toast.success("Попытка аннулирована (оценка 2)"),
-                  onError: (e) => toast.error(errorText(e)),
-                },
-              )
-            }
-          >
-            <Square />
-            Завершить
-          </Button>
-        </div>
-      )}
-
-      {active && !locked && (
-        <Button
-          size="sm"
-          variant="ghost"
-          className="mt-2 h-7 text-xs text-muted-foreground"
-          disabled={addTime.isPending}
-          onClick={() => addTime.mutate({ attemptId: attempt.id, seconds: 300, sessionId })}
-        >
-          <TimerReset className="size-3.5" />
-          +5 минут
-        </Button>
-      )}
-    </div>
+  // Ушли со страницы прямо из проектора — не оставляем браузер во весь экран.
+  useEffect(
+    () => () => {
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
+    },
+    [],
   )
+
+  return { on, enter, exit }
 }
 
 export function MonitorPage() {
@@ -161,64 +83,104 @@ export function MonitorPage() {
   const sessionId = Number(params.sessionId)
   const { data, isPending } = useMonitor(sessionId)
   const closeSession = useCloseSession()
+  const finishAttempt = useFinishAttempt()
   const [closing, setClosing] = useState(false)
+  const [annulTarget, setAnnulTarget] = useState<AttemptBrief | null>(null)
+  const projector = useProjector(closing || annulTarget !== null)
 
   if (isPending || !data) return <InlineLoader />
 
-  const attempts = data.attempts
-  const writing = attempts.filter((a) => a.status === "in_progress").length
-  const locked = attempts.filter((a) => a.status === "locked").length
-  const finished = attempts.filter((a) =>
-    ["submitted", "timed_out", "annulled"].includes(a.status),
-  ).length
-  const notStarted = data.student_total - attempts.length
   const isOpen = data.status === "open"
+  const board = (
+    <MonitorBoard
+      attempts={data.attempts}
+      sessionId={sessionId}
+      onAnnul={setAnnulTarget}
+      projector={projector.on}
+    />
+  )
 
   return (
     <>
-      <PageHeader
-        back={{ to: "/tests/sessions", label: "К запускам" }}
-        title={data.test_title}
-        tag={<DisciplineTag discipline={data.discipline} />}
-        description={`Группа ${data.group_name} · ${isOpen ? "идёт" : "завершён"}`}
-        actions={
-          isOpen && (
-            <Button variant="destructive" onClick={() => setClosing(true)}>
-              <Square />
-              Завершить тест
-            </Button>
-          )
-        }
-      />
-
-      <DisciplineMismatchNotice discipline={data.discipline} />
-
-      <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label="Пишут" value={writing} className="text-primary" icon={Loader2} />
-        <Stat label="Нарушения" value={locked} className="text-destructive" icon={AlertTriangle} />
-        <Stat label="Завершили" value={finished} className="text-success" icon={CheckCircle2} />
-        <Stat
-          label="Не начали"
-          value={Math.max(0, notStarted)}
-          className="text-muted-foreground"
-          icon={CircleDashed}
-        />
-      </div>
-
-      {attempts.length === 0 ? (
-        <div className="rounded-2xl border border-dashed py-14 text-center text-sm text-muted-foreground">
-          Ещё никто не начал тест. Карточки студентов появятся здесь по мере подключения.
-          <div className="mt-1">
-            В группе {pluralize(data.student_total, ["студент", "студента", "студентов"])}.
+      {projector.on ? (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-background">
+          <div className="mx-auto flex w-full max-w-[110rem] flex-col gap-5 p-4 sm:p-6 xl:p-8">
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+              <div className="min-w-0">
+                <h1 className="truncate text-2xl font-semibold tracking-tight xl:text-3xl">
+                  {data.test_title}
+                </h1>
+                <p className="text-sm text-muted-foreground">
+                  Группа {data.group_name} · {isOpen ? "идёт" : "завершён"}
+                </p>
+              </div>
+              <Counters data={data} compact className="ml-auto" />
+              <Button variant="outline" onClick={projector.exit}>
+                <Minimize2 />
+                Выйти
+                <kbd className="rounded border bg-muted px-1 font-mono text-[10px] text-muted-foreground">
+                  Esc
+                </kbd>
+              </Button>
+            </div>
+            {board}
           </div>
         </div>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {attempts.map((attempt) => (
-            <AttemptCard key={attempt.id} attempt={attempt} sessionId={sessionId} />
-          ))}
-        </div>
+        <>
+          <PageHeader
+            back={{ to: "/tests/sessions", label: "К запускам" }}
+            title={data.test_title}
+            tag={<DisciplineTag discipline={data.discipline} />}
+            description={`Группа ${data.group_name} · ${isOpen ? "идёт" : "завершён"}`}
+            actions={
+              <>
+                <Button variant="outline" onClick={projector.enter}>
+                  <Projector />
+                  На проектор
+                </Button>
+                {isOpen && (
+                  <Button variant="destructive" onClick={() => setClosing(true)}>
+                    <Square />
+                    Завершить тест
+                  </Button>
+                )}
+              </>
+            }
+          />
+
+          <DisciplineMismatchNotice discipline={data.discipline} />
+
+          <Counters data={data} className="mb-6" />
+          {board}
+        </>
       )}
+
+      <ConfirmDialog
+        open={annulTarget !== null}
+        onOpenChange={(open) => !open && setAnnulTarget(null)}
+        title="Аннулировать попытку?"
+        description={
+          annulTarget &&
+          `${annulTarget.student_name} получит оценку 2 за тест, продолжить попытку будет нельзя.`
+        }
+        confirmLabel="Аннулировать"
+        destructive
+        pending={finishAttempt.isPending}
+        onConfirm={() =>
+          annulTarget &&
+          finishAttempt.mutate(
+            { attemptId: annulTarget.id, sessionId },
+            {
+              onSuccess: () => {
+                toast.success("Попытка аннулирована (оценка 2)")
+                setAnnulTarget(null)
+              },
+              onError: (e) => toast.error(errorText(e)),
+            },
+          )
+        }
+      />
 
       <ConfirmDialog
         open={closing}
@@ -242,24 +204,75 @@ export function MonitorPage() {
   )
 }
 
+function Counters({
+  data,
+  compact = false,
+  className,
+}: {
+  data: TestSessionMonitor
+  compact?: boolean
+  className?: string
+}) {
+  const { writing, caught, finished } = splitAttempts(data.attempts)
+  const notStarted = Math.max(0, data.student_total - data.attempts.length)
+  return (
+    <div className={cn("grid grid-cols-2 gap-3 sm:grid-cols-4", className)}>
+      <Stat
+        label="Пишут"
+        value={writing.length}
+        className="text-primary"
+        icon={Loader2}
+        compact={compact}
+      />
+      <Stat
+        label="Спалились"
+        value={caught.length}
+        className="text-destructive"
+        icon={Drama}
+        compact={compact}
+      />
+      <Stat
+        label="Сдали"
+        value={finished.length}
+        className="text-success"
+        icon={CheckCircle2}
+        compact={compact}
+      />
+      <Stat
+        label="Не начали"
+        value={notStarted}
+        className="text-muted-foreground"
+        icon={CircleDashed}
+        compact={compact}
+      />
+    </div>
+  )
+}
+
 function Stat({
   label,
   value,
   className,
   icon: Icon,
+  compact,
 }: {
   label: string
   value: number
   className: string
   icon: typeof CheckCircle2
+  compact: boolean
 }) {
   return (
-    <div className="rounded-2xl border bg-card p-4 shadow-xs">
-      <div className="flex items-center justify-between">
+    <div className={cn("rounded-2xl border bg-card shadow-xs", compact ? "px-4 py-2" : "p-4")}>
+      <div className="flex items-center justify-between gap-3">
         <span className="text-xs text-muted-foreground">{label}</span>
         <Icon className={cn("size-4", className)} />
       </div>
-      <div className={cn("mt-1 text-2xl font-semibold tabular", className)}>{value}</div>
+      <div
+        className={cn("font-semibold tabular", compact ? "text-xl" : "mt-1 text-2xl", className)}
+      >
+        {value}
+      </div>
     </div>
   )
 }

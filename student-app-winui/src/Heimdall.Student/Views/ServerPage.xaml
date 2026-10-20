@@ -1,0 +1,108 @@
+<Page
+    x:Class="Heimdall.Student.Views.ServerPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:views="using:Heimdall.Student.Views"
+    Background="Transparent">
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <Grid>
+        <StackPanel
+            MaxWidth="{StaticResource FormMaxWidth}"
+            Margin="24,16,24,32"
+            HorizontalAlignment="Stretch"
+            VerticalAlignment="Center"
+            Spacing="{StaticResource SpacingXL}">
+            <StackPanel HorizontalAlignment="Center" Spacing="{StaticResource SpacingM}">
+                <Border
+                    Width="64"
+                    Height="64"
+                    HorizontalAlignment="Center"
+                    Background="{ThemeResource BrandTileBrush}"
+                    CornerRadius="16">
+                    <Image Width="44" Height="44" Source="{x:Bind views:UiHelpers.BrandIcon}" />
+                </Border>
+                <TextBlock
+                    HorizontalAlignment="Center"
+                    Style="{StaticResource TitleTextBlockStyle}"
+                    Text="Heimdall" />
+                <TextBlock
+                    HorizontalAlignment="Center"
+                    Style="{StaticResource SecondaryTextStyle}"
+                    Text="Приложение студента учебного центра" />
+            </StackPanel>
+
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel Spacing="{StaticResource SpacingL}">
+                    <StackPanel Spacing="4">
+                        <TextBlock Style="{StaticResource SectionTitleStyle}" Text="Подключение к серверу" />
+                        <TextBlock
+                            Style="{StaticResource SecondaryTextStyle}"
+                            Text="Введите адрес сервера учебного центра или найдите его в локальной сети." />
+                    </StackPanel>
+
+                    <Grid ColumnSpacing="{StaticResource SpacingM}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="96" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox
+                            x:Name="HostTextBox"
+                            AutomationProperties.Name="Адрес сервера"
+                            Header="Адрес сервера"
+                            KeyDown="Field_KeyDown"
+                            PlaceholderText="192.168.1.20" />
+                        <TextBox
+                            x:Name="PortTextBox"
+                            Grid.Column="1"
+                            AutomationProperties.Name="Порт сервера"
+                            Header="Порт"
+                            KeyDown="Field_KeyDown"
+                            PlaceholderText="8000"
+                            Text="8000" />
+                    </Grid>
+
+                    <StackPanel Spacing="{StaticResource SpacingS}">
+                        <Button
+                            Click="ConnectButton_Click"
+                            Content="Подключиться"
+                            IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                            Style="{StaticResource FormAccentButtonStyle}" />
+                        <Button
+                            Click="DiscoverButton_Click"
+                            IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                            Style="{StaticResource FormButtonStyle}">
+                            <StackPanel Orientation="Horizontal" Spacing="{StaticResource SpacingS}">
+                                <FontIcon FontSize="14" Glyph="&#xE721;" />
+                                <TextBlock Text="Найти сервер в сети" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+
+                    <ProgressBar
+                        IsIndeterminate="True"
+                        Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
+                    <InfoBar
+                        IsClosable="False"
+                        IsOpen="True"
+                        Message="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
+                        Severity="{x:Bind ViewModel.StatusSeverity, Mode=OneWay}" />
+                </StackPanel>
+            </Border>
+
+            <StackPanel
+                HorizontalAlignment="Center"
+                Orientation="Horizontal"
+                Spacing="{StaticResource SpacingS}">
+                <FontIcon
+                    FontSize="14"
+                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                    Glyph="&#xE72E;" />
+                <TextBlock
+                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Text="Сессия студента хранится только в памяти приложения" />
+            </StackPanel>
+        </StackPanel>
+        </Grid>
+    </ScrollViewer>
+</Page>

@@ -950,6 +950,8 @@ export interface components {
             grade: number | null;
             /** Answered */
             answered: number;
+            /** Question Count */
+            question_count: number;
             /**
              * Deadline At
              * Format: date-time
@@ -959,6 +961,10 @@ export interface components {
             finished_at: string | null;
             /** Last Event */
             last_event: string | null;
+            /** Violations */
+            violations: number;
+            /** First Violation At */
+            first_violation_at: string | null;
         };
         /** AttemptState */
         AttemptState: {
