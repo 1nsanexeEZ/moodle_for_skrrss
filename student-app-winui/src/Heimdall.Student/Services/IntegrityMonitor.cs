@@ -15,25 +15,31 @@ public sealed record IntegrityViolation(string Type, string Description);
 /// <list type="bullet">
 /// <item>события шлются только пока монитор взведён и попытка в статусе <c>in_progress</c>;</item>
 /// <item>сразу после взведения есть короткий период, пока окно переходит в полноэкранный режим;</item>
+/// <item>нарушение засчитывается, только если окно остаётся в нём дольше
+/// <c>confirmDelay</c>: кратковременное «мигание» фокуса при смене режима окна не считается;</item>
 /// <item>одно событие на эпизод: эпизод заканчивается, когда окно снова активно, развёрнуто
 /// и в полноэкранном режиме, либо когда преподаватель разблокировал попытку;</item>
 /// <item>пока предыдущее событие не доставлено, новое не шлётся; при ошибке доставки
 /// следующая проверка состояния пробует снова.</item>
 /// </list>
 /// </remarks>
-public sealed class IntegrityMonitor(Func<DateTimeOffset> clock, TimeSpan armingGrace)
+public sealed class IntegrityMonitor(
+    Func<DateTimeOffset> clock,
+    TimeSpan armingGrace,
+    TimeSpan confirmDelay)
 {
   public const string FocusLost = "focus_lost";
   public const string Minimized = "minimized";
   public const string FullScreenExit = "fullscreen_exit";
 
   private DateTimeOffset _armedAt;
+  private DateTimeOffset? _abnormalSince;
   private string? _attemptStatus;
   private bool _episodeOpen;
   private bool _reportInFlight;
 
   public IntegrityMonitor()
-      : this(() => DateTimeOffset.UtcNow, TimeSpan.FromSeconds(1.5))
+      : this(() => DateTimeOffset.UtcNow, TimeSpan.FromSeconds(1.5), TimeSpan.FromMilliseconds(400))
   {
   }
 
@@ -50,12 +56,14 @@ public sealed class IntegrityMonitor(Func<DateTimeOffset> clock, TimeSpan arming
 
     IsArmed = true;
     _armedAt = clock();
+    _abnormalSince = null;
     _episodeOpen = false;
   }
 
   public void Disarm()
   {
     IsArmed = false;
+    _abnormalSince = null;
     _episodeOpen = false;
   }
 
@@ -66,6 +74,7 @@ public sealed class IntegrityMonitor(Func<DateTimeOffset> clock, TimeSpan arming
     if (_attemptStatus == "locked" && status == "in_progress")
     {
       _episodeOpen = false;
+      _abnormalSince = null;
     }
 
     _attemptStatus = status;
@@ -77,12 +86,16 @@ public sealed class IntegrityMonitor(Func<DateTimeOffset> clock, TimeSpan arming
     if (violation is null)
     {
       _episodeOpen = false;
+      _abnormalSince = null;
       return null;
     }
 
+    var now = clock();
+    _abnormalSince ??= now;
     if (!IsArmed ||
         _attemptStatus != "in_progress" ||
-        clock() - _armedAt < armingGrace ||
+        now - _armedAt < armingGrace ||
+        now - _abnormalSince.Value < confirmDelay ||
         _episodeOpen ||
         _reportInFlight)
     {

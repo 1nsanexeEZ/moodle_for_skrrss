@@ -14,7 +14,7 @@ public sealed class IntegrityMonitorTests
 
   private IntegrityMonitor CreateArmedMonitor()
   {
-    var monitor = new IntegrityMonitor(() => _now, TimeSpan.FromSeconds(2));
+    var monitor = new IntegrityMonitor(() => _now, TimeSpan.FromSeconds(2), TimeSpan.Zero);
     monitor.UpdateAttemptStatus("in_progress");
     monitor.Arm();
     _now += TimeSpan.FromSeconds(3);
@@ -134,7 +134,7 @@ public sealed class IntegrityMonitorTests
   [Fact]
   public void Ignores_window_changes_during_arming_grace_period()
   {
-    var monitor = new IntegrityMonitor(() => _now, TimeSpan.FromSeconds(2));
+    var monitor = new IntegrityMonitor(() => _now, TimeSpan.FromSeconds(2), TimeSpan.Zero);
     monitor.UpdateAttemptStatus("in_progress");
     monitor.Arm();
 
@@ -142,6 +142,39 @@ public sealed class IntegrityMonitorTests
 
     _now += TimeSpan.FromSeconds(2);
     Assert.Equal(IntegrityMonitor.FullScreenExit, monitor.Evaluate(Windowed)?.Type);
+  }
+
+  [Fact]
+  public void Short_focus_flicker_is_not_a_violation()
+  {
+    var monitor = new IntegrityMonitor(() => _now, TimeSpan.Zero, TimeSpan.FromMilliseconds(400));
+    monitor.UpdateAttemptStatus("in_progress");
+    monitor.Arm();
+
+    Assert.Null(monitor.Evaluate(Unfocused));
+    _now += TimeSpan.FromMilliseconds(150);
+    Assert.Null(monitor.Evaluate(Normal));
+    _now += TimeSpan.FromMilliseconds(300);
+    Assert.Null(monitor.Evaluate(Unfocused));
+    _now += TimeSpan.FromMilliseconds(300);
+
+    Assert.Null(monitor.Evaluate(Unfocused));
+    Assert.False(monitor.IsReportInFlight);
+  }
+
+  [Fact]
+  public void Lasting_focus_loss_is_reported_after_confirmation_delay()
+  {
+    var monitor = new IntegrityMonitor(() => _now, TimeSpan.Zero, TimeSpan.FromMilliseconds(400));
+    monitor.UpdateAttemptStatus("in_progress");
+    monitor.Arm();
+
+    Assert.Null(monitor.Evaluate(Unfocused));
+    _now += TimeSpan.FromMilliseconds(250);
+    Assert.Null(monitor.Evaluate(Unfocused));
+    _now += TimeSpan.FromMilliseconds(250);
+
+    Assert.Equal(IntegrityMonitor.FocusLost, monitor.Evaluate(Unfocused)?.Type);
   }
 
   [Theory]
