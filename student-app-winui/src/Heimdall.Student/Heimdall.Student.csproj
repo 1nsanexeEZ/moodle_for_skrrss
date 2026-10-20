@@ -39,8 +39,8 @@
 
   <Target Name="CopyWinUIXamlResourcesToPublishDirectory" AfterTargets="Publish">
     <ItemGroup>
-      <WinUIXamlResource Include="$(TargetDir)App.xbf;$(TargetDir)MainWindow.xbf;$(TargetDir)$(AssemblyName).pri" />
+      <WinUIXamlResource Include="$(TargetDir)**\*.xbf;$(TargetDir)$(AssemblyName).pri" Exclude="$(PublishDir)**" />
     </ItemGroup>
-    <Copy SourceFiles="@(WinUIXamlResource)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(WinUIXamlResource)" DestinationFiles="@(WinUIXamlResource->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
   </Target>
 </Project>

@@ -11,5 +11,6 @@
     <Compile Include="..\Heimdall.Student\Models\*.cs" Link="Models\%(Filename)%(Extension)" />
     <Compile Include="..\Heimdall.Student\Services\HeimdallApiClient.cs" Link="Services\HeimdallApiClient.cs" />
     <Compile Include="..\Heimdall.Student\Services\ServerDiscovery.cs" Link="Services\ServerDiscovery.cs" />
+    <Compile Include="..\Heimdall.Student\Services\IntegrityMonitor.cs" Link="Services\IntegrityMonitor.cs" />
   </ItemGroup>
 </Project>

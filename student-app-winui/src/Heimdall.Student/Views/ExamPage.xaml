@@ -1,0 +1,340 @@
+<Page
+    x:Class="Heimdall.Student.Views.ExamPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:views="using:Heimdall.Student.Views"
+    Background="{ThemeResource ExamCanvasBrush}">
+    <Grid>
+        <!-- Прохождение теста -->
+        <Grid x:Name="QuestionArea" Visibility="{x:Bind views:UiHelpers.CollapsedWhen(ViewModel.IsAttemptFinished), Mode=OneWay}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Верхняя панель: тест, прогресс, сохранение, таймер -->
+            <Border
+                Background="{ThemeResource LayerFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="0,0,0,1">
+                <Grid>
+                    <Grid
+                        Padding="32,14"
+                        ColumnSpacing="{StaticResource SpacingXL}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Spacing="2">
+                            <TextBlock
+                                Style="{StaticResource BodyStrongTextBlockStyle}"
+                                FontSize="16"
+                                Text="{x:Bind ViewModel.AttemptHeading, Mode=OneWay}"
+                                TextTrimming="CharacterEllipsis" />
+                            <TextBlock
+                                Style="{StaticResource CaptionTextBlockStyle}"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Text="{x:Bind ViewModel.AnsweredText, Mode=OneWay}" />
+                        </StackPanel>
+                        <StackPanel
+                            x:Name="SaveStatePanel"
+                            Grid.Column="1"
+                            VerticalAlignment="Center"
+                            Orientation="Horizontal"
+                            Spacing="{StaticResource SpacingS}">
+                            <ProgressRing
+                                Width="16"
+                                Height="16"
+                                IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}"
+                                Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
+                            <FontIcon
+                                FontSize="14"
+                                Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                Glyph="&#xE783;"
+                                Visibility="{x:Bind ViewModel.HasError, Mode=OneWay}" />
+                            <TextBlock
+                                x:Name="SaveStateText"
+                                MaxWidth="320"
+                                VerticalAlignment="Center"
+                                Style="{StaticResource CaptionTextBlockStyle}"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
+                                TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <Border
+                            Grid.Column="2"
+                            MinWidth="96"
+                            Padding="14,6"
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="Оставшееся время"
+                            Background="{x:Bind views:UiHelpers.TimerBackground(ViewModel.IsTimeLow), Mode=OneWay}"
+                            CornerRadius="{StaticResource OverlayCornerRadius}">
+                            <StackPanel
+                                HorizontalAlignment="Center"
+                                Orientation="Horizontal"
+                                Spacing="{StaticResource SpacingS}">
+                                <FontIcon
+                                    FontSize="16"
+                                    Foreground="{x:Bind views:UiHelpers.TimerForeground(ViewModel.IsTimeLow), Mode=OneWay}"
+                                    Glyph="&#xE916;" />
+                                <TextBlock
+                                    FontFamily="Segoe UI Variable Display"
+                                    FontSize="20"
+                                    FontWeight="SemiBold"
+                                    Foreground="{x:Bind views:UiHelpers.TimerForeground(ViewModel.IsTimeLow), Mode=OneWay}"
+                                    Text="{x:Bind ViewModel.TimeRemainingText, Mode=OneWay}" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                    <ProgressBar
+                        VerticalAlignment="Bottom"
+                        AutomationProperties.Name="Прогресс ответов"
+                        Maximum="100"
+                        Value="{x:Bind ViewModel.AnsweredPercent, Mode=OneWay}" />
+                </Grid>
+            </Border>
+
+            <!-- Вопрос по центру -->
+            <ScrollViewer
+                x:Name="QuestionScroller"
+                Grid.Row="1"
+                HorizontalScrollBarVisibility="Disabled"
+                VerticalScrollBarVisibility="Auto">
+                <!-- Обёртка нужна: ScrollViewer смещает дочерний элемент с MaxWidth от центра. -->
+                <Grid>
+                <StackPanel
+                    MaxWidth="{StaticResource QuestionMaxWidth}"
+                    Margin="32,28,32,32"
+                    Spacing="{StaticResource SpacingL}">
+                    <VariableSizedWrapGrid
+                        x:Name="QuestionNavigator"
+                        HorizontalAlignment="Center"
+                        ItemHeight="44"
+                        ItemWidth="44"
+                        Orientation="Horizontal" />
+
+                    <Border Padding="32,28" Style="{StaticResource CardStyle}">
+                        <StackPanel Spacing="{StaticResource SpacingL}">
+                            <StackPanel Spacing="{StaticResource SpacingS}">
+                                <TextBlock
+                                    Style="{StaticResource OverlineTextStyle}"
+                                    Text="{x:Bind ViewModel.ActiveQuestionPointsText, Mode=OneWay}" />
+                                <TextBlock
+                                    FontSize="22"
+                                    FontWeight="SemiBold"
+                                    LineHeight="30"
+                                    IsTextSelectionEnabled="False"
+                                    Text="{x:Bind ViewModel.ActiveQuestionText, Mode=OneWay}"
+                                    TextWrapping="Wrap" />
+                                <TextBlock
+                                    Style="{StaticResource SecondaryTextStyle}"
+                                    Text="{x:Bind ViewModel.ActiveQuestionHint, Mode=OneWay}" />
+                            </StackPanel>
+                            <StackPanel x:Name="AnswerOptionsPanel" Spacing="{StaticResource SpacingS}" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+                </Grid>
+            </ScrollViewer>
+
+            <!-- Нижняя панель навигации -->
+            <Border
+                Grid.Row="2"
+                Background="{ThemeResource LayerFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="0,1,0,0">
+                <Grid
+                    MaxWidth="{StaticResource QuestionMaxWidth}"
+                    Margin="32,14"
+                    ColumnSpacing="{StaticResource SpacingS}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Button
+                        MinWidth="112"
+                        MinHeight="40"
+                        AutomationProperties.Name="Назад"
+                        Click="PreviousQuestionButton_Click"
+                        IsEnabled="{x:Bind ViewModel.CanGoBack, Mode=OneWay}">
+                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource SpacingS}">
+                            <FontIcon FontSize="12" Glyph="&#xE76B;" />
+                            <TextBlock Text="Назад" />
+                        </StackPanel>
+                    </Button>
+                    <Button
+                        Grid.Column="2"
+                        MinHeight="40"
+                        AutomationProperties.Name="Сохранить ответ"
+                        Click="SaveAnswerButton_Click"
+                        Content="Сохранить"
+                        IsEnabled="{x:Bind ViewModel.IsAnswerEntryEnabled, Mode=OneWay}"
+                        Style="{StaticResource SubtleButtonStyle}" />
+                    <Button
+                        Grid.Column="3"
+                        MinWidth="112"
+                        MinHeight="40"
+                        AutomationProperties.Name="Далее"
+                        Click="NextQuestionButton_Click"
+                        IsEnabled="{x:Bind ViewModel.CanGoForward, Mode=OneWay}">
+                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource SpacingS}">
+                            <TextBlock Text="Далее" />
+                            <FontIcon FontSize="12" Glyph="&#xE76C;" />
+                        </StackPanel>
+                    </Button>
+                    <Button
+                        Grid.Column="4"
+                        MinWidth="148"
+                        MinHeight="40"
+                        Click="SubmitAttemptButton_Click"
+                        Content="Завершить тест"
+                        IsEnabled="{x:Bind ViewModel.IsAnswerEntryEnabled, Mode=OneWay}"
+                        Style="{StaticResource AccentButtonStyle}" />
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- Блокировка за нарушение: на весь экран, мигает -->
+        <Grid
+            x:Name="LockedOverlay"
+            AutomationProperties.Name="Попытка приостановлена"
+            Background="#FFB91C1C"
+            Visibility="{x:Bind ViewModel.IsAttemptLocked, Mode=OneWay}">
+            <StackPanel
+                MaxWidth="900"
+                Margin="48"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Spacing="{StaticResource SpacingXL}">
+                <FontIcon
+                    FontSize="72"
+                    Foreground="White"
+                    Glyph="&#xE7BA;" />
+                <TextBlock
+                    x:Name="LockedHeadline"
+                    FontSize="52"
+                    FontWeight="Black"
+                    Foreground="White"
+                    Text="НЕ УМЕЕШЬ СПИСЫВАТЬ — НЕ ПРОБУЙ!"
+                    TextAlignment="Center"
+                    TextWrapping="Wrap" />
+                <TextBlock
+                    FontSize="24"
+                    FontWeight="SemiBold"
+                    Foreground="White"
+                    Text="Попытка приостановлена. Ожидайте решения преподавателя."
+                    TextAlignment="Center"
+                    TextWrapping="Wrap" />
+                <StackPanel
+                    HorizontalAlignment="Center"
+                    Orientation="Horizontal"
+                    Spacing="{StaticResource SpacingM}">
+                    <ProgressRing
+                        Width="20"
+                        Height="20"
+                        Foreground="White"
+                        IsActive="{x:Bind ViewModel.IsAttemptLocked, Mode=OneWay}" />
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        Foreground="#E6FFFFFF"
+                        Text="Связь с преподавателем активна" />
+                </StackPanel>
+            </StackPanel>
+        </Grid>
+
+        <!-- Результат -->
+        <Grid
+            x:Name="ResultPanel"
+            Background="{ThemeResource ExamCanvasBrush}"
+            Visibility="{x:Bind ViewModel.IsAttemptFinished, Mode=OneWay}">
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <Grid>
+                <Border
+                    MaxWidth="520"
+                    Margin="24"
+                    HorizontalAlignment="Stretch"
+                    VerticalAlignment="Center"
+                    Padding="40,36"
+                    Style="{StaticResource CardStyle}">
+                    <StackPanel Spacing="{StaticResource SpacingL}">
+                        <Border
+                            Width="72"
+                            Height="72"
+                            HorizontalAlignment="Center"
+                            Background="{ThemeResource AccentSoftBrush}"
+                            CornerRadius="36">
+                            <FontIcon
+                                FontSize="32"
+                                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                Glyph="{x:Bind ViewModel.ResultGlyph, Mode=OneWay}" />
+                        </Border>
+                        <StackPanel Spacing="4">
+                            <TextBlock
+                                HorizontalAlignment="Center"
+                                Style="{StaticResource TitleTextBlockStyle}"
+                                Text="{x:Bind ViewModel.ResultTitle, Mode=OneWay}"
+                                TextAlignment="Center" />
+                            <TextBlock
+                                HorizontalAlignment="Center"
+                                Style="{StaticResource SecondaryTextStyle}"
+                                Text="{x:Bind ViewModel.AttemptHeading, Mode=OneWay}"
+                                TextAlignment="Center" />
+                        </StackPanel>
+                        <StackPanel
+                            HorizontalAlignment="Center"
+                            Spacing="0"
+                            Visibility="{x:Bind ViewModel.HasResultGrade, Mode=OneWay}">
+                            <TextBlock
+                                HorizontalAlignment="Center"
+                                Style="{StaticResource CaptionTextBlockStyle}"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Text="Ваша оценка" />
+                            <TextBlock
+                                HorizontalAlignment="Center"
+                                FontSize="64"
+                                FontWeight="SemiBold"
+                                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                Text="{x:Bind ViewModel.ResultGradeText, Mode=OneWay}" />
+                        </StackPanel>
+                        <TextBlock
+                            HorizontalAlignment="Center"
+                            Style="{StaticResource SecondaryTextStyle}"
+                            Text="{x:Bind ViewModel.ResultDetails, Mode=OneWay}"
+                            TextAlignment="Center" />
+                        <Button
+                            Margin="0,8,0,0"
+                            Click="BackToTestsButton_Click"
+                            Content="В личный кабинет"
+                            IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                            Style="{StaticResource FormAccentButtonStyle}" />
+                    </StackPanel>
+                </Border>
+                </Grid>
+            </ScrollViewer>
+        </Grid>
+
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup>
+                <VisualState x:Name="WideState">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="900" />
+                    </VisualState.StateTriggers>
+                </VisualState>
+                <VisualState x:Name="NarrowState">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="0" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="SaveStatePanel.Visibility" Value="Collapsed" />
+                        <Setter Target="LockedHeadline.FontSize" Value="36" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+    </Grid>
+</Page>

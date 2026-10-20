@@ -1,0 +1,111 @@
+<Page
+    x:Class="Heimdall.Student.Views.LoginPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:views="using:Heimdall.Student.Views"
+    Background="Transparent">
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <Grid>
+        <StackPanel
+            MaxWidth="{StaticResource FormMaxWidth}"
+            Margin="24,16,24,32"
+            HorizontalAlignment="Stretch"
+            VerticalAlignment="Center"
+            Spacing="{StaticResource SpacingXL}">
+            <StackPanel HorizontalAlignment="Center" Spacing="{StaticResource SpacingM}">
+                <Border
+                    Width="64"
+                    Height="64"
+                    HorizontalAlignment="Center"
+                    Background="{ThemeResource BrandTileBrush}"
+                    CornerRadius="16">
+                    <Image Width="44" Height="44" Source="{x:Bind views:UiHelpers.BrandIcon}" />
+                </Border>
+                <TextBlock
+                    HorizontalAlignment="Center"
+                    Style="{StaticResource TitleTextBlockStyle}"
+                    Text="Heimdall" />
+                <TextBlock
+                    HorizontalAlignment="Center"
+                    Style="{StaticResource SecondaryTextStyle}"
+                    Text="Приложение студента учебного центра" />
+            </StackPanel>
+
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel Spacing="{StaticResource SpacingL}">
+                    <StackPanel Spacing="4">
+                        <TextBlock Style="{StaticResource SectionTitleStyle}" Text="Вход студента" />
+                        <TextBlock
+                            Style="{StaticResource SecondaryTextStyle}"
+                            Text="Введите данные, выданные преподавателем." />
+                    </StackPanel>
+
+                    <Border
+                        Padding="12,8,4,8"
+                        Background="{ThemeResource AccentSoftBrush}"
+                        CornerRadius="{StaticResource ControlCornerRadius}">
+                        <Grid ColumnSpacing="{StaticResource SpacingS}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon
+                                FontSize="14"
+                                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                Glyph="&#xE73E;" />
+                            <TextBlock
+                                Grid.Column="1"
+                                VerticalAlignment="Center"
+                                TextTrimming="CharacterEllipsis">
+                                <Run Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Сервер" />
+                                <Run FontWeight="SemiBold" Text="{x:Bind ViewModel.ConnectedServerLabel, Mode=OneWay}" />
+                            </TextBlock>
+                            <HyperlinkButton
+                                Grid.Column="2"
+                                Padding="8,4"
+                                Click="ChangeServerButton_Click"
+                                Content="Изменить"
+                                IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}" />
+                        </Grid>
+                    </Border>
+
+                    <TextBox
+                        x:Name="GroupTextBox"
+                        AutomationProperties.Name="Группа"
+                        Header="Группа"
+                        KeyDown="Field_KeyDown"
+                        PlaceholderText="Например, 334" />
+                    <TextBox
+                        x:Name="NameTextBox"
+                        AutomationProperties.Name="ФИО"
+                        Header="ФИО"
+                        KeyDown="Field_KeyDown"
+                        PlaceholderText="Фамилия Имя Отчество" />
+                    <PasswordBox
+                        x:Name="CodePasswordBox"
+                        AutomationProperties.Name="Код доступа"
+                        Header="Код доступа"
+                        KeyDown="Field_KeyDown"
+                        PlaceholderText="Код студента" />
+
+                    <Button
+                        Click="LoginButton_Click"
+                        Content="Войти"
+                        IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                        Style="{StaticResource FormAccentButtonStyle}" />
+
+                    <ProgressBar
+                        IsIndeterminate="True"
+                        Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
+                    <InfoBar
+                        IsClosable="False"
+                        IsOpen="True"
+                        Message="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
+                        Severity="{x:Bind ViewModel.StatusSeverity, Mode=OneWay}" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+        </Grid>
+    </ScrollViewer>
+</Page>

@@ -230,6 +230,33 @@ public sealed class HeimdallApiClientTests
   }
 
   [Fact]
+  public async Task ReportEventAsync_posts_integrity_event_and_reads_locked_attempt()
+  {
+    var handler = new RecordingHandler(request =>
+        request.RequestUri!.AbsolutePath == "/api/student/session"
+            ? JsonResponse(HttpStatusCode.OK, SessionJson)
+            : JsonResponse(HttpStatusCode.OK, AttemptJson.Replace("in_progress", "locked")));
+    using var client = new HeimdallApiClient(BaseAddress, handler);
+    await client.LoginAsync("334", "Иванов Иван Иванович", "AB12");
+
+    var attempt = await client.ReportEventAsync(
+        28,
+        new IntegrityEventRequest(
+            "focus_lost",
+            new Dictionary<string, string> { ["client"] = "student-app-winui" }));
+
+    Assert.Equal("locked", attempt.Status);
+    Assert.Equal(HttpMethod.Post, handler.LastRequest!.Method);
+    Assert.Equal("/api/student/attempts/28/events", handler.LastRequest.RequestUri!.AbsolutePath);
+    Assert.Equal("Bearer", handler.LastAuthorizationScheme);
+    using var body = JsonDocument.Parse(handler.LastRequestBody!);
+    Assert.Equal("focus_lost", body.RootElement.GetProperty("type").GetString());
+    Assert.Equal(
+        "student-app-winui",
+        body.RootElement.GetProperty("details").GetProperty("client").GetString());
+  }
+
+  [Fact]
   public async Task Api_errors_show_backend_detail()
   {
     var handler = new RecordingHandler(_ =>

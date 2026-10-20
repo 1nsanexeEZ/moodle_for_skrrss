@@ -6,11 +6,17 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Heimdall.Student.Models;
 using Heimdall.Student.Services;
-using Microsoft.UI;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Controls;
 
 namespace Heimdall.Student.ViewModels;
+
+public enum AppStage
+{
+    Server,
+    Login,
+    Dashboard,
+    Exam
+}
 
 public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 {
@@ -20,8 +26,6 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private CancellationTokenSource? _operationSource;
     private bool _isBusy;
     private string _statusMessage = "Укажите адрес сервера или найдите его в локальной сети.";
-    private string _heading = "Подключение к серверу";
-    private string _subheading = "Введите адрес сервера вашего учебного центра.";
     private string _host = string.Empty;
     private string _port = "8000";
     private string _connectedServerLabel = string.Empty;
@@ -51,16 +55,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 _attemptDeadlineLocally = value is null
                     ? default
                     : DateTimeOffset.UtcNow + (value.DeadlineAt - value.ServerTime);
-                OnPropertyChanged(nameof(ActiveQuestion));
-                OnPropertyChanged(nameof(ActiveQuestionPointsText));
-                OnPropertyChanged(nameof(QuestionCounter));
-                OnPropertyChanged(nameof(AttemptHeading));
-                OnPropertyChanged(nameof(AttemptStatusMessage));
-                OnPropertyChanged(nameof(TimeRemainingText));
-                OnPropertyChanged(nameof(IsAttemptActive));
-                OnPropertyChanged(nameof(IsAnswerEntryEnabled));
-                OnPropertyChanged(nameof(AttemptStageVisibility));
-                OnPropertyChanged(nameof(AccountStageVisibility));
+                NotifyAttemptChanged();
+                OnPropertyChanged(nameof(Stage));
             }
         }
     }
@@ -79,8 +75,16 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
         try
         {
-            ActiveAttempt = await apiClient.GetAttemptAsync(attempt.AttemptId);
-            OnPropertyChanged(nameof(TimeRemainingText));
+            var refreshed = await apiClient.GetAttemptAsync(attempt.AttemptId);
+            if (ActiveAttempt?.AttemptId == refreshed.AttemptId)
+            {
+                ActiveAttempt = refreshed;
+            }
+
+            if (_hasError && !IsBusy)
+            {
+                SetStatus("Связь с сервером восстановлена.");
+            }
         }
         catch (HttpRequestException exception)
         {
@@ -110,9 +114,90 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public string AttemptHeading => ActiveAttempt?.TestTitle ?? "Тест";
 
+    public int CurrentQuestionIndex => _currentQuestionIndex;
+
+    public int QuestionCount => ActiveAttempt?.Questions.Count ?? 0;
+
+    public int AnsweredCount => ActiveAttempt?.Questions.Count(question => question.IsAnswered) ?? 0;
+
+    public double AnsweredPercent => QuestionCount == 0 ? 0 : 100.0 * AnsweredCount / QuestionCount;
+
+    public string AnsweredText => $"Отвечено {AnsweredCount} из {QuestionCount}";
+
+    public string ActiveQuestionText => ActiveQuestion?.Text ?? string.Empty;
+
     public string ActiveQuestionPointsText => ActiveQuestion is null
         ? string.Empty
-        : $"{ActiveQuestion.Points} б.";
+        : $"ВОПРОС {_currentQuestionIndex + 1}  ·  {PointsLabel(ActiveQuestion.Points)}";
+
+    public string ActiveQuestionHint => ActiveQuestion?.Type switch
+    {
+        "single" => "Выберите один вариант ответа.",
+        "multiple" => "Выберите все подходящие варианты.",
+        "number" => "Введите число.",
+        "text" => "Введите ответ своими словами.",
+        _ => string.Empty
+    };
+
+    public bool IsFirstQuestion => _currentQuestionIndex <= 0;
+
+    public bool IsLastQuestion => _currentQuestionIndex >= QuestionCount - 1;
+
+    public bool IsAttemptLocked => ActiveAttempt?.Status == "locked";
+
+    public bool IsAttemptFinished =>
+        ActiveAttempt?.Status is "submitted" or "timed_out" or "annulled";
+
+    /// <summary>Попытка идёт или ждёт решения преподавателя — окно теста под защитой.</summary>
+    public bool IsAttemptRunning => ActiveAttempt?.Status is "in_progress" or "locked";
+
+    public bool CanGoBack => IsAnswerEntryEnabled && !IsFirstQuestion;
+
+    public bool CanGoForward => IsAnswerEntryEnabled && !IsLastQuestion;
+
+    public bool IsTimeLow =>
+        ActiveAttempt?.Status == "in_progress" &&
+        _attemptDeadlineLocally - DateTimeOffset.UtcNow < TimeSpan.FromMinutes(1);
+
+    public string ResultTitle => ActiveAttempt?.Status switch
+    {
+        "annulled" => "Попытка аннулирована",
+        "timed_out" => "Время вышло",
+        _ => "Тест завершён"
+    };
+
+    public string ResultGlyph => ActiveAttempt?.Status == "annulled" ? "" : "";
+
+    public bool HasResultGrade =>
+        ActiveAttempt is { ShowResultToStudent: true, Grade: not null };
+
+    public string ResultGradeText => ActiveAttempt?.Grade?.ToString() ?? string.Empty;
+
+    public string ResultDetails
+    {
+        get
+        {
+            var attempt = ActiveAttempt;
+            if (attempt is null)
+            {
+                return string.Empty;
+            }
+
+            if (attempt.Status == "annulled")
+            {
+                return "Преподаватель завершил попытку из-за нарушения на тесте.";
+            }
+
+            if (HasResultGrade)
+            {
+                return attempt.Score is not null && attempt.MaxScore is not null
+                    ? $"Баллы: {attempt.Score:0.##} из {attempt.MaxScore:0.##}"
+                    : "Оценка выставлена.";
+            }
+
+            return "Ответы переданы преподавателю. Результат появится в журнале.";
+        }
+    }
 
     public string AttemptStatusMessage
     {
@@ -148,7 +233,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             if (ActiveAttempt is null || ActiveAttempt.Status != "in_progress")
             {
-                return "--:--";
+                return ActiveAttempt?.Status == "locked" ? "ПАУЗА" : "--:--";
             }
 
             var remaining = _attemptDeadlineLocally - DateTimeOffset.UtcNow;
@@ -162,6 +247,24 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     }
 
     public bool IsAttemptActive => ActiveAttempt is not null;
+
+    public AppStage Stage
+    {
+        get
+        {
+            if (!_isConnected)
+            {
+                return AppStage.Server;
+            }
+
+            if (!_isAuthenticated)
+            {
+                return AppStage.Login;
+            }
+
+            return ActiveAttempt is null ? AppStage.Dashboard : AppStage.Exam;
+        }
+    }
 
     public string Host
     {
@@ -183,8 +286,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             if (SetField(ref _isBusy, value))
             {
                 OnPropertyChanged(nameof(IsIdle));
-                OnPropertyChanged(nameof(BusyVisibility));
                 OnPropertyChanged(nameof(IsAnswerEntryEnabled));
+                OnPropertyChanged(nameof(CanGoBack));
+                OnPropertyChanged(nameof(CanGoForward));
             }
         }
     }
@@ -198,17 +302,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         private set => SetField(ref _statusMessage, value);
     }
 
-    public string Heading
-    {
-        get => _heading;
-        private set => SetField(ref _heading, value);
-    }
+    public bool HasError => _hasError;
 
-    public string Subheading
-    {
-        get => _subheading;
-        private set => SetField(ref _subheading, value);
-    }
+    public InfoBarSeverity StatusSeverity => _hasError
+        ? InfoBarSeverity.Error
+        : InfoBarSeverity.Informational;
 
     public string ConnectedServerLabel
     {
@@ -225,8 +323,18 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public string StudentGroup
     {
         get => _studentGroup;
-        private set => SetField(ref _studentGroup, value);
+        private set
+        {
+            if (SetField(ref _studentGroup, value))
+            {
+                OnPropertyChanged(nameof(StudentGroupLabel));
+            }
+        }
     }
+
+    public string StudentGroupLabel => _studentGroup.Length == 0
+        ? string.Empty
+        : $"Группа {_studentGroup}";
 
     public string DashboardStatus
     {
@@ -240,30 +348,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         private set => SetField(ref _gradesStatus, value);
     }
 
-    public Visibility ServerStageVisibility => !_isConnected
-        ? Visibility.Visible
-        : Visibility.Collapsed;
+    public bool HasNoTests => AvailableTests.Count == 0;
 
-    public Visibility LoginStageVisibility => _isConnected && !_isAuthenticated
-        ? Visibility.Visible
-        : Visibility.Collapsed;
-
-    public Visibility AccountStageVisibility => _isAuthenticated
-        && ActiveAttempt is null
-        ? Visibility.Visible
-        : Visibility.Collapsed;
-
-    public Visibility AttemptStageVisibility => ActiveAttempt is not null
-        ? Visibility.Visible
-        : Visibility.Collapsed;
+    public bool HasNoGrades => Grades.Count == 0;
 
     public bool IsAnswerEntryEnabled => ActiveAttempt?.Status == "in_progress" && !IsBusy;
-
-    public Visibility BusyVisibility => IsBusy ? Visibility.Visible : Visibility.Collapsed;
-
-    public Brush StatusBrush => new SolidColorBrush(_hasError
-        ? ColorHelper.FromArgb(255, 190, 54, 67)
-        : ColorHelper.FromArgb(255, 113, 119, 138));
 
     public async Task ConnectAsync(string hostInput, string portInput)
     {
@@ -282,12 +371,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
             Host = serverUri.Host;
             Port = serverUri.Port.ToString();
-            ConnectedServerLabel = $"Подключено · {serverUri.Host}:{serverUri.Port}";
+            ConnectedServerLabel = $"{serverUri.Host}:{serverUri.Port}";
             _isConnected = true;
             _isAuthenticated = false;
             _session = null;
-            Heading = "Вход студента";
-            Subheading = "Введите данные, выданные преподавателем.";
             NotifyStagesChanged();
             SetStatus($"Сервер Heimdall {health.Version} доступен.");
         });
@@ -345,8 +432,6 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             StudentName = _session.FullName;
             StudentGroup = _session.GroupName;
             _isAuthenticated = true;
-            Heading = "Личный кабинет";
-            Subheading = "Ваши тесты и оценки.";
             NotifyStagesChanged();
             await LoadDashboardAsync(cancellationToken);
             SetStatus("Вход выполнен.");
@@ -376,14 +461,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         await RunOperationAsync(async cancellationToken =>
         {
             SetStatus("Открываем тест…");
-            ActiveAttempt = await apiClient.StartOrResumeAttemptAsync(
+            var attempt = await apiClient.StartOrResumeAttemptAsync(
                 sessionId,
                 cancellationToken);
             _currentQuestionIndex = 0;
-            OnPropertyChanged(nameof(ActiveQuestion));
-            OnPropertyChanged(nameof(ActiveQuestionPointsText));
-            OnPropertyChanged(nameof(QuestionCounter));
-            OnPropertyChanged(nameof(TimeRemainingText));
+            ActiveAttempt = attempt;
+            NotifyQuestionChanged();
             SetStatus(AttemptStatusMessage);
         });
     }
@@ -402,6 +485,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
         return await RunOperationAsync(async cancellationToken =>
         {
+            SetStatus("Сохраняем ответ…");
             var answer = new SaveAnswerRequest(selectedOptionIds, textValue);
             ActiveAttempt = await apiClient.SaveAnswerAsync(
                 attempt.AttemptId,
@@ -412,7 +496,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         });
     }
 
-    public void MoveToQuestion(int offset)
+    public void MoveToQuestion(int offset) => GoToQuestion(_currentQuestionIndex + offset);
+
+    public void GoToQuestion(int index)
     {
         if (ActiveAttempt is null)
         {
@@ -420,12 +506,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
 
         _currentQuestionIndex = Math.Clamp(
-            _currentQuestionIndex + offset,
+            index,
             0,
             Math.Max(0, ActiveAttempt.Questions.Count - 1));
-        OnPropertyChanged(nameof(ActiveQuestion));
-        OnPropertyChanged(nameof(ActiveQuestionPointsText));
-        OnPropertyChanged(nameof(QuestionCounter));
+        NotifyQuestionChanged();
     }
 
     public async Task SubmitAttemptAsync()
@@ -448,25 +532,81 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         });
     }
 
+    /// <summary>
+    /// Сообщает серверу о нарушении. Не зависит от <see cref="IsBusy"/>: событие должно уйти,
+    /// даже если в этот момент сохраняется ответ.
+    /// </summary>
+    public async Task<bool> ReportIntegrityEventAsync(
+        string type,
+        IReadOnlyDictionary<string, string> details)
+    {
+        var attempt = ActiveAttempt;
+        var apiClient = _apiClient;
+        if (attempt is null || apiClient is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var state = await apiClient.ReportEventAsync(
+                attempt.AttemptId,
+                new IntegrityEventRequest(type, details),
+                timeout.Token);
+            if (ActiveAttempt?.AttemptId == state.AttemptId)
+            {
+                ActiveAttempt = state;
+            }
+
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            SetStatus("Сервер не ответил вовремя.", true);
+        }
+        catch (HttpRequestException exception)
+        {
+            SetStatus($"Не удалось связаться с сервером: {exception.Message}", true);
+        }
+        catch (HeimdallApiException exception)
+        {
+            SetStatus(exception.Message, true);
+        }
+        catch (JsonException)
+        {
+            SetStatus("Сервер вернул ответ в неизвестном формате.", true);
+        }
+
+        return false;
+    }
+
     public void ReturnToDashboard()
     {
+        // Пока попытка идёт или заблокирована, уйти из теста нельзя.
+        if (IsAttemptRunning)
+        {
+            return;
+        }
+
         ActiveAttempt = null;
-        OnPropertyChanged(nameof(AccountStageVisibility));
         _ = RefreshDashboardAsync();
     }
 
-    public void UpdateAttemptClock() => OnPropertyChanged(nameof(TimeRemainingText));
+    public void UpdateAttemptClock()
+    {
+        OnPropertyChanged(nameof(TimeRemainingText));
+        OnPropertyChanged(nameof(IsTimeLow));
+    }
 
     public void ChangeServer()
     {
         ClearSession();
         _isConnected = false;
-        Heading = "Подключение к серверу";
-        Subheading = "Введите адрес сервера вашего учебного центра.";
         StatusMessage = "Укажите адрес сервера или найдите его в локальной сети.";
         _hasError = false;
         NotifyStagesChanged();
-        OnPropertyChanged(nameof(StatusBrush));
+        NotifyStatusChanged();
     }
 
     public async Task LogoutAsync()
@@ -484,8 +624,6 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 {
                     ClearSession();
                     _isConnected = true;
-                    Heading = "Вход студента";
-                    Subheading = "Введите данные, выданные преподавателем.";
                     NotifyStagesChanged();
                     SetStatus("Вы вышли из учётной записи.");
                 }
@@ -495,8 +633,6 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
         ClearSession();
         _isConnected = true;
-        Heading = "Вход студента";
-        Subheading = "Введите данные, выданные преподавателем.";
         NotifyStagesChanged();
     }
 
@@ -512,7 +648,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         IsBusy = true;
         _hasError = false;
         var succeeded = false;
-        OnPropertyChanged(nameof(StatusBrush));
+        NotifyStatusChanged();
         try
         {
             await action(operationSource.Token);
@@ -591,6 +727,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _isAuthenticated = false;
         AvailableTests.Clear();
         Grades.Clear();
+        OnPropertyChanged(nameof(HasNoTests));
+        OnPropertyChanged(nameof(HasNoGrades));
     }
 
     private async Task LoadDashboardAsync(CancellationToken cancellationToken)
@@ -625,29 +763,85 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             Grades.Add(grade);
         }
 
+        OnPropertyChanged(nameof(HasNoTests));
+        OnPropertyChanged(nameof(HasNoGrades));
         GradesStatus = Grades.Count == 0
             ? "Оценок пока нет."
-            : $"Оценок: {Grades.Count}.";
+            : $"Оценок: {Grades.Count}";
         DashboardStatus = AvailableTests.Count == 0
             ? "Пока нет доступных тестов."
-            : $"Доступно тестов: {AvailableTests.Count}.";
+            : $"Доступно тестов: {AvailableTests.Count}";
     }
 
     private void SetStatus(string message, bool isError = false)
     {
         StatusMessage = message;
         _hasError = isError;
-        OnPropertyChanged(nameof(StatusBrush));
+        NotifyStatusChanged();
+    }
+
+    private void NotifyStatusChanged()
+    {
+        OnPropertyChanged(nameof(HasError));
+        OnPropertyChanged(nameof(StatusSeverity));
     }
 
     private void NotifyStagesChanged()
     {
         OnPropertyChanged(nameof(IsConnected));
         OnPropertyChanged(nameof(IsAuthenticated));
-        OnPropertyChanged(nameof(ServerStageVisibility));
-        OnPropertyChanged(nameof(LoginStageVisibility));
-        OnPropertyChanged(nameof(AccountStageVisibility));
-        OnPropertyChanged(nameof(AttemptStageVisibility));
+        OnPropertyChanged(nameof(Stage));
+    }
+
+    private void NotifyAttemptChanged()
+    {
+        OnPropertyChanged(nameof(AttemptHeading));
+        OnPropertyChanged(nameof(AttemptStatusMessage));
+        OnPropertyChanged(nameof(TimeRemainingText));
+        OnPropertyChanged(nameof(IsTimeLow));
+        OnPropertyChanged(nameof(IsAttemptActive));
+        OnPropertyChanged(nameof(IsAttemptLocked));
+        OnPropertyChanged(nameof(IsAttemptFinished));
+        OnPropertyChanged(nameof(IsAttemptRunning));
+        OnPropertyChanged(nameof(IsAnswerEntryEnabled));
+        OnPropertyChanged(nameof(ResultTitle));
+        OnPropertyChanged(nameof(ResultGlyph));
+        OnPropertyChanged(nameof(HasResultGrade));
+        OnPropertyChanged(nameof(ResultGradeText));
+        OnPropertyChanged(nameof(ResultDetails));
+        NotifyQuestionChanged();
+    }
+
+    private void NotifyQuestionChanged()
+    {
+        OnPropertyChanged(nameof(ActiveQuestion));
+        OnPropertyChanged(nameof(ActiveQuestionText));
+        OnPropertyChanged(nameof(ActiveQuestionPointsText));
+        OnPropertyChanged(nameof(ActiveQuestionHint));
+        OnPropertyChanged(nameof(QuestionCounter));
+        OnPropertyChanged(nameof(CurrentQuestionIndex));
+        OnPropertyChanged(nameof(QuestionCount));
+        OnPropertyChanged(nameof(AnsweredCount));
+        OnPropertyChanged(nameof(AnsweredPercent));
+        OnPropertyChanged(nameof(AnsweredText));
+        OnPropertyChanged(nameof(IsFirstQuestion));
+        OnPropertyChanged(nameof(IsLastQuestion));
+        OnPropertyChanged(nameof(CanGoBack));
+        OnPropertyChanged(nameof(CanGoForward));
+    }
+
+    private static string PointsLabel(int points)
+    {
+        var lastTwo = points % 100;
+        var word = lastTwo is >= 11 and <= 14
+            ? "БАЛЛОВ"
+            : (points % 10) switch
+            {
+                1 => "БАЛЛ",
+                2 or 3 or 4 => "БАЛЛА",
+                _ => "БАЛЛОВ"
+            };
+        return $"{points} {word}";
     }
 
     private bool SetField<T>(
