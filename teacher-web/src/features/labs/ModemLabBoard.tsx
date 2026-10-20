@@ -128,7 +128,6 @@ function PairCard({ pair, startedAt }: { pair: Pair; startedAt: string }) {
   const [open, setOpen] = useState(false)
   const progress = pair.progress
   const percent = pair.progress_percent
-  const students = pair.members.map((member) => member.full_name).join(", ")
 
   return (
     <article className="flex flex-col rounded-2xl border bg-card shadow-xs">
@@ -157,7 +156,19 @@ function PairCard({ pair, startedAt }: { pair: Pair; startedAt: string }) {
                 </Badge>
               )}
             </div>
-            <p className="mt-0.5 truncate text-sm text-muted-foreground">{students}</p>
+            <ul className="mt-1 space-y-0.5 text-sm text-muted-foreground">
+              {pair.members.map((member) => (
+                <li key={member.student_id} className="flex items-baseline gap-2">
+                  <span className="truncate">{member.full_name}</span>
+                  <span
+                    className="shrink-0 text-xs font-semibold text-foreground tabular"
+                    title="Процент по проверкам модема этого студента"
+                  >
+                    {member.progress_percent}%
+                  </span>
+                </li>
+              ))}
+            </ul>
           </div>
           <div className="text-right">
             <div className="text-3xl font-semibold tabular">{percent}%</div>

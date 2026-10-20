@@ -253,6 +253,11 @@ async def _load_launch(db: DbSession, launch_id: int, settings: Settings) -> Lab
                         is_online=launch.status == "active" and is_fresh(member.last_seen_at, now),
                         device_status=device_statuses.get(member.student_id),
                         grade=grades.get(member.student_id),
+                        progress_percent=member.progress_percent,
+                        best_percent=member.best_percent,
+                        suggested_grade=(
+                            suggested_grade(member.best_percent) if with_modems else None
+                        ),
                     )
                     for member in sorted(pair.members, key=lambda item: item.student_id)
                 ],
@@ -262,7 +267,7 @@ async def _load_launch(db: DbSession, launch_id: int, settings: Settings) -> Lab
                 start_percent=pair.start_percent,
                 completed_at=pair.completed_at,
                 progress=PairProgress.model_validate(pair.progress) if pair.progress else None,
-                suggested_grade=suggested_grade(pair) if with_modems else None,
+                suggested_grade=suggested_grade(pair.best_percent) if with_modems else None,
             )
             for pair in sorted(launch.pairs, key=lambda item: item.position)
         ],
@@ -506,6 +511,7 @@ async def grade_launch(
     if launch is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Запуск лабораторной не найден")
     pair_of = {member.student_id: pair for pair in launch.pairs for member in pair.members}
+    member_of = {member.student_id: member for pair in launch.pairs for member in pair.members}
     if any(item.student_id not in pair_of for item in body.grades):
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
@@ -521,7 +527,11 @@ async def grade_launch(
     }
     for item in body.grades:
         pair = pair_of[item.student_id]
-        comment = grade_comment(pair, launch.started_at) if lab and lab.setup == "modems" else None
+        comment = (
+            grade_comment(pair, launch.started_at, member_of[item.student_id])
+            if lab and lab.setup == "modems"
+            else None
+        )
         grade = existing.get(item.student_id)
         if grade is None:
             db.add(

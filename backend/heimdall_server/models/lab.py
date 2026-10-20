@@ -106,6 +106,9 @@ class LabParticipant(CreatedAtMixin, Base):
         ForeignKey("students.id", ondelete="CASCADE"), index=True
     )
     last_seen_at: Mapped[datetime | None]
+    # Лабораторные с модемами: процент по проверкам модемов этого студента, текущий и лучший.
+    progress_percent: Mapped[int] = mapped_column(default=0, server_default="0")
+    best_percent: Mapped[int] = mapped_column(default=0, server_default="0")
 
     pair: Mapped[LabPair] = relationship(back_populates="members")
     student: Mapped["Student"] = relationship()

@@ -45,4 +45,9 @@ class TeacherOut(BaseModel):
     id: int
     login: str
     full_name: str
+    is_admin: bool = False
     created_at: datetime
+
+
+class AdminUpdate(BaseModel):
+    is_admin: bool

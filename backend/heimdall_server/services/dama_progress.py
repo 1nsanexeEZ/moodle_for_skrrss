@@ -48,6 +48,39 @@ STAGES: tuple[tuple[str, str, int], ...] = (
 )
 
 
+_HUB, _STATION, _BOTH = ["hub"], ["station"], ["hub", "station"]
+# Чьих модемов касается проверка. Return channel, приём обратного канала и передатчик центра
+# настраивает центр; частоты прямого канала, связь и SVLAN — оба конца.
+DAMA_OWNERS: dict[str, list[str]] = {
+    "profile_hub": _HUB,
+    "profile_station": _STATION,
+    "rf_rx_hub": _HUB,
+    "rf_tx_hub": _HUB,
+    "rf_rx_station": _STATION,
+    "rf_tx_station": _STATION,
+    "freq_fwd": _BOTH,
+    "symrate_fwd": _BOTH,
+    "free_fwd": _BOTH,
+    "rc_station": _HUB,
+    "rc_tx_mode": _HUB,
+    "freq_ret": _HUB,
+    "symrate_ret": _HUB,
+    "free_ret": _HUB,
+    "tx_hub": _HUB,
+    "link_fwd": _BOTH,
+    "link_permit": _BOTH,
+    "link_ret": _BOTH,
+    "svlan_fwd": _BOTH,
+    "svlan_ret": _BOTH,
+    "saved_hub": _HUB,
+    "saved_station": _STATION,
+}
+
+
+def dama_owners(key: str) -> list[str]:
+    return DAMA_OWNERS[key]
+
+
 def station_serial(station: ModemView) -> int | None:
     """Последние 5 цифр SN станции — их центр пишет в Return channel → Serial number."""
     if station.status is None:
@@ -268,4 +301,4 @@ def evaluate_dama(
         ],
         "saved": [saved_item(hub, "saved_hub"), saved_item(station, "saved_station")],
     }
-    return build_progress(STAGES, items)
+    return build_progress(STAGES, items, dama_owners)

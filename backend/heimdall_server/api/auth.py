@@ -83,8 +83,13 @@ async def register(
     """Регистрация преподавателя. Аккаунтов может быть несколько, логин уникален."""
     if await db.scalar(select(exists().where(Teacher.login == body.login))):
         raise HTTPException(status.HTTP_409_CONFLICT, "Этот логин уже занят")
+    # Первый аккаунт на сервере — администратор: дальше права раздаёт он.
+    first = not await db.scalar(select(exists().where(Teacher.id.is_not(None))))
     teacher = Teacher(
-        login=body.login, full_name=body.full_name, password_hash=hash_password(body.password)
+        login=body.login,
+        full_name=body.full_name,
+        password_hash=hash_password(body.password),
+        is_admin=first,
     )
     db.add(teacher)
     try:

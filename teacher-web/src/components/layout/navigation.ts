@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   SatelliteDish,
   Settings,
+  ShieldCheck,
   Users,
   type LucideIcon,
 } from "lucide-react"
@@ -22,6 +23,8 @@ export type NavItem = {
   end?: boolean
   /** Пункт нужен только в этой дисциплине. */
   discipline?: DisciplineKey
+  /** Пункт только для администратора. */
+  adminOnly?: boolean
 }
 
 export const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
@@ -44,5 +47,6 @@ export const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
 
 export const NAV_FOOTER: NavItem[] = [
   { to: "/settings", label: "Настройки", icon: Settings },
+  { to: "/admin", label: "Администрирование", icon: ShieldCheck, adminOnly: true },
   { to: "/about", label: "О платформе", icon: Info },
 ]

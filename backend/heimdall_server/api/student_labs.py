@@ -32,9 +32,10 @@ MODEM_TASK_POLL_SECONDS = 10
 
 
 async def _modem_task(
-    db: DbSession, launch: LabLaunch, lab: LabCatalogItem, pair: LabPair, student_id: int
+    db: DbSession, launch: LabLaunch, lab: LabCatalogItem, participant: LabParticipant
 ) -> LabCommandOut:
     """Задание в лабораторной с модемами: модемы пары, что настроить на своём и процент пары."""
+    pair, student_id = participant.pair, participant.student_id
     slots = list(
         await db.scalars(
             select(LabPairModem)
@@ -83,6 +84,7 @@ async def _modem_task(
         modems=modems,
         task=task,
         progress_percent=pair.progress_percent,
+        my_progress_percent=participant.progress_percent,
         stage_title=progress.get("stage_title"),
     )
 
@@ -135,7 +137,7 @@ async def next_command(session: CurrentStudentSession, db: DbSession) -> LabComm
         # модемы пары, что настроить и процент. Выполненная пара видит задание до конца
         # запуска. Опрос заодно отмечает присутствие.
         participant.last_seen_at = datetime.now(UTC)
-        command = await _modem_task(db, launch, lab, participant.pair, session.student_id)
+        command = await _modem_task(db, launch, lab, participant)
         await db.commit()
         return command
     if participant.pair.status == "completed":

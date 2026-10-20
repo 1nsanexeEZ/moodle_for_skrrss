@@ -7,6 +7,7 @@ import { ThemeProvider } from "@/components/theme-provider"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { AboutPage } from "@/features/about/AboutPage"
+import { AdminPage } from "@/features/admin/AdminPage"
 import { authKeys } from "@/features/auth/api"
 import { LoginPage } from "@/features/auth/LoginPage"
 import { RequireAuth } from "@/features/auth/RequireAuth"
@@ -104,6 +105,7 @@ const router = createBrowserRouter([
             ),
           },
           { path: "settings", element: <SettingsPage /> },
+          { path: "admin", element: <AdminPage /> },
           { path: "about", element: <AboutPage /> },
           { path: "*", element: <NotFoundPage /> },
         ],

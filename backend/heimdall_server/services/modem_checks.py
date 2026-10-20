@@ -12,7 +12,7 @@
 """
 
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
@@ -44,6 +44,9 @@ class ProgressItem(BaseModel):
     # None — нет данных с модема, чтобы проверить (модем не отвечает).
     ok: bool | None
     hint: str | None = None
+    # Чьих модемов касается проверка: роли в паре (a/b у SCPC, hub/station у DAMA). По ним
+    # считается процент каждого студента — по проверкам его модемов.
+    owners: list[str] = []
 
 
 class ProgressStage(BaseModel):
@@ -400,9 +403,16 @@ def saved_item(m: ModemView, key: str) -> ProgressItem:
 def build_progress(
     stages: Sequence[tuple[str, str, int]],
     items: dict[str, list[ProgressItem]],
+    owners_of: Callable[[str], list[str]],
     link_stage: str = "link",
 ) -> PairProgress:
-    """Процент — сумма по весам доли выполненных проверок каждого этапа."""
+    """Процент — сумма по весам доли выполненных проверок каждого этапа.
+
+    `owners_of(key)` — роли модемов, которых касается проверка (для процента студента).
+    """
+    for stage_items in items.values():
+        for item in stage_items:
+            item.owners = owners_of(item.key)
     built = [
         ProgressStage(
             key=key,
@@ -423,3 +433,18 @@ def build_progress(
         link_up=all(item.ok for item in items[link_stage]),
         stages=built,
     )
+
+
+def member_percent(progress: PairProgress, roles: Collection[str]) -> int:
+    """Процент студента: те же этапы и веса, но только проверки его модемов.
+
+    Этапы, где у студента нет своих проверок, не учитываются, остальные веса растягиваются
+    до 100 %. Общие проверки (связь, частоты пары, SVLAN) идут в зачёт обоим.
+    """
+    earned = weight = 0.0
+    for stage in progress.stages:
+        own = [item for item in stage.items if set(item.owners) & set(roles)]
+        if own:
+            earned += stage.weight * sum(1 for item in own if item.ok) / len(own)
+            weight += stage.weight
+    return round(100 * earned / weight) if weight else 0

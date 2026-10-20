@@ -58,8 +58,15 @@ class LabTaskCard(QFrame):
         self.title.setWordWrap(True)
         title_box.addWidget(self.title)
         header.addLayout(title_box, 1)
+        # Крупно — свой процент (проверки своего модема), под ним — процент всей пары.
+        percent_box = QVBoxLayout()
+        percent_box.setSpacing(0)
         self.percent = QLabel("0 %", objectName="gradeValue")
-        header.addWidget(self.percent, 0, Qt.AlignmentFlag.AlignTop)
+        self.percent.setToolTip("Ваш процент — по проверкам вашего модема")
+        percent_box.addWidget(self.percent, 0, Qt.AlignmentFlag.AlignRight)
+        self.pair_percent = QLabel("", objectName="subtitle")
+        percent_box.addWidget(self.pair_percent, 0, Qt.AlignmentFlag.AlignRight)
+        header.addLayout(percent_box)
         layout.addLayout(header)
 
         self.progress = QProgressBar()
@@ -83,9 +90,12 @@ class LabTaskCard(QFrame):
 
     def show_task(self, command: dict) -> None:
         self.title.setText(str(command.get("lab_title", "")))
-        percent = int(command.get("progress_percent") or 0)
-        self.percent.setText(f"{percent} %")
-        self.progress.setValue(percent)
+        pair = int(command.get("progress_percent") or 0)
+        mine = command.get("my_progress_percent")
+        mine = pair if mine is None else int(mine)
+        self.percent.setText(f"Вы: {mine} %")
+        self.pair_percent.setText(f"пара: {pair} %")
+        self.progress.setValue(mine)
         if command.get("pair_status") == "completed":
             self.stage.setText(
                 "Пара выполнила лабораторную. Можно показать результат преподавателю."

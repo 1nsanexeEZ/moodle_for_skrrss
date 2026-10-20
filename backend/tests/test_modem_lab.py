@@ -428,6 +428,11 @@ async def test_grades_go_to_journal_and_are_replaced_on_regrade(
     assert first["suggested_grade"] == 4
     assert second["suggested_grade"] == 2
     assert all(member["grade"] is None for member in first["members"])
+    # У каждого студента свой процент — по проверкам его модема. В паре 1 оба сделали одно и
+    # то же; в паре 2 один студент ведёт оба модема — его процент равен проценту пары.
+    assert [m["progress_percent"] for m in first["members"]] == [85, 85]
+    assert [m["suggested_grade"] for m in first["members"]] == [4, 4]
+    assert [m["progress_percent"] for m in second["members"]] == [second["progress_percent"]]
 
     url = f"/api/labs/launches/{launch['id']}/grades"
     body = {
@@ -446,7 +451,7 @@ async def test_grades_go_to_journal_and_are_replaced_on_regrade(
     assert grades[0]["source_type"] == "lab"
     assert grades[0]["source_id"] == launch["id"]
     assert grades[0]["title"] == "Связь SCPC «точка-точка» между модемами UHP-20X"
-    assert grades[0]["comment"] == "Пара 1: выполнено 85 %"
+    assert grades[0]["comment"] == "Пара 1: выполнено 85 %, лично — 85 %"
 
     # Повторная оценка заменяет прежнюю, а не добавляет вторую.
     regrade = {"grades": [{"student_id": students[0]["id"], "value": 3}]}

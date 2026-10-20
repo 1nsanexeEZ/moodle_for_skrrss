@@ -37,9 +37,10 @@ export function LabGradesDialog({ launch, open, onOpenChange }: LabGradesDialogP
 }
 
 /**
- * Оценка студента в диалоге: из журнала, иначе предложенная по проценту пары. Пара, которая
- * ничего не сделала, скорее всего, отсутствовала — ей двойку ставят только явно. Паре, чьи
- * модемы не сбросили после прошлой группы, процент достался без работы — тоже только явно.
+ * Оценка студента в диалоге: из журнала, иначе предложенная по его собственному проценту
+ * (проверки его модема). Кто ничего не сделал, скорее всего, отсутствовал — двойку ставят
+ * только явно. Паре, чьи модемы не сбросили после прошлой группы, процент достался без
+ * работы — тоже только явно.
  */
 function initialGrades(launch: LabLaunch): Record<number, number | null> {
   return Object.fromEntries(
@@ -47,8 +48,8 @@ function initialGrades(launch: LabLaunch): Record<number, number | null> {
       pair.members.map((member) => [
         member.student_id,
         member.grade ??
-          (pair.best_percent > 0 && pair.start_percent === 0
-            ? (pair.suggested_grade ?? null)
+          (member.best_percent > 0 && pair.start_percent === 0
+            ? (member.suggested_grade ?? null)
             : null),
       ]),
     ),
@@ -85,9 +86,9 @@ function GradesBody({ launch, onClose }: { launch: LabLaunch; onClose: () => voi
       <DialogHeader>
         <DialogTitle>Оценки в журнал</DialogTitle>
         <DialogDescription>
-          Предложена оценка по лучшему проценту пары за запуск: от 90&nbsp;% — 5, от 75&nbsp;% — 4,
-          от 60&nbsp;% — 3. Поправьте, если нужно. Повторная запись заменит оценку за эту
-          лабораторную.
+          Каждому предложена оценка по его лучшему проценту за запуск — по проверкам его модема: от
+          90&nbsp;% — 5, от 75&nbsp;% — 4, от 60&nbsp;% — 3. Поправьте, если нужно. Повторная запись
+          заменит оценку за эту лабораторную.
         </DialogDescription>
       </DialogHeader>
 
@@ -96,10 +97,7 @@ function GradesBody({ launch, onClose }: { launch: LabLaunch; onClose: () => voi
           <section key={pair.id}>
             <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
               <span className="font-semibold text-foreground">Пара {pair.position}</span>
-              <span>
-                лучший результат {pair.best_percent} %
-                {pair.suggested_grade != null && ` · предложено ${pair.suggested_grade}`}
-              </span>
+              <span>пара: лучший результат {pair.best_percent} %</span>
             </div>
             {pair.start_percent > 0 && (
               <p className="mt-1 text-[11px] text-warning">
@@ -118,6 +116,10 @@ function GradesBody({ launch, onClose }: { launch: LabLaunch; onClose: () => voi
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-medium">{member.full_name}</span>
                       <span className="text-[11px] text-muted-foreground">
+                        лично {member.best_percent} %
+                        {member.suggested_grade != null &&
+                          ` · предложено ${member.suggested_grade}`}
+                        {" · "}
                         {member.grade != null ? `в журнале: ${member.grade}` : "в журнале пока нет"}
                       </span>
                     </span>

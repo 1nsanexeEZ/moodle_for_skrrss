@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import ForeignKey, String
+from sqlalchemy import ForeignKey, String, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from heimdall_server.models.base import Base, CreatedAtMixin
@@ -19,6 +19,8 @@ class Teacher(CreatedAtMixin, Base):
     login: Mapped[str] = mapped_column(String(50), unique=True)
     full_name: Mapped[str] = mapped_column(String(200))
     password_hash: Mapped[str] = mapped_column(String(255))
+    # Администратор: резервная копия сервера и права других преподавателей.
+    is_admin: Mapped[bool] = mapped_column(default=False, server_default=false())
 
     sessions: Mapped[list["TeacherSession"]] = relationship(
         back_populates="teacher", cascade="all, delete-orphan", passive_deletes=True

@@ -150,6 +150,7 @@ def test_dashboard_card_shows_task_sections_and_progress(qapp):
     screen = DashboardScreen()
     command = MODEM_TASK | {
         "progress_percent": 40,
+        "my_progress_percent": 55,
         "stage_title": "Обратный канал: станция → центр",
         "pair_status": "monitoring",
         "task": {
@@ -171,7 +172,9 @@ def test_dashboard_card_shows_task_sections_and_progress(qapp):
 
     card = screen.lab_card
     assert not card.isHidden()
-    assert card.percent.text() == "40 %"
+    assert card.percent.text() == "Вы: 55 %"
+    assert card.pair_percent.text() == "пара: 40 %"
+    assert card.progress.value() == 55
     assert card.stage.text() == "Следующий этап: Обратный канал: станция → центр"
     texts = [widget.text() for widget in card.findChildren(type(card.title)) if widget.text()]
     assert any("http://10.0.0.191" in text for text in texts)

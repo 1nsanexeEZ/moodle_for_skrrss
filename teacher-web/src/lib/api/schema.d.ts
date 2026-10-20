@@ -913,6 +913,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/backup/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export
+         * @description Вся база одним JSON-файлом (без сессий входа) — для переноса на другой сервер.
+         */
+        get: operations["export_api_backup_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/backup/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import
+         * @description Заменить все данные сервера копией. Сессии входа сбрасываются — войдите заново.
+         */
+        post: operations["import__api_backup_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/teachers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Teachers */
+        get: operations["list_teachers_api_admin_teachers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/teachers/{teacher_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Set Admin
+         * @description Сделать преподавателя администратором или снять права. Последнего админа не снять.
+         */
+        patch: operations["set_admin_api_admin_teachers__teacher_id__patch"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -921,6 +998,11 @@ export interface components {
         AddTime: {
             /** Seconds */
             seconds: number;
+        };
+        /** AdminUpdate */
+        AdminUpdate: {
+            /** Is Admin */
+            is_admin: boolean;
         };
         /** AnswerIn */
         AnswerIn: {
@@ -1024,6 +1106,20 @@ export interface components {
             attempt_id: number | null;
             /** Attempt Status */
             attempt_status: ("in_progress" | "locked" | "submitted" | "timed_out" | "annulled") | null;
+        };
+        /** BackupImportOut */
+        BackupImportOut: {
+            /** Tables */
+            tables: {
+                [key: string]: number;
+            };
+            /** Total Rows */
+            total_rows: number;
+        };
+        /** Body_import__api_backup_import_post */
+        Body_import__api_backup_import_post: {
+            /** File */
+            file: string;
         };
         /** Body_parse_file_api_import_parse_file_post */
         Body_parse_file_api_import_parse_file_post: {
@@ -1262,6 +1358,11 @@ export interface components {
              * @default 0
              */
             progress_percent: number;
+            /**
+             * My Progress Percent
+             * @default 0
+             */
+            my_progress_percent: number;
             /** Stage Title */
             stage_title?: string | null;
         };
@@ -1388,6 +1489,18 @@ export interface components {
             device_status?: (components["schemas"]["UhpDeviceStatus"] | components["schemas"]["RadioStationStatus"]) | null;
             /** Grade */
             grade?: number | null;
+            /**
+             * Progress Percent
+             * @default 0
+             */
+            progress_percent: number;
+            /**
+             * Best Percent
+             * @default 0
+             */
+            best_percent: number;
+            /** Suggested Grade */
+            suggested_grade?: number | null;
         };
         /** LabModemIn */
         LabModemIn: {
@@ -1676,6 +1789,11 @@ export interface components {
             ok: boolean | null;
             /** Hint */
             hint?: string | null;
+            /**
+             * Owners
+             * @default []
+             */
+            owners: string[];
         };
         /** ProgressStage */
         ProgressStage: {
@@ -2002,6 +2120,11 @@ export interface components {
             login: string;
             /** Full Name */
             full_name: string;
+            /**
+             * Is Admin
+             * @default false
+             */
+            is_admin: boolean;
             /**
              * Created At
              * Format: date-time
@@ -4633,6 +4756,114 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LabLaunchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_api_backup_export_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Файл копии */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    import__api_backup_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_import__api_backup_import_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupImportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_teachers_api_admin_teachers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeacherOut"][];
+                };
+            };
+        };
+    };
+    set_admin_api_admin_teachers__teacher_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teacher_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeacherOut"];
                 };
             };
             /** @description Validation Error */

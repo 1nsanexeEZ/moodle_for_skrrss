@@ -166,6 +166,15 @@ def _link_item(
     return reception_item(item_key, title, sender, sent, receiver, carriers, link)
 
 
+# Ключ проверки кончается тем, чьих модемов она касается: _a, _b или направление _ab/_ba —
+# тогда обоих (частоты, связь и SVLAN направления настраивают оба конца).
+_SUFFIX_OWNERS = {"a": ["a"], "b": ["b"], "ab": ["a", "b"], "ba": ["a", "b"]}
+
+
+def scpc_owners(key: str) -> list[str]:
+    return _SUFFIX_OWNERS[key.rsplit("_", 1)[-1]]
+
+
 def evaluate_pair(
     a: ModemView, b: ModemView, link: Link, carriers: Sequence[Carrier] = ()
 ) -> PairProgress:
@@ -186,4 +195,4 @@ def evaluate_pair(
         "routing": [routing_item("svlan_ab", a, b), routing_item("svlan_ba", b, a)],
         "saved": [saved_item(a, "saved_a"), saved_item(b, "saved_b")],
     }
-    return build_progress(STAGES, items)
+    return build_progress(STAGES, items, scpc_owners)

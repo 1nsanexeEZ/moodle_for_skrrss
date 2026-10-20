@@ -1,6 +1,7 @@
 import { NavLink } from "react-router"
 
 import { Logo } from "@/components/Logo"
+import { useMe } from "@/features/auth/api"
 import { useDiscipline } from "@/features/disciplines/DisciplineProvider"
 import { AUTHORS } from "@/lib/authors"
 import { cn } from "@/lib/utils"
@@ -36,6 +37,7 @@ function SidebarLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => v
 
 export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const { discipline } = useDiscipline()
+  const { data: me } = useMe()
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-16 items-center px-5">
@@ -58,7 +60,7 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       </nav>
 
       <div className="space-y-1 px-3 pb-3">
-        {NAV_FOOTER.map((item) => (
+        {NAV_FOOTER.filter((item) => !item.adminOnly || me?.is_admin).map((item) => (
           <SidebarLink key={item.to} item={item} onNavigate={onNavigate} />
         ))}
       </div>

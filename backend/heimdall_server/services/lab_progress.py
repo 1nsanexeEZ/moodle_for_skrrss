@@ -18,11 +18,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from heimdall_server.config import Settings
-from heimdall_server.models import LabLaunch, LabModem, LabPair, LabPairModem
+from heimdall_server.models import LabLaunch, LabModem, LabPair, LabPairModem, LabParticipant
 from heimdall_server.models.test import DEFAULT_THRESHOLDS
 from heimdall_server.services.dama_progress import evaluate_dama
 from heimdall_server.services.grading import grade_to_value
 from heimdall_server.services.lab_catalog import LABS_BY_KEY
+from heimdall_server.services.modem_checks import member_percent
 from heimdall_server.services.modem_poller import modem_state
 from heimdall_server.services.scpc_progress import (
     Carrier,
@@ -116,6 +117,15 @@ def _keep_milestones(progress: PairProgress, previous: dict | None, now: datetim
         stage.reached_at = reached.get(stage.key) or (now if stage.done else None)
 
 
+def slot_roles(slots: Sequence[LabPairModem], topology: str | None) -> dict[int, str]:
+    """Роль модема пары по позиции: a/b у SCPC, hub/station у DAMA (как владельцы проверок)."""
+    if topology == "dama":
+        # Центр — модем с ролью hub; если роли нет (старый запуск) — первый в паре.
+        hub = next((slot for slot in slots if slot.role == "hub"), slots[0])
+        return {slot.position: "hub" if slot is hub else "station" for slot in slots}
+    return {slot.position: "a" if index == 0 else "b" for index, slot in enumerate(slots)}
+
+
 def update_pair(
     pair: LabPair,
     link: Link,
@@ -127,10 +137,10 @@ def update_pair(
     slots = sorted(pair.modems, key=lambda slot: slot.position)
     if len(slots) != 2:
         return
+    roles = slot_roles(slots, topology)
     if topology == "dama":
-        # Центр — модем с ролью hub; если роли нет (старый запуск) — первый в паре.
-        hub = next((slot for slot in slots if slot.role == "hub"), slots[0])
-        station = slots[1] if hub is slots[0] else slots[0]
+        hub = next(slot for slot in slots if roles[slot.position] == "hub")
+        station = next(slot for slot in slots if slot is not hub)
         progress = evaluate_dama(
             _slot_view(hub, settings, now), _slot_view(station, settings, now), link, carriers
         )
@@ -147,6 +157,11 @@ def update_pair(
     pair.best_percent = max(pair.best_percent or 0, progress.percent)
     pair.stage = progress.stage
     pair.last_report_at = now
+    for member in pair.members:
+        # Модем без студента ведёт напарник: в такой паре студент один, модем — его.
+        own = {roles[s.position] for s in slots if s.student_id in (member.student_id, None)}
+        member.progress_percent = member_percent(progress, own)
+        member.best_percent = max(member.best_percent or 0, member.progress_percent)
     if progress.percent == 100 and pair.completed_at is None:
         pair.completed_at = now
 
@@ -165,16 +180,19 @@ def evaluate_pairs(
         update_pair(pair, link, carriers, settings, now, topology)
 
 
-def suggested_grade(pair: LabPair) -> int:
+def suggested_grade(best_percent: int | None) -> int:
     """Оценка 2–5 по лучшему проценту за запуск, пороги — как у тестов по умолчанию.
 
     С весами этапов это значит: связь поднята, но без SVLAN — 4; всё, кроме сохранения, — 5.
+    Для пары — по проценту пары, для студента — по его собственному.
     """
-    return grade_to_value(pair.best_percent or 0, 100, DEFAULT_THRESHOLDS)
+    return grade_to_value(best_percent or 0, 100, DEFAULT_THRESHOLDS)
 
 
-def grade_comment(pair: LabPair, started_at: datetime) -> str:
+def grade_comment(pair: LabPair, started_at: datetime, member: LabParticipant | None) -> str:
     comment = f"Пара {pair.position}: выполнено {pair.best_percent or 0} %"
+    if member is not None:
+        comment += f", лично — {member.best_percent or 0} %"
     if pair.completed_at is not None:
         minutes = max(0, round((pair.completed_at - started_at).total_seconds() / 60))
         comment += f", полностью — за {minutes} мин"
@@ -188,7 +206,8 @@ async def refresh_active_launches(db: AsyncSession, settings: Settings) -> None:
             .options(
                 selectinload(LabLaunch.pairs)
                 .selectinload(LabPair.modems)
-                .selectinload(LabPairModem.modem)
+                .selectinload(LabPairModem.modem),
+                selectinload(LabLaunch.pairs).selectinload(LabPair.members),
             )
             .where(LabLaunch.status == "active", LabLaunch.lab_key.in_(MODEM_LAB_KEYS))
         )

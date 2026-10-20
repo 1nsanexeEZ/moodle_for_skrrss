@@ -21,6 +21,7 @@ from heimdall_server.services.modem_checks import (
     PairProgress,
     ProgressItem,
     carrier_of,
+    member_percent,
 )
 from heimdall_server.uhp.client import UhpClient
 from heimdall_server.uhp.models import UhpConfig, UhpReturnChannel, UhpStatus
@@ -239,3 +240,20 @@ async def test_another_hub_on_the_forward_channel():
     assert forward["free_fwd"].ok is False
     assert "«Место 2 — A» (пара 2)" in (forward["free_fwd"].hint or "")
     assert items(progress, "link")["link_fwd"].ok is False
+
+
+async def test_each_student_gets_own_percent():
+    """Центр не записал станцию в Return channel: это его недоработка — у него процент ниже.
+
+    Связь не поднялась ни у кого, поэтому «связь» не засчитана обоим. Вместе их проверки —
+    это все проверки пары, и процент совпадает с процентом пары.
+    """
+    hub, station = configured(*await real_pair(), serial_number=12345)
+    progress = evaluate(hub, station)
+    hub_percent = member_percent(progress, ["hub"])
+    station_percent = member_percent(progress, ["station"])
+    assert hub_percent < station_percent < 100
+    assert member_percent(progress, ["hub", "station"]) == progress.percent
+    rc = items(progress, "return")["rc_station"]
+    assert rc.owners == ["hub"]
+    assert items(progress, "link")["link_permit"].owners == ["hub", "station"]

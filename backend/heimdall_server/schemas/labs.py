@@ -170,6 +170,10 @@ class LabMemberOut(BaseModel):
     device_status: DeviceStatus | None = None
     # Оценка за этот запуск в журнале, если уже выставлена.
     grade: GradeValue | None = None
+    # Лабораторные с модемами: процент по проверкам модемов этого студента и оценка по нему.
+    progress_percent: int = 0
+    best_percent: int = 0
+    suggested_grade: GradeValue | None = None
 
 
 class LabPairModemOut(BaseModel):
@@ -295,6 +299,8 @@ class LabCommandOut(BaseModel):
     task: LabTaskOut | None = None
     # Сколько пара уже выполнила и что дальше — без подсказок, они у преподавателя.
     progress_percent: int = 0
+    # Процент самого студента — по проверкам его модемов.
+    my_progress_percent: int = 0
     stage_title: str | None = None
 
 

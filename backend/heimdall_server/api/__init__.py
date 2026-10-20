@@ -1,7 +1,9 @@
 from fastapi import APIRouter
 
 from heimdall_server.api import (
+    admin,
     auth,
+    backup,
     dashboard,
     groups,
     imports,
@@ -28,3 +30,5 @@ api_router.include_router(dashboard.router)
 api_router.include_router(tests.router)
 api_router.include_router(modems.router)
 api_router.include_router(labs.router)
+api_router.include_router(backup.router)
+api_router.include_router(admin.router)
