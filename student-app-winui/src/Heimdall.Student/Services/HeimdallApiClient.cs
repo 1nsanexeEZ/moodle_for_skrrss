@@ -131,6 +131,19 @@ public sealed class HeimdallApiClient : IDisposable
     return await ReadJsonAsync<AttemptState>(response, cancellationToken);
   }
 
+  public async Task<AttemptState> ReportEventAsync(
+      int attemptId,
+      IntegrityEventRequest integrityEvent,
+      CancellationToken cancellationToken = default)
+  {
+    using var response = await _httpClient.PostAsJsonAsync(
+        $"api/student/attempts/{attemptId}/events",
+        integrityEvent,
+        JsonOptions,
+        cancellationToken);
+    return await ReadJsonAsync<AttemptState>(response, cancellationToken);
+  }
+
   public async Task LogoutAsync(CancellationToken cancellationToken = default)
   {
     if (_httpClient.DefaultRequestHeaders.Authorization is null)

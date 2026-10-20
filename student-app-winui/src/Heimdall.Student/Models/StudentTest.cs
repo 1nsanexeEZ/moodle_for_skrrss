@@ -84,3 +84,7 @@ public sealed record AttemptState(
 public sealed record SaveAnswerRequest(
     [property: JsonPropertyName("selected_option_ids")] IReadOnlyList<int>? SelectedOptionIds,
     [property: JsonPropertyName("text_value")] string? TextValue);
+
+public sealed record IntegrityEventRequest(
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("details")] IReadOnlyDictionary<string, string>? Details);
