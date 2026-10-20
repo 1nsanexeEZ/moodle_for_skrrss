@@ -167,6 +167,32 @@ async def test_client_reads_snapshot_only_from_read_only_pages():
     assert "/z" not in requested
 
 
+CEL_FIXTURES = Path(__file__).parent / "fixtures" / "cel20x"
+
+
+async def test_cel20x_firmware_3_8_snapshot():
+    """CEL-20X 3.8.1.40: другая модель, колонка RIP в маршрутах, скрытый флажок Demodulator 1."""
+
+    def modem(request: httpx.Request) -> httpx.Response:
+        name = request.url.raw_path.decode().lstrip("/").replace("?da=", "_")
+        return httpx.Response(200, text=(CEL_FIXTURES / f"{name}.html").read_text("utf-8"))
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(modem)) as http:
+        snapshot = await UhpClient("http://10.215.17.103", http).read_snapshot()
+
+    overview = snapshot.status.overview
+    assert (overview.model, overview.software_version) == ("CEL-20X", "3.8.1.40")
+    assert overview.serial_number == "20097360"
+    assert snapshot.status.unit.mode == "Star station"
+    assert snapshot.config is not None
+    profile = snapshot.config.active_profile
+    assert profile is not None and profile.number == 2 and profile.mode == "Star station"
+    assert profile.rx.demodulator1_enabled is True
+    tx_map = next(route for route in snapshot.config.routes if route.kind == "tx_map")
+    assert (tx_map.network, tx_map.svlan, tx_map.priority) == ("192.168.2.0 /24", 14, "P1L")
+    assert tx_map.title == ""
+
+
 async def test_client_refuses_pages_outside_allowlist():
     client = UhpClient("http://10.0.1.191", httpx.AsyncClient())
     with pytest.raises(ValueError):

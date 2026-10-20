@@ -93,7 +93,8 @@ def parse_overview(html: str) -> UhpOverview:
     profile = re.search(r"Profile:\s*([A-Za-z]+)(?:\s+during\s+(\+?[\d:]+))?", text)
     return UhpOverview(
         serial_number=_search(r"SN:\s*(\d+)", text, "SN"),
-        model=_search(r"SW:\s*(UHP-[A-Za-z0-9-]+)", text, "SW"),
+        # UHP-20X и CEL-20X — одна платформа с одним веб-интерфейсом.
+        model=_search(r"SW:\s*((?:UHP|CEL)-[A-Za-z0-9-]+)", text, "SW"),
         software_version=_search(r"Ver:\s*(\d[\w.]*)", text, "Ver"),
         cpu_load_percent=_int_or_none(_optional(r"CPU load:\s*(\d+)\s*%", text)),
         temperature_c=_int_or_none(_optional(r"Temp:\s*(-?\d+)\s*C", text)),
@@ -275,19 +276,26 @@ def parse_profile(
     )
 
 
+# Колонки Routing table по умолчанию (3.5.0.43). В 3.8 после Destination добавлена колонка RIP,
+# поэтому номера колонок берутся из строки заголовка, если она есть.
+ROUTE_COLUMNS = {"SVLAN": 4, "Prio/Pol": 5, "Title": 7}
+
+
 def parse_routes(html: str) -> list[UhpRoute]:
     routes = []
+    columns = dict(ROUTE_COLUMNS)
     for row in parse_page(html).rows:
-        cells = [cell.text for cell in row] + [""] * 8
+        cells = [cell.text for cell in row] + [""] * 10
         type_code = cells[0]
         if len(type_code) != 1 or not type_code.isalpha():
-            continue  # заголовок «T» тоже одна буква, но за ним «Vlan»
-        if cells[1] == "Vlan":
+            continue
+        if cells[1] == "Vlan":  # заголовок «T» тоже одна буква, но за ним «Vlan»
+            columns |= {name: cells.index(name) for name in ROUTE_COLUMNS if name in cells}
             continue
         kind = ROUTE_KINDS.get(type_code, "other")
         svlan: int | None = None
         if kind == "tx_map":
-            svlan = _int_or_none(cells[4])
+            svlan = _int_or_none(cells[columns["SVLAN"]])
         elif kind == "svlan_rx":
             svlan = _int_or_none(_optional(r"Svlan-(\d+)", cells[2]))
         routes.append(
@@ -298,8 +306,8 @@ def parse_routes(html: str) -> list[UhpRoute]:
                 network=cells[2],
                 destination=cells[3] or None,
                 svlan=svlan,
-                priority=(cells[5] or None) if kind == "tx_map" else None,
-                title=cells[7],
+                priority=(cells[columns["Prio/Pol"]] or None) if kind == "tx_map" else None,
+                title=cells[columns["Title"]],
             )
         )
     return routes
