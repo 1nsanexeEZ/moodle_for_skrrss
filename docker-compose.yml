@@ -1,0 +1,48 @@
+# Локальный стенд: PostgreSQL, сервер Heimdall и эмулятор 6 модемов UHP-20X на общей шине ПЧ.
+#
+#   docker compose up -d --build
+#
+# Кабинет — http://localhost:8000. Модемы эмулятора заводятся в «Модемы» по адресам
+# host.docker.internal:18101 … :18106: так их видят и сервер в контейнере, и браузер на хосте.
+
+name: heimdall
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: heimdall
+      POSTGRES_PASSWORD: heimdall
+      POSTGRES_DB: heimdall
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U heimdall -d heimdall"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  server:
+    build: .
+    image: heimdall-server:local
+    environment:
+      HEIMDALL_DATABASE_URL: postgresql+asyncpg://heimdall:heimdall@db:5432/heimdall
+    ports:
+      - "8000:8000"
+      - "41333:41333/udp"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  emulator:
+    image: heimdall-server:local
+    command: ["heimdall-server", "uhp-emulator", "--modems", "6", "--medium", "bus", "--host", "0.0.0.0"]
+    ports:
+      - "18101-18106:18101-18106"
+    depends_on:
+      - server
+
+volumes:
+  pgdata:
