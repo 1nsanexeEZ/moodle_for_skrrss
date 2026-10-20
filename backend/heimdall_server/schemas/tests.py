@@ -183,9 +183,14 @@ class AttemptBrief(BaseModel):
     max_score: float | None
     grade: int | None
     answered: int
+    # Сколько вопросов досталось студенту в этой попытке (выборка из банка).
+    question_count: int
     deadline_at: datetime
     finished_at: datetime | None
     last_event: str | None
+    # Нарушения считаются за всю попытку: «Продолжить» снимает блокировку, но не историю.
+    violations: int
+    first_violation_at: datetime | None
 
 
 class TestSessionOut(BaseModel):

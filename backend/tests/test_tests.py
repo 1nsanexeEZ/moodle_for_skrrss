@@ -232,15 +232,39 @@ async def test_continue_after_lock_resumes(teacher_client: AsyncClient, app) -> 
         f"/api/student/sessions/{session_id}/attempt", headers=headers
     )
     attempt_id = start.json()["attempt_id"]
-    await teacher_client.post(
-        f"/api/student/attempts/{attempt_id}/events",
-        json={"type": "second_monitor"},
-        headers=headers,
-    )
+
+    async def brief() -> dict:
+        monitor = await teacher_client.get(f"/api/tests/sessions/{session_id}")
+        assert monitor.status_code == 200
+        return monitor.json()["attempts"][0]
+
+    clean = await brief()
+    assert clean["violations"] == 0
+    assert clean["first_violation_at"] is None
+    assert clean["question_count"] == 4
+
+    for event_type in ("second_monitor", "minimized"):
+        await teacher_client.post(
+            f"/api/student/attempts/{attempt_id}/events",
+            json={"type": event_type},
+            headers=headers,
+        )
+    caught = await brief()
+    assert caught["status"] == "locked"
+    assert caught["violations"] == 2
+    assert caught["first_violation_at"] is not None
+    assert caught["last_event"] == "minimized"
+
     cont = await teacher_client.post(f"/api/tests/attempts/{attempt_id}/continue")
     assert cont.status_code == 204
     state = await teacher_client.get(f"/api/student/attempts/{attempt_id}", headers=headers)
     assert state.json()["status"] == "in_progress"
+
+    # «Продолжить» снимает блокировку, но студент остаётся среди спалившихся.
+    resumed = await brief()
+    assert resumed["status"] == "in_progress"
+    assert resumed["violations"] == 2
+    assert resumed["first_violation_at"] == caught["first_violation_at"]
 
 
 async def test_cannot_launch_unpublished_test(teacher_client: AsyncClient, app) -> None:

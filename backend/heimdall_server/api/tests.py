@@ -248,9 +248,12 @@ async def session_monitor(session_id: int, db: DbSession) -> TestSessionMonitor:
             max_score=a.max_score,
             grade=a.grade,
             answered=len(a.answers),
+            question_count=len(a.question_order),
             deadline_at=a.deadline_at,
             finished_at=a.finished_at,
             last_event=a.events[-1].type if a.events else None,
+            violations=len(a.events),
+            first_violation_at=a.events[0].created_at if a.events else None,
         )
         for a in attempts
     ]
