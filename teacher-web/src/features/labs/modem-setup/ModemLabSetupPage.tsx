@@ -16,6 +16,7 @@ import {
 } from "@xyflow/react"
 import {
   AlertCircle,
+  ArrowDownUp,
   Eraser,
   History,
   Link2,
@@ -54,6 +55,7 @@ import {
   type ModemLayout,
 } from "../api"
 import { ModemNode, StudentNode, type ModemNodeType, type StudentNodeType } from "./nodes"
+import { RoleBadge } from "./RoleBadge"
 import {
   EMPTY_WIRING,
   assign,
@@ -61,9 +63,11 @@ import {
   link,
   linkInOrder,
   linkOf,
+  roleOf,
   seatInOrder,
   studentOf,
   summarize,
+  swapRoles,
   unassign,
   unlink,
   type Wiring,
@@ -115,14 +119,17 @@ function parseNodeId(id: string): { kind: "student" | "modem"; id: number } {
   return { kind: id.startsWith("s-") ? "student" : "modem", id: Number(id.slice(2)) }
 }
 
+// Режимы профиля, которые студенты настраивают в лабораторных СКРРСС.
+const LAB_MODES = new Set(["SCPC modem", "DAMA hub", "DAMA station"])
+
 /**
- * Модем не сброшен после прошлой группы: запущен профиль SCPC, заведены маршруты SVLAN или
- * уже есть связь. Пара на таком модеме получит процент без работы.
+ * Модем не сброшен после прошлой группы: запущен профиль SCPC или DAMA, заведены маршруты SVLAN
+ * или уже есть связь. Пара на таком модеме получит процент без работы.
  */
 function isConfigured(modem: Modem): boolean {
   const routes = modem.config?.routes ?? []
   return (
-    modem.config?.active_profile?.mode === "SCPC modem" ||
+    LAB_MODES.has(modem.config?.active_profile?.mode ?? "") ||
     routes.some((route) => route.kind === "tx_map" || route.kind === "svlan_rx") ||
     modem.status?.demodulator.is_up === true
   )
@@ -143,6 +150,8 @@ export function ModemLabSetupPage() {
   const { resolvedTheme } = useTheme()
   const { data: catalog, isPending: catalogPending } = useLabCatalog()
   const lab = catalog?.find((item) => item.key === labKey)
+  // DAMA: первый модем пары — центр (DAMA hub), второй — станция (DAMA station).
+  const withRoles = lab?.topology === "dama"
   const { data: groups } = useGroups()
   const [groupId, setGroupId] = useState<number>()
   const { data: students } = useLabGroupStudents(groupId)
@@ -230,11 +239,16 @@ export function ModemLabSetupPage() {
         id: `m-${modem.id}`,
         type: "modem",
         position: position(`m-${modem.id}`, { x: MODEM_X, y: index * MODEM_STEP }),
-        data: { modem, pair: pairLabels.get(modem.id), warning: modemWarning(modem) },
+        data: {
+          modem,
+          pair: pairLabels.get(modem.id),
+          role: withRoles ? roleOf(wiring, modem.id) : undefined,
+          warning: modemWarning(modem),
+        },
       }))
       return [...studentNodes, ...modemNodes]
     })
-  }, [studentList, modemList, wiring.assignments, pairLabels, setNodes])
+  }, [studentList, modemList, wiring, pairLabels, withRoles, setNodes])
 
   // Студенты группы появляются после первого показа холста — вписываем схему заново.
   useEffect(() => {
@@ -315,8 +329,9 @@ export function ModemLabSetupPage() {
           warning: modemWarning(modem),
         })),
         studentList,
+        withRoles,
       ),
-    [wiring, modemList, studentList],
+    [wiring, modemList, studentList, withRoles],
   )
   const errors = summary.issues.filter((issue) => issue.level === "error")
   const mode = LINK_MODES.find((item) => item.value === linkMode) ?? LINK_MODES[0]
@@ -354,7 +369,7 @@ export function ModemLabSetupPage() {
         back={{ to: "/labs", label: "К лабораторным" }}
         title="Схема пары"
         tag={<DisciplineTag discipline={lab.discipline} />}
-        description={`${lab.title}. Протяните связь от студента к модему, за которым он сидит, а затем соедините модемы в пары — точкой справа у модема.`}
+        description={`${lab.title}. Протяните связь от студента к модему, за которым он сидит, а затем соедините модемы в пары — точкой справа у модема.${withRoles ? " В каждой паре выберите центр (DAMA hub) и станцию (DAMA station) справа в «Парах»." : ""}`}
       />
 
       {!modemList.length ? (
@@ -498,15 +513,42 @@ export function ModemLabSetupPage() {
                     if (seats.every((seat) => !seat.student)) return null
                     return (
                       <li key={`${a}-${b}`} className="rounded-xl bg-muted/40 px-3 py-2 text-xs">
-                        <span className="font-semibold">Пара {index + 1}</span>
-                        {seats.map(({ modem, student }) => (
-                          <span key={modem?.id} className="mt-1 flex justify-between gap-2">
-                            <span className="truncate">{modem?.title}</span>
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="font-semibold">Пара {index + 1}</span>
+                          {withRoles && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="-my-1 h-6 px-2 text-[11px]"
+                              onClick={() => setWiring((current) => swapRoles(current, a))}
+                            >
+                              <ArrowDownUp />
+                              Поменять роли
+                            </Button>
+                          )}
+                        </span>
+                        {seats.map(({ modem, student }, position) => (
+                          <span key={modem?.id} className="mt-1 flex items-center gap-2">
+                            {withRoles && (
+                              <RoleBadge
+                                role={position === 0 ? "hub" : "station"}
+                                className="w-16 shrink-0 text-center"
+                              />
+                            )}
+                            <span className="min-w-0 flex-1 truncate">{modem?.title}</span>
                             <span className="truncate text-muted-foreground">
                               {student?.full_name ?? "ведёт напарник"}
                             </span>
                           </span>
                         ))}
+                        {withRoles && seats[1].modem?.serial_number && (
+                          <span className="mt-1 block text-muted-foreground">
+                            В Return channel центра: серийный номер станции{" "}
+                            <span className="font-mono">
+                              {seats[1].modem.serial_number.slice(-5)}
+                            </span>
+                          </span>
+                        )}
                       </li>
                     )
                   })}

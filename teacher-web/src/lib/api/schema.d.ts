@@ -1160,7 +1160,7 @@ export interface components {
              * Key
              * @enum {string}
              */
-            key: "uhp-scpc-link" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic";
+            key: "uhp-dama-link" | "uhp-scpc-link" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic";
             /**
              * Discipline
              * @enum {string}
@@ -1190,6 +1190,8 @@ export interface components {
              * @enum {string}
              */
             setup: "students" | "modems";
+            /** Topology */
+            topology?: ("scpc" | "dama") | null;
         };
         /**
          * LabCommandModemOut
@@ -1204,6 +1206,8 @@ export interface components {
             student_name: string | null;
             /** Is Yours */
             is_yours: boolean;
+            /** Role */
+            role?: ("hub" | "station") | null;
         };
         /** LabCommandOut */
         LabCommandOut: {
@@ -1213,7 +1217,7 @@ export interface components {
              * Lab Key
              * @enum {string}
              */
-            lab_key: "uhp-scpc-link" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic";
+            lab_key: "uhp-dama-link" | "uhp-scpc-link" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic";
             /** Lab Title */
             lab_title: string;
             /**
@@ -1268,7 +1272,7 @@ export interface components {
              * Lab Key
              * @enum {string}
              */
-            lab_key: "uhp-scpc-link" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic";
+            lab_key: "uhp-dama-link" | "uhp-scpc-link" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic";
             /** Group Id */
             group_id: number;
             /**
@@ -1297,7 +1301,7 @@ export interface components {
              * Lab Key
              * @enum {string}
              */
-            lab_key: "uhp-scpc-link" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic";
+            lab_key: "uhp-dama-link" | "uhp-scpc-link" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic";
             /** Lab Title */
             lab_title: string;
             /**
@@ -1440,6 +1444,8 @@ export interface components {
             modem_id: number;
             /** Student Id */
             student_id?: number | null;
+            /** Role */
+            role?: ("hub" | "station") | null;
         };
         /** LabModemUpdate */
         LabModemUpdate: {
@@ -1491,6 +1497,8 @@ export interface components {
             student_id: number | null;
             /** Student Name */
             student_name: string | null;
+            /** Role */
+            role?: ("hub" | "station") | null;
             status: components["schemas"]["UhpStatus"] | null;
         };
         /** LabPairOut */
@@ -1580,11 +1588,8 @@ export interface components {
         PairProgress: {
             /** Percent */
             percent: number;
-            /**
-             * Stage
-             * @enum {string}
-             */
-            stage: "profile" | "rf" | "plan" | "tx" | "link" | "routing" | "saved" | "done";
+            /** Stage */
+            stage: string;
             /** Stage Title */
             stage_title: string;
             /** Link Up */
@@ -2371,7 +2376,9 @@ export interface components {
         };
         /**
          * UhpProfileConfig
-         * @description Вкладки профиля: Basic, TDM/SCPC RX, TDM/SCPC TX, Modulator.
+         * @description Вкладки профиля. Какие из них есть, зависит от режима: у SCPC modem — Basic, TDM/SCPC RX,
+         *     TDM/SCPC TX, Modulator; у DAMA hub ещё Return channel 1 и 2; у DAMA station — только приём
+         *     (передачу станции задаёт центр), поэтому tx и modulator у неё None.
          */
         UhpProfileConfig: {
             /** Number */
@@ -2387,8 +2394,13 @@ export interface components {
             /** Title */
             title: string;
             rx: components["schemas"]["UhpProfileRx"];
-            tx: components["schemas"]["UhpProfileTx"];
-            modulator: components["schemas"]["UhpProfileModulator"];
+            tx?: components["schemas"]["UhpProfileTx"] | null;
+            modulator?: components["schemas"]["UhpProfileModulator"] | null;
+            /**
+             * Return Channels
+             * @default []
+             */
+            return_channels: components["schemas"]["UhpReturnChannel"][];
         };
         /** UhpProfileModulator */
         UhpProfileModulator: {
@@ -2442,6 +2454,30 @@ export interface components {
             pilots: boolean;
             /** Rolloff Percent */
             rolloff_percent: number | null;
+        };
+        /**
+         * UhpReturnChannel
+         * @description Вкладка Return channel профиля DAMA hub: кому центр разрешает передавать и на какой частоте.
+         *
+         *     Станция своей вкладки передачи не имеет — её частоту, скорость и уровень задаёт центр.
+         */
+        UhpReturnChannel: {
+            /** Index */
+            index: number;
+            /** Station Number */
+            station_number: number;
+            /** Serial Number */
+            serial_number: number;
+            /** Frequency Khz */
+            frequency_khz: number;
+            /** Symbol Rate Ksps */
+            symbol_rate_ksps: number;
+            /** Rolloff Percent */
+            rolloff_percent: number | null;
+            /** Tx Level Dbm */
+            tx_level_dbm: number;
+            /** Tx Mode On */
+            tx_mode_on: boolean;
         };
         /**
          * UhpRfInterface

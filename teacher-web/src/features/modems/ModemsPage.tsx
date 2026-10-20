@@ -226,9 +226,14 @@ function ModemCard({ modem, onEdit, onDelete }: ModemCardProps) {
             {formatKhz(profile.rx.frequency_khz)} · {profile.rx.symbol_rate_ksps} кСимв/с
           </dd>
           <dt className="text-muted-foreground">Передача</dt>
-          <dd className="text-right font-mono">
-            {formatKhz(profile.tx.frequency_khz)} · {profile.tx.symbol_rate_ksps} кСимв/с
-          </dd>
+          {profile.tx ? (
+            <dd className="text-right font-mono">
+              {formatKhz(profile.tx.frequency_khz)} · {profile.tx.symbol_rate_ksps} кСимв/с
+            </dd>
+          ) : (
+            // У станции DAMA вкладки TX нет: частоту передачи ей назначает центр.
+            <dd className="text-right">задаёт центр DAMA</dd>
+          )}
         </dl>
       )}
 

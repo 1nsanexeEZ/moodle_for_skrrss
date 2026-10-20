@@ -4,6 +4,8 @@ from app.api_client import ApiClient
 from app.config import LAB_POLL_INTERVAL_MS
 from app.labs.router_client import RouterClient
 
+ROLE_TITLES = {"hub": "центр, DAMA hub", "station": "станция, DAMA station"}
+
 
 def describe_modem_task(command: dict) -> str:
     """Лабораторная с модемами: какой модем настраивает студент и где его веб-интерфейс.
@@ -13,9 +15,14 @@ def describe_modem_task(command: dict) -> str:
     """
     modems = [modem for modem in command.get("modems") or [] if isinstance(modem, dict)]
 
+    def name(modem: dict) -> str:
+        # В DAMA преподаватель назначает модему роль: центр или станция.
+        role = ROLE_TITLES.get(modem.get("role") or "")
+        return f"«{modem.get('title', 'модем')}»" + (f" ({role})" if role else "")
+
     def where(modem: dict) -> str:
         url = modem.get("web_url")
-        return f"«{modem.get('title', 'модем')}»" + (f" — {url}" if url else "")
+        return name(modem) + (f" — {url}" if url else "")
 
     yours = [modem for modem in modems if modem.get("is_yours")]
     parts = [f"Идёт лабораторная «{command.get('lab_title', '')}»."]
@@ -26,7 +33,7 @@ def describe_modem_task(command: dict) -> str:
     for modem in modems:
         if not modem.get("is_yours"):
             partner = modem.get("student_name") or "напарник"
-            parts.append(f"Напарник: {partner}, модем «{modem.get('title', 'модем')}».")
+            parts.append(f"Напарник: {partner}, модем {name(modem)}.")
     parts.append("Настраивайте модем по этому адресу, не по 192.168.222.222.")
     return " ".join(parts)
 
