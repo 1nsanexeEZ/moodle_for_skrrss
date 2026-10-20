@@ -145,3 +145,18 @@ def test_modem_task_lists_both_modems_when_student_works_alone():
         "Ваши модемы: «Место 1 — A» — http://10.0.0.191, «Место 1 — B» — http://10.0.0.192." in text
     )
     assert "Напарник" not in text
+
+
+def test_modem_task_names_dama_roles():
+    task = MODEM_TASK | {
+        "lab_title": "Связь DAMA: центр и станция",
+        "modems": [
+            MODEM_TASK["modems"][0] | {"role": "station"},
+            MODEM_TASK["modems"][1] | {"role": "hub"},
+        ],
+    }
+
+    text = describe_modem_task(task)
+
+    assert "Ваш модем «Место 1 — A» (станция, DAMA station) — http://10.0.0.191." in text
+    assert "Напарник: Петров Пётр, модем «Место 1 — B» (центр, DAMA hub)." in text

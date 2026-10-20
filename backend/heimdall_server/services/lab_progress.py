@@ -20,6 +20,7 @@ from sqlalchemy.orm import selectinload
 from heimdall_server.config import Settings
 from heimdall_server.models import LabLaunch, LabModem, LabPair, LabPairModem
 from heimdall_server.models.test import DEFAULT_THRESHOLDS
+from heimdall_server.services.dama_progress import evaluate_dama
 from heimdall_server.services.grading import grade_to_value
 from heimdall_server.services.lab_catalog import LABS_BY_KEY
 from heimdall_server.services.modem_poller import modem_state
@@ -121,13 +122,25 @@ def update_pair(
     carriers: Sequence[Carrier],
     settings: Settings,
     now: datetime,
+    topology: str | None = "scpc",
 ) -> None:
     slots = sorted(pair.modems, key=lambda slot: slot.position)
     if len(slots) != 2:
         return
-    progress = evaluate_pair(
-        _slot_view(slots[0], settings, now), _slot_view(slots[1], settings, now), link, carriers
-    )
+    if topology == "dama":
+        # Центр — модем с ролью hub; если роли нет (старый запуск) — первый в паре.
+        hub = next((slot for slot in slots if slot.role == "hub"), slots[0])
+        station = slots[1] if hub is slots[0] else slots[0]
+        progress = evaluate_dama(
+            _slot_view(hub, settings, now), _slot_view(station, settings, now), link, carriers
+        )
+    else:
+        progress = evaluate_pair(
+            _slot_view(slots[0], settings, now),
+            _slot_view(slots[1], settings, now),
+            link,
+            carriers,
+        )
     _keep_milestones(progress, pair.progress, now)
     pair.progress = progress.model_dump(mode="json")
     pair.progress_percent = progress.percent
@@ -144,11 +157,12 @@ def evaluate_pairs(
     modems: Sequence[LabModem],
     settings: Settings,
     now: datetime,
+    topology: str | None = "scpc",
 ) -> None:
     """Пересчитать пары запуска. `modems` — весь справочник: на шине мешают и чужие модемы."""
     carriers = air_carriers(modems, pairs, link, settings, now)
     for pair in pairs:
-        update_pair(pair, link, carriers, settings, now)
+        update_pair(pair, link, carriers, settings, now, topology)
 
 
 def suggested_grade(pair: LabPair) -> int:
@@ -184,5 +198,6 @@ async def refresh_active_launches(db: AsyncSession, settings: Settings) -> None:
     modems = list(await db.scalars(select(LabModem)))
     now = datetime.now(UTC)
     for launch in launches:
-        evaluate_pairs(launch.pairs, launch_link(launch), modems, settings, now)
+        lab = LABS_BY_KEY[launch.lab_key]
+        evaluate_pairs(launch.pairs, launch_link(launch), modems, settings, now, lab.topology)
     await db.commit()

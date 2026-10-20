@@ -193,6 +193,56 @@ async def test_cel20x_firmware_3_8_snapshot():
     assert tx_map.title == ""
 
 
+def fixture_modem(folder: str) -> httpx.MockTransport:
+    """Модем из фикстур: `/cr3?da=1` → cr3_1.html, `/cq3?da=1&dA=0` → cq3_1_rc0.html."""
+    root = Path(__file__).parent / "fixtures" / folder
+    requested: list[str] = []
+
+    def modem(request: httpx.Request) -> httpx.Response:
+        path = request.url.raw_path.decode()
+        requested.append(path)
+        name = path.lstrip("/").replace("?da=", "_").replace("&dA=", "_rc")
+        return httpx.Response(200, text=(root / f"{name}.html").read_text("utf-8"))
+
+    transport = httpx.MockTransport(modem)
+    transport.requested = requested  # type: ignore[attr-defined]
+    return transport
+
+
+async def test_cel20x_dama_hub_tabs_with_return_channels():
+    transport = fixture_modem("cel20x_dama_hub")
+    async with httpx.AsyncClient(transport=transport) as http:
+        client = UhpClient("http://10.215.17.104", http)
+        status = await client.read_status()
+        profile = await client._profile(http, 1)
+
+    assert status.demodulator.lnb_power is True  # «LNB-pwr: 18V»
+    assert (profile.mode, profile.valid, profile.autorun) == ("DAMA hub", False, False)
+    assert profile.tx is not None and profile.tx.frequency_khz == 950_000
+    assert profile.modulator is not None and profile.modulator.tx_on is False
+    first, second = profile.return_channels
+    assert (first.index, second.index) == (0, 1)
+    assert (first.station_number, first.serial_number, first.tx_mode_on) == (0, 0, False)
+    assert (second.frequency_khz, second.symbol_rate_ksps) == (950_300, 300)
+    assert "/cq3?da=1&dA=1" in transport.requested  # type: ignore[attr-defined]
+    assert set(transport.requested) <= READ_ONLY_PATHS  # type: ignore[attr-defined]
+
+
+async def test_cel20x_dama_station_has_no_tx_tabs():
+    transport = fixture_modem("cel20x_dama_station")
+    async with httpx.AsyncClient(transport=transport) as http:
+        snapshot = await UhpClient("http://10.215.17.104", http).read_snapshot()
+
+    assert snapshot.status.unit.state == "No RX"
+    assert snapshot.config is not None
+    profile = snapshot.config.active_profile
+    assert profile is not None and profile.mode == "DAMA station"
+    assert (profile.rx.frequency_khz, profile.rx.symbol_rate_ksps) == (3_769_000, 9000)
+    assert profile.tx is None and profile.modulator is None and profile.return_channels == []
+    # Станции не открывают вкладки передачи: у DAMA station их нет.
+    assert not any(path.startswith(("/ct3", "/cm3", "/cq3")) for path in transport.requested)  # type: ignore[attr-defined]
+
+
 async def test_client_refuses_pages_outside_allowlist():
     client = UhpClient("http://10.0.1.191", httpx.AsyncClient())
     with pytest.raises(ValueError):

@@ -4,6 +4,9 @@ import { SatelliteDish, TriangleAlert, User } from "lucide-react"
 import type { Modem } from "@/features/modems/api"
 import { cn } from "@/lib/utils"
 
+import { RoleBadge } from "./RoleBadge"
+import type { ModemRole } from "./wiring"
+
 export type StudentNodeData = { name: string; seat?: string }
 export type StudentNodeType = Node<StudentNodeData, "student">
 
@@ -11,6 +14,8 @@ export type ModemNodeData = {
   modem: Modem
   /** Подпись пары, если модем уже в паре: «Пара 1». */
   pair?: string
+  /** DAMA: центр или станция в своей паре. */
+  role?: ModemRole
   warning?: string
 }
 export type ModemNodeType = Node<ModemNodeData, "modem">
@@ -80,9 +85,14 @@ export function ModemNode({ data, selected }: NodeProps<ModemNodeType>) {
             {modem.address}
           </span>
         </span>
-        {data.pair && (
-          <span className="rounded-full bg-success/12 px-2 py-0.5 text-[10px] font-semibold text-success">
-            {data.pair}
+        {(data.pair || data.role) && (
+          <span className="flex shrink-0 flex-col items-end gap-1">
+            {data.pair && (
+              <span className="rounded-full bg-success/12 px-2 py-0.5 text-[10px] font-semibold text-success">
+                {data.pair}
+              </span>
+            )}
+            {data.role && <RoleBadge role={data.role} />}
           </span>
         )}
       </div>

@@ -86,6 +86,8 @@ class LabPairModem(CreatedAtMixin, Base):
     student_id: Mapped[int | None] = mapped_column(
         ForeignKey("students.id", ondelete="SET NULL"), index=True
     )
+    # DAMA: hub — центр, station — станция; у SCPC роли нет.
+    role: Mapped[str | None] = mapped_column(String(20))
     # Номер сохранённой конфигурации на момент запуска: Save config после старта его увеличит.
     baseline_sequence: Mapped[int | None]
 

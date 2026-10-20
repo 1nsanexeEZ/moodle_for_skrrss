@@ -7,6 +7,23 @@ from typing import Final
 
 from heimdall_server.schemas.labs import LabCatalogItem
 
+UHP_DAMA_LAB: Final = LabCatalogItem(
+    key="uhp-dama-link",
+    discipline="skrrss",
+    title="Связь DAMA: центр и станция",
+    description=(
+        "Преподаватель назначает в паре центр (DAMA hub) и станцию (DAMA station), студенты "
+        "настраивают профиль 1. Сервер сам опрашивает модемы и проверяет прямой и обратный "
+        "канал, разрешение станции в Return channel и реальную связь между рабочими местами."
+    ),
+    equipment="Модемы UHP-20X / CEL-20X из раздела «Модемы»",
+    integration_status="server_polling",
+    team_size=2,
+    command_action="configure_modem",
+    setup="modems",
+    topology="dama",
+)
+
 UHP_SCPC_LAB: Final = LabCatalogItem(
     key="uhp-scpc-link",
     discipline="skrrss",
@@ -21,6 +38,7 @@ UHP_SCPC_LAB: Final = LabCatalogItem(
     team_size=2,
     command_action="configure_modem",
     setup="modems",
+    topology="scpc",
 )
 
 # Первая версия UHP-лабораторной: модем опрашивало приложение студента. В каталоге её больше
@@ -40,6 +58,7 @@ LEGACY_UHP_LAB: Final = LabCatalogItem(
 )
 
 LAB_CATALOG: Final[tuple[LabCatalogItem, ...]] = (
+    UHP_DAMA_LAB,
     UHP_SCPC_LAB,
     LabCatalogItem(
         key="radio-net-basic",

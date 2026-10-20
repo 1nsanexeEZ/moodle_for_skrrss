@@ -5,6 +5,7 @@
 """
 
 import re
+from collections.abc import Sequence
 
 from heimdall_server.uhp.html import Choice, FormFields, ParsedPage, UhpPageError, parse_page
 from heimdall_server.uhp.models import (
@@ -19,6 +20,7 @@ from heimdall_server.uhp.models import (
     UhpProfileRx,
     UhpProfileSlot,
     UhpProfileTx,
+    UhpReturnChannel,
     UhpRfInterface,
     UhpRoute,
     UhpSiteSetup,
@@ -108,7 +110,8 @@ def parse_unit_state(html: str) -> UhpUnitState:
     pre = parse_page(html).pre
     return UhpUnitState(
         mode=_search(r"Mode:\s*(.+?)\s+State:", pre, "Mode"),
-        state=_search(r"State:\s*(\S+)", pre, "State"),
+        # До конца строки: у станции бывает «No RX».
+        state=_search(r"(?m)State:[ \t]*(\S.*?)[ \t]*$", pre, "State"),
         inroute=_optional(r"Inroute:\s*(\S+)", pre),
     )
 
@@ -129,7 +132,8 @@ def parse_demodulator_status(html: str) -> UhpDemodulatorStatus:
     modcod = row[2] if row[2] and set(row[2]) != {"-"} else None
     return UhpDemodulatorStatus(
         is_up=_search(r"interface is (\w+)", pre, "interface") == "UP",
-        lnb_power=_on_off(r"LNB-pwr:", pre, "LNB-pwr"),
+        # 3.5: «LNB-pwr: ON/OFF», 3.8 в режимах DAMA: «LNB-pwr: 18V».
+        lnb_power=_search(r"LNB-pwr:\s*(\S+)", pre, "LNB-pwr") != "OFF",
         ref_10mhz=_on_off(r"T10M:", pre, "T10M"),
         search_bw_khz=_int_or_none(_optional(r"SearchBW:\s*(\d+)", pre)),
         lo_khz=int(_search(r"\bLO:\s*(\d+)", pre, "LO")),
@@ -235,17 +239,68 @@ def _profile_number(page: ParsedPage) -> int:
     return page.fields.integer("da")
 
 
+def parse_profile_mode(basic_html: str) -> str:
+    """Режим профиля по вкладке Basic: от него зависит, какие ещё вкладки у профиля есть."""
+    return _choice_label(parse_page(basic_html).fields, "dd") or "none"
+
+
+def _rolloff(fields: FormFields, name: str) -> int | None:
+    rolloff = _choice_label(fields, name)
+    return int(rolloff.rstrip("%")) if rolloff else None
+
+
+def _level_dbm(fields: FormFields, whole: str, tenths: str) -> float:
+    # Уровень вводится двумя полями: целые и десятые доли «−dBm».
+    return -(fields.integer(whole) + fields.integer(tenths) / 10)
+
+
+def parse_profile_tx(html: str) -> UhpProfileTx:
+    tx = parse_page(html).fields
+    return UhpProfileTx(
+        frequency_khz=tx.integer("db"),
+        symbol_rate_ksps=tx.integer("dc"),
+        modcod=_choice_label(tx, "de"),
+        pilots=tx.flag("dg"),
+        rolloff_percent=_rolloff(tx, "df"),
+    )
+
+
+def parse_profile_modulator(html: str) -> UhpProfileModulator:
+    modulator = parse_page(html).fields
+    return UhpProfileModulator(
+        tx_on=modulator.flag("dd"), tx_level_dbm=_level_dbm(modulator, "db", "dc")
+    )
+
+
+def parse_return_channel(html: str) -> UhpReturnChannel:
+    """Вкладка Return channel профиля DAMA hub (`/cq3?da=N&dA=0|1`)."""
+    fields = parse_page(html).fields
+    serial = fields.text("dg")
+    return UhpReturnChannel(
+        index=fields.integer("dA"),
+        station_number=fields.integer("df"),
+        serial_number=int(serial) if serial.isdigit() else 0,
+        frequency_khz=fields.integer("db"),
+        symbol_rate_ksps=fields.integer("dc"),
+        rolloff_percent=_rolloff(fields, "dm"),
+        tx_level_dbm=_level_dbm(fields, "di", "dj"),
+        tx_mode_on=_choice_label(fields, "dk") == "ON",
+    )
+
+
 def parse_profile(
-    basic_html: str, rx_html: str, tx_html: str, modulator_html: str
+    basic_html: str,
+    rx_html: str,
+    tx_html: str | None = None,
+    modulator_html: str | None = None,
+    return_channel_htmls: Sequence[str] = (),
 ) -> UhpProfileConfig:
+    """Вкладки профиля. Каких-то нет в этом режиме (у DAMA station нет передачи) — None."""
     basic = parse_page(basic_html)
     rx = parse_page(rx_html).fields
-    tx = parse_page(tx_html).fields
-    modulator = parse_page(modulator_html).fields
 
     lnb = rx.choice("dl")
     lnb_voltage = {"1": 13, "0": 18}.get(lnb.value) if isinstance(lnb, Choice) else None
-    rolloff = _choice_label(tx, "df")
     timeout = basic.fields.text("de")
     return UhpProfileConfig(
         number=_profile_number(basic),
@@ -261,18 +316,9 @@ def parse_profile(
             symbol_rate_ksps=rx.integer("dc"),
             lnb_voltage=lnb_voltage,
         ),
-        tx=UhpProfileTx(
-            frequency_khz=tx.integer("db"),
-            symbol_rate_ksps=tx.integer("dc"),
-            modcod=_choice_label(tx, "de"),
-            pilots=tx.flag("dg"),
-            rolloff_percent=int(rolloff.rstrip("%")) if rolloff else None,
-        ),
-        modulator=UhpProfileModulator(
-            tx_on=modulator.flag("dd"),
-            # Уровень вводится двумя полями: целые и десятые доли «−dBm».
-            tx_level_dbm=-(modulator.integer("db") + modulator.integer("dc") / 10),
-        ),
+        tx=parse_profile_tx(tx_html) if tx_html is not None else None,
+        modulator=parse_profile_modulator(modulator_html) if modulator_html is not None else None,
+        return_channels=[parse_return_channel(html) for html in return_channel_htmls],
     )
 
 
