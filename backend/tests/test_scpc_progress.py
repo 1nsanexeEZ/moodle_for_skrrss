@@ -130,25 +130,32 @@ async def test_disabled_demodulator_is_named_in_hint():
     assert "Demodulator 1" in (link["link_ab"].hint or "")
 
 
-async def test_if_link_needs_zero_lo_without_lnb_and_buc_power():
+async def test_tracts_follow_lo_and_spectral_inversion():
     air = build_air(2, ready_pairs=1)
-    assert stage(await evaluate(air), "rf").done  # LO = 0, питание выключено, без SpInv
+    assert stage(await evaluate(air), "rf").done  # LO = 0, без SpInv
 
+    # LNB C-диапазона, как на эталонном модеме аудитории: LO выше частоты приёма — нужен SpInv.
     site = air.modems[1].config.site
     site.rx1.lo_khz = 5_150_000
+    air.modems[1].config.profile(1).rx_frequency_khz = 3_769_000
     rf = items(await evaluate(air), "rf")
-    assert rf["rf_rx_b"].ok is False and "LO = 0" in (rf["rf_rx_b"].hint or "")
+    assert rf["rf_rx_b"].ok is False and "включите SpInv" in (rf["rf_rx_b"].hint or "")
+    site.rx1.spectral_inversion = True
+    site.rx1.power = True
+    assert items(await evaluate(air), "rf")["rf_rx_b"].ok
 
-    site.rx1.lo_khz = 0
-    site.rx1.power = True  # на шине ПЧ напряжение LNB ушло бы в кабель
-    rf = items(await evaluate(air), "rf")
-    assert rf["rf_rx_b"].ok is False and "питание LNB" in (rf["rf_rx_b"].hint or "")
+    # BUC с отдельным питанием: LO задан, питание модема выключено — это не ошибка.
+    transmit = air.modems[0].config.site.transmit
+    transmit.lo_khz = 4_750_000
+    air.modems[0].config.profile(1).tx_frequency_khz = 6_160_000
+    assert items(await evaluate(air), "rf")["rf_tx_a"].ok
 
-    site.rx1.power = False
-    air.modems[0].config.site.transmit.spectral_inversion = True
+    # При LO = 0 спектр не инвертируется.
+    transmit.lo_khz = 0
+    air.modems[0].config.profile(1).tx_frequency_khz = 1_410_000
+    transmit.spectral_inversion = True
     rf = items(await evaluate(air), "rf")
     assert rf["rf_tx_a"].ok is False and "SpInv" in (rf["rf_tx_a"].hint or "")
-    assert rf["rf_rx_b"].ok
 
 
 async def test_pairs_on_one_bus_need_own_frequencies():

@@ -136,8 +136,26 @@ class UhpProfileModulator(BaseModel):
     tx_level_dbm: float
 
 
+class UhpReturnChannel(BaseModel):
+    """Вкладка Return channel профиля DAMA hub: кому центр разрешает передавать и на какой частоте.
+
+    Станция своей вкладки передачи не имеет — её частоту, скорость и уровень задаёт центр.
+    """
+
+    index: int  # 0 — Return channel 1, 1 — Return channel 2
+    station_number: int
+    serial_number: int  # последние 5 цифр SN станции
+    frequency_khz: int
+    symbol_rate_ksps: int
+    rolloff_percent: int | None
+    tx_level_dbm: float
+    tx_mode_on: bool
+
+
 class UhpProfileConfig(BaseModel):
-    """Вкладки профиля: Basic, TDM/SCPC RX, TDM/SCPC TX, Modulator."""
+    """Вкладки профиля. Какие из них есть, зависит от режима: у SCPC modem — Basic, TDM/SCPC RX,
+    TDM/SCPC TX, Modulator; у DAMA hub ещё Return channel 1 и 2; у DAMA station — только приём
+    (передачу станции задаёт центр), поэтому tx и modulator у неё None."""
 
     number: int
     mode: str
@@ -146,8 +164,9 @@ class UhpProfileConfig(BaseModel):
     timeout_s: int | None
     title: str
     rx: UhpProfileRx
-    tx: UhpProfileTx
-    modulator: UhpProfileModulator
+    tx: UhpProfileTx | None = None
+    modulator: UhpProfileModulator | None = None
+    return_channels: list[UhpReturnChannel] = []
 
 
 RouteKind = Literal["ip_address", "tx_map", "svlan_rx", "other"]
