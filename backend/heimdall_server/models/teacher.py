@@ -10,6 +10,10 @@ if TYPE_CHECKING:
     from heimdall_server.models.student import Student
 
 
+# Демо-аккаунт из миграции 0007: его пароль опубликован, администратором он не бывает.
+DEMO_LOGIN = "demo"
+
+
 class Teacher(CreatedAtMixin, Base):
     """Аккаунт преподавателя. Преподавателей может быть несколько, логин уникален."""
 

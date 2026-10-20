@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from heimdall_server import __version__
 from heimdall_server.models import Base
+from heimdall_server.models.teacher import DEMO_LOGIN
 
 FORMAT = "heimdall-backup"
 FORMAT_VERSION = 1
@@ -112,7 +113,10 @@ async def import_backup(db: AsyncSession, data: Any) -> dict[str, int]:
         if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
             raise BackupError(f"Таблица «{name}»: ожидался список строк")
         rows_by_table[name] = [_decode(known[name], row) for row in rows]
-    if not any(row.get("is_admin") for row in rows_by_table.get("teacher", [])):
+    teachers = rows_by_table.get("teacher", [])
+    if any(row.get("is_admin") and row.get("login") == DEMO_LOGIN for row in teachers):
+        raise BackupError("В копии демо-аккаунт — администратор: его пароль известен всем")
+    if not any(row.get("is_admin") for row in teachers):
         raise BackupError(
             "В копии нет администратора — после загрузки некому было бы управлять сервером"
         )

@@ -5,6 +5,7 @@ import json
 from fastapi import FastAPI
 from httpx import AsyncClient
 
+from heimdall_server.models.teacher import DEMO_LOGIN, Teacher
 from tests.conftest import TEACHER
 from tests.test_labs import _make_group
 
@@ -136,3 +137,26 @@ async def test_only_admin_handles_backup_and_rights(client: AsyncClient, teacher
             files=upload(backup | {"tables": {**backup["tables"], "teacher": no_admins}}),
         )
         assert response.status_code == 400 and "администратора" in response.json()["detail"]
+
+
+async def test_demo_account_is_never_admin(app: FastAPI, client: AsyncClient):
+    """Пароль демо-аккаунта опубликован: админом становится первый настоящий аккаунт."""
+    async with app.state.sessionmaker() as db:
+        db.add(Teacher(login=DEMO_LOGIN, full_name="Демо", password_hash="x"))
+        await db.commit()
+    response = await client.post("/api/auth/register", json=TEACHER)
+    assert response.status_code == 201 and response.json()["is_admin"] is True
+
+    teachers = (await client.get("/api/admin/teachers")).json()
+    demo = next(t for t in teachers if t["login"] == DEMO_LOGIN)
+    assert demo["is_admin"] is False
+    response = await client.patch(f"/api/admin/teachers/{demo['id']}", json={"is_admin": True})
+    assert response.status_code == 400
+
+    backup = (await client.get("/api/backup/export")).json()
+    rows = [{**t, "is_admin": True} for t in backup["tables"]["teacher"]]
+    response = await client.post(
+        "/api/backup/import",
+        files=upload(backup | {"tables": {**backup["tables"], "teacher": rows}}),
+    )
+    assert response.status_code == 400 and "демо" in response.json()["detail"]
