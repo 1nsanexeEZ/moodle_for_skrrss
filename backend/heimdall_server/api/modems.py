@@ -36,6 +36,7 @@ def modem_out(modem: LabModem, settings: Settings) -> LabModemOut:
         last_error_at=modem.last_error_at,
         status_at=modem.status_at,
         config_at=modem.config_at,
+        config_error=None if is_failing(modem) else modem.config_error,
         status=UhpStatus.model_validate(modem.status) if modem.status else None,
         config=UhpConfig.model_validate(modem.config) if modem.config else None,
     )
@@ -82,6 +83,7 @@ async def update_modem(
         modem.address = body.address
         modem.last_error = None
         modem.last_error_at = None
+        modem.config_error = None
         modem.wrong_device = False
     if body.forget_serial:
         modem.serial_number = None

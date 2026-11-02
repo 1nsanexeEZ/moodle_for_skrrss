@@ -56,5 +56,7 @@ class LabModemOut(BaseModel):
     last_error_at: datetime | None
     status_at: datetime | None
     config_at: datetime | None
+    # Модем на связи, но настройки на последнем опросе не прочитались.
+    config_error: str | None
     status: UhpStatus | None
     config: UhpConfig | None

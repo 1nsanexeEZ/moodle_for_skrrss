@@ -138,10 +138,22 @@ class ModemPoller:
                 address = modem.address
             snapshot: UhpSnapshot | None = None
             error: str | None = None
+            config_error: str | None = None
             try:
                 async with httpx.AsyncClient(transport=self.transport, **HTTP_OPTIONS) as http:
                     client = UhpClient(modem_base_url(address), http, self._settings.uhp_timeout_s)
-                    snapshot = await client.read_snapshot(include_config=with_config)
+                    status = await client.read_status()
+                    config = None
+                    if with_config:
+                        # Не успел отдать настройки — состояние всё равно сохраняем,
+                        # настройки перечитаем на следующем опросе (config_at не обновится).
+                        try:
+                            config = await client.read_config()
+                        except (UhpUnavailableError, UhpPageError) as exc:
+                            config_error = f"Настройки не прочитаны: {exc}"
+                    snapshot = UhpSnapshot(
+                        observed_at=datetime.now(UTC), status=status, config=config
+                    )
             except UhpUnavailableError as exc:
                 error = f"Модем не отвечает: {exc}"
             except UhpPageError as exc:
@@ -149,10 +161,15 @@ class ModemPoller:
             except Exception as exc:  # неожиданный ответ не должен ронять опрос остальных
                 log.exception("Ошибка опроса модема %s", address)
                 error = f"Ошибка опроса: {exc.__class__.__name__}"
-            await self._store(modem_id, address, snapshot, error)
+            await self._store(modem_id, address, snapshot, error, config_error)
 
     async def _store(
-        self, modem_id: int, address: str, snapshot: UhpSnapshot | None, error: str | None
+        self,
+        modem_id: int,
+        address: str,
+        snapshot: UhpSnapshot | None,
+        error: str | None,
+        config_error: str | None = None,
     ) -> None:
         now = datetime.now(UTC)
         async with self._sessionmaker() as db:
@@ -181,5 +198,8 @@ class ModemPoller:
                 if snapshot.config is not None:
                     modem.config = snapshot.config.model_dump(mode="json")
                     modem.config_at = now
+                    modem.config_error = None
+                elif config_error is not None:
+                    modem.config_error = config_error
                 modem.wrong_device = False
             await db.commit()

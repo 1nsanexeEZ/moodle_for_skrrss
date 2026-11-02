@@ -29,7 +29,10 @@ from heimdall_server.uhp.pages import (
     profile_pages,
 )
 
-DEFAULT_TIMEOUT_S = 5.0
+DEFAULT_TIMEOUT_S = 15.0
+# Ответа на отдельные страницы (например, /cc3) живой модем иногда ждёт секунды, а вот
+# соединение он принимает сразу: выключенный модем узнаём быстро, медленного — дожидаемся.
+CONNECT_TIMEOUT_S = 3.0
 # Модемы всегда в локальной сети аудитории: системный прокси (например, VPN) им только мешает.
 HTTP_OPTIONS = {"follow_redirects": False, "trust_env": False}
 MAX_PAGE_BYTES = 256 * 1024
@@ -59,7 +62,7 @@ class UhpClient:
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self._http = http
-        self._timeout = timeout_s
+        self._timeout = httpx.Timeout(timeout_s, connect=min(timeout_s, CONNECT_TIMEOUT_S))
 
     async def _get(self, http: httpx.AsyncClient, path: str) -> str:
         if path not in READ_ONLY_PATHS:
