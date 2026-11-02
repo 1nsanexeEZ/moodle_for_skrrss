@@ -54,7 +54,9 @@ class Settings(BaseSettings):
     uhp_config_interval_s: float = 15.0
     # Недоступный модем опрашиваем реже, чтобы не ждать таймаутов каждые 5 секунд.
     uhp_offline_interval_s: float = 30.0
-    uhp_timeout_s: float = 3.0
+    # Ожидание ответа на одну страницу. Таблицу профилей /cc3 живой модем отдаёт до ~5 с;
+    # соединение ждём не дольше 3 с (uhp.client.CONNECT_TIMEOUT_S).
+    uhp_timeout_s: float = 15.0
 
     session_ttl_days: int = 30
     cookie_secure: bool = False

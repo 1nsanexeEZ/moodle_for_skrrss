@@ -33,6 +33,8 @@ class LabModem(CreatedAtMixin, Base):
     status_at: Mapped[datetime | None]
     config: Mapped[dict[str, Any] | None] = mapped_column(JSON_TYPE)
     config_at: Mapped[datetime | None]
+    # Состояние прочитано, а настройки нет (модем не успел отдать страницу) — почему.
+    config_error: Mapped[str | None] = mapped_column(Text)
 
     last_error: Mapped[str | None] = mapped_column(Text)
     last_error_at: Mapped[datetime | None]

@@ -1551,6 +1551,8 @@ export interface components {
             status_at: string | null;
             /** Config At */
             config_at: string | null;
+            /** Config Error */
+            config_error: string | null;
             status: components["schemas"]["UhpStatus"] | null;
             config: components["schemas"]["UhpConfig"] | null;
         };

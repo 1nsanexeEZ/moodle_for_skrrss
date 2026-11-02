@@ -29,6 +29,15 @@ class Network(httpx.AsyncBaseTransport):
         return await transport.handle_async_request(request)
 
 
+class SlowProfiles(Network):
+    """Модем не успевает отдать таблицу профилей /cc3, остальные страницы отдаёт сразу."""
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/cc3":
+            raise httpx.ReadTimeout("Модем не успел ответить", request=request)
+        return await super().handle_async_request(request)
+
+
 @pytest.fixture
 async def air(app: FastAPI) -> AsyncIterator[Air]:
     """Два модема (10.0.1.101 и 10.0.1.102), пара уже настроена и связь есть."""
@@ -90,6 +99,27 @@ async def test_unreachable_modem_is_offline(teacher_client: AsyncClient, air: Ai
     assert checked["state"] == "offline"
     assert "не отвечает" in checked["last_error"]
     assert checked["serial_number"] is None
+
+
+async def test_status_is_kept_when_config_times_out(
+    app: FastAPI, teacher_client: AsyncClient, air: Air
+):
+    poller: ModemPoller = app.state.modem_poller
+    poller.transport = SlowProfiles(air)
+    modem = await add_modem(teacher_client, "Стол 1", "10.0.1.101")
+    checked = (await teacher_client.post(f"/api/labs/modems/{modem['id']}/check")).json()
+    assert checked["state"] == "online"
+    assert checked["last_error"] is None
+    assert checked["serial_number"] == air.modems[0].serial_number
+    assert checked["status"]["unit"]["mode"] == "SCPC modem"
+    assert checked["config"] is None
+    assert "/cc3" in checked["config_error"]
+
+    # Модем «отпустило» — настройки дочитаны, ошибка ушла.
+    poller.transport = Network(air)
+    checked = (await teacher_client.post(f"/api/labs/modems/{modem['id']}/check")).json()
+    assert checked["config"]["active_profile"]["tx"]["frequency_khz"] == 1_410_000
+    assert checked["config_error"] is None
 
 
 async def test_other_modem_at_address_is_not_accepted(teacher_client: AsyncClient, air: Air):

@@ -243,6 +243,12 @@ function ModemCard({ modem, onEdit, onDelete }: ModemCardProps) {
         </p>
       )}
 
+      {modem.config_error && (
+        <p className="border-t bg-warning/10 px-5 py-2.5 text-xs text-foreground">
+          {modem.config_error}
+        </p>
+      )}
+
       <div className="mt-auto flex items-center justify-between gap-3 border-t bg-muted/20 px-5 py-2.5">
         <span className="text-xs text-muted-foreground">
           {modem.status_at ? `Данные ${formatAge(modem.status_at)}` : "Ещё не опрашивался"}
