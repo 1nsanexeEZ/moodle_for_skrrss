@@ -15,6 +15,7 @@ from PySide6.QtCore import QObject, QTimer
 from PySide6.QtNetwork import QHostAddress, QUdpSocket
 
 from app.config import (
+    DEFAULT_SERVER_PORT,
     DISCOVERY_PORT,
     DISCOVERY_REQUEST,
     DISCOVERY_SUBNET,
@@ -71,7 +72,7 @@ class ServerDiscovery(QObject):
             if not isinstance(reply, dict) or reply.get("app") != "heimdall":
                 continue
             host = datagram.senderAddress().toString()
-            port = int(reply.get("port", 0)) or 8000
+            port = int(reply.get("port", 0)) or DEFAULT_SERVER_PORT
             info = ServerInfo(
                 base_url=f"http://{host}:{port}",
                 name=str(reply.get("name") or host),

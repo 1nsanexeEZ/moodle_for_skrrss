@@ -66,7 +66,7 @@ class LoginScreen(QWidget):
         self.host_edit = QLineEdit()
         self.host_edit.setPlaceholderText("Например, 192.168.1.15")
         self.port_edit = QLineEdit(str(DEFAULT_SERVER_PORT))
-        self.port_edit.setPlaceholderText("8000")
+        self.port_edit.setPlaceholderText(str(DEFAULT_SERVER_PORT))
         address_form.addRow("IP-адрес сервера", self.host_edit)
         address_form.addRow("Порт", self.port_edit)
         card_layout.addLayout(address_form)

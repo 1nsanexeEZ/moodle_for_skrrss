@@ -4,6 +4,7 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QStackedWidget, QVBoxLayout, QWidget
 
 from app.api_client import ApiClient
+from app.config import DEFAULT_SERVER_PORT
 from app.controllers import StudentController
 from app.disciplines import DISCIPLINE_TITLES, Discipline
 from app.discovery import ServerDiscovery
@@ -126,7 +127,7 @@ class HeimdallStudentWindow(QWidget):
                 return
             parsed = urlsplit(server.base_url)
             self.login_screen.host_edit.setText(parsed.hostname or "")
-            self.login_screen.port_edit.setText(str(parsed.port or 8000))
+            self.login_screen.port_edit.setText(str(parsed.port or DEFAULT_SERVER_PORT))
             self._check_server(server.base_url)
 
         self.discovery.search(discovered)

@@ -43,6 +43,9 @@ class Settings(BaseSettings):
 
     host: str = "0.0.0.0"
     port: int = 8000
+    # Порт, на который заходят студенты, если он отличается от port (сервер в Docker за пробросом
+    # 80 → 8000): его сообщает автопоиск и показывает баннер.
+    public_port: int | None = None
 
     # Ответ на UDP-запросы автопоиска от приложения студента (см. discovery.py)
     discovery_enabled: bool = True
