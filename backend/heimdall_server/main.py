@@ -54,7 +54,7 @@ def create_app(settings: Settings | None = None, database_url: str | None = None
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         discovery = (
-            await start_discovery(settings.port, settings.discovery_port)
+            await start_discovery(settings.public_port or settings.port, settings.discovery_port)
             if settings.discovery_enabled
             else None
         )

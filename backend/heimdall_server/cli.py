@@ -12,10 +12,17 @@ from heimdall_server.db import resolve_database_url
 from heimdall_server.netinfo import lan_addresses
 
 
-def _banner(port: int) -> None:
+def _banner(port: int, public_port: int | None = None) -> None:
     print("=" * 60)
     print(f"  Heimdall Server {__version__}")
     print(f"  Авторы: {', '.join(AUTHORS)}")
+    if public_port is not None:
+        # В Docker свои адреса контейнера студентам не нужны: заходят на адрес компьютера.
+        suffix = "" if public_port == 80 else f":{public_port}"
+        print(f"  Кабинет преподавателя: http://localhost{suffix}")
+        print(f"  Адрес для студентов:   адрес этого компьютера, порт {public_port}")
+        print("=" * 60)
+        return
     print(f"  Кабинет преподавателя: http://localhost:{port}")
     addresses = lan_addresses()
     if addresses:
@@ -39,7 +46,7 @@ def cmd_run(args: argparse.Namespace) -> None:
     os.environ["HEIMDALL_PORT"] = str(port)
     get_settings.cache_clear()
 
-    _banner(port)
+    _banner(port, settings.public_port)
     uvicorn.run(
         "heimdall_server.main:create_app",
         factory=True,

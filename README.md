@@ -33,6 +33,27 @@
 |---|---|
 | ![О платформе](docs/screenshots/about.jpg) | ![Печать кодов](docs/screenshots/print-codes.jpg) |
 
+## Запуск на занятии (Docker)
+
+Нужен только Docker Desktop. Из папки проекта:
+
+```bash
+docker compose up -d
+```
+
+или двойной щелчок по `start-heimdall.bat`: он сам запустит Docker Desktop, поднимет сервер, откроет
+кабинет и покажет адреса для студентов. Кабинет — http://localhost, студенты подключаются к адресу
+компьютера преподавателя на порт 80 (кнопка «Найти автоматически» находит его сама). Образ
+пересобирается при каждом запуске, после перезагрузки сервер поднимается сам вместе с Docker Desktop.
+
+Чтобы к серверу подключались с других компьютеров, один раз разрешите входящие подключения в
+брандмауэре Windows (PowerShell от имени администратора):
+
+```powershell
+New-NetFirewallRule -DisplayName "Heimdall Server (TCP 80)" -Direction Inbound -Protocol TCP -LocalPort 80 -Action Allow -Profile Any
+New-NetFirewallRule -DisplayName "Heimdall discovery (UDP 41333)" -Direction Inbound -Protocol UDP -LocalPort 41333 -Action Allow -Profile Any
+```
+
 ## Быстрый старт (разработка)
 
 Нужны Python 3.12+ с [uv](https://docs.astral.sh/uv/), Node.js 22+ и установленный PostgreSQL. Свой кластер БД сервер поднимает сам.

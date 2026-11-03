@@ -1,15 +1,24 @@
-# Локальный стенд: PostgreSQL, сервер Heimdall и эмулятор 6 модемов UHP-20X на общей шине ПЧ.
+# Сервер Heimdall для аудитории: PostgreSQL и сервер с кабинетом преподавателя. Запуск одной командой
+# из папки проекта (или двойным щелчком по start-heimdall.bat):
 #
-#   docker compose up -d --build
+#   docker compose up -d
 #
-# Кабинет — http://localhost:8000. Модемы эмулятора заводятся в «Модемы» по адресам
-# host.docker.internal:18101 … :18106: так их видят и сервер в контейнере, и браузер на хосте.
+# Кабинет — http://localhost, с других компьютеров — http://<адрес этого компьютера>. Образ
+# пересобирается при каждом запуске, контейнеры поднимаются сами после перезагрузки.
+#
+# Эмулятор 6 модемов UHP-20X на общей шине ПЧ — для разработки, отдельно:
+#
+#   docker compose --profile emulator up -d
+#
+# Модемы эмулятора заводятся в «Модемы» по адресам host.docker.internal:18101 … :18106: так их
+# видят и сервер в контейнере, и браузер на хосте.
 
 name: heimdall
 
 services:
   db:
     image: postgres:17-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_USER: heimdall
       POSTGRES_PASSWORD: heimdall
@@ -25,10 +34,14 @@ services:
   server:
     build: .
     image: heimdall-server:local
+    pull_policy: build
+    restart: unless-stopped
     environment:
       HEIMDALL_DATABASE_URL: postgresql+asyncpg://heimdall:heimdall@db:5432/heimdall
+      # Студенты заходят на порт 80 компьютера: его сообщает автопоиск.
+      HEIMDALL_PUBLIC_PORT: "80"
     ports:
-      - "8000:8000"
+      - "80:8000"
       - "41333:41333/udp"
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -38,6 +51,7 @@ services:
 
   emulator:
     image: heimdall-server:local
+    profiles: ["emulator"]
     command: ["heimdall-server", "uhp-emulator", "--modems", "6", "--medium", "bus", "--host", "0.0.0.0"]
     ports:
       - "18101-18106:18101-18106"
