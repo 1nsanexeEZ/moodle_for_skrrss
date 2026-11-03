@@ -27,7 +27,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private bool _isBusy;
     private string _statusMessage = "Укажите адрес сервера или найдите его в локальной сети.";
     private string _host = string.Empty;
-    private string _port = "8000";
+    private string _port = "80";
     private string _connectedServerLabel = string.Empty;
     private string _studentName = string.Empty;
     private string _studentGroup = string.Empty;
@@ -693,7 +693,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         out Uri serverUri,
         out string error)
     {
-        serverUri = new Uri("http://127.0.0.1:8000/");
+        serverUri = new Uri("http://127.0.0.1:80/");
         error = string.Empty;
         var host = hostInput.Trim().Trim('[', ']');
         if (host.Length == 0)

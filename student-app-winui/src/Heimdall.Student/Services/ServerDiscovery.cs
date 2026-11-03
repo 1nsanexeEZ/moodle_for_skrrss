@@ -10,7 +10,32 @@ public sealed record DiscoveredServer(string Host, int Port, string Name, string
 public sealed class ServerDiscovery
 {
   private const int DiscoveryPort = 41333;
+  private const int DefaultServerPort = 80;
+  // Подсеть модемов, куда курсанты переходят во второй части занятия СКРРСС (10.0.0.0/24).
+  // Запрос уходит и на её широковещательный адрес, и на каждый адрес по отдельности: широковещание
+  // может уйти не в тот сетевой адаптер или не дойти до сервера в Docker, а прямой запрос дойдёт.
+  private const string ModemSubnetPrefix = "10.0.0.";
   private static readonly byte[] Request = Encoding.UTF8.GetBytes("HEIMDALL_DISCOVER");
+
+  /// <summary>
+  /// Куда слать запрос: широковещательный адрес, localhost, широковещательный адрес подсети модемов
+  /// и каждый адрес этой подсети (1–254).
+  /// </summary>
+  public static IReadOnlyList<IPAddress> DiscoveryTargets()
+  {
+    var targets = new List<IPAddress>
+    {
+      IPAddress.Broadcast,
+      IPAddress.Loopback,
+      IPAddress.Parse(ModemSubnetPrefix + "255"),
+    };
+    for (var host = 1; host <= 254; host++)
+    {
+      targets.Add(IPAddress.Parse(ModemSubnetPrefix + host));
+    }
+
+    return targets;
+  }
 
   public async Task<DiscoveredServer?> FindServerAsync(
       TimeSpan timeout,
@@ -22,14 +47,9 @@ public sealed class ServerDiscovery
     };
     socket.Client.Bind(new IPEndPoint(IPAddress.Any, 0));
 
-    var destinations = new[]
+    foreach (var target in DiscoveryTargets())
     {
-            new IPEndPoint(IPAddress.Broadcast, DiscoveryPort),
-            new IPEndPoint(IPAddress.Loopback, DiscoveryPort)
-        };
-    foreach (var destination in destinations)
-    {
-      await socket.SendAsync(Request, destination, cancellationToken);
+      await socket.SendAsync(Request, new IPEndPoint(target, DiscoveryPort), cancellationToken);
     }
 
     using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -66,7 +86,7 @@ public sealed class ServerDiscovery
               portElement.TryGetInt32(out var parsedPort) &&
               parsedPort is > 0 and <= 65535
                   ? parsedPort
-                  : 8000;
+                  : DefaultServerPort;
           var name = root.TryGetProperty("name", out var nameElement) &&
               nameElement.ValueKind == JsonValueKind.String
               ? nameElement.GetString() ?? reply.RemoteEndPoint.Address.ToString()

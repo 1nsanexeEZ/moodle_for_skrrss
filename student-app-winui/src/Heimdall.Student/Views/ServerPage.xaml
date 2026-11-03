@@ -57,8 +57,8 @@
                             AutomationProperties.Name="Порт сервера"
                             Header="Порт"
                             KeyDown="Field_KeyDown"
-                            PlaceholderText="8000"
-                            Text="8000" />
+                            PlaceholderText="80"
+                            Text="80" />
                     </Grid>
 
                     <StackPanel Spacing="{StaticResource SpacingS}">
