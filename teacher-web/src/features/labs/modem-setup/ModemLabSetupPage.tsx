@@ -58,6 +58,7 @@ import { ModemNode, StudentNode, type ModemNodeType, type StudentNodeType } from
 import { RoleBadge } from "./RoleBadge"
 import {
   EMPTY_WIRING,
+  PAIR_ROLES,
   assign,
   fromLayout,
   link,
@@ -70,6 +71,7 @@ import {
   swapRoles,
   unassign,
   unlink,
+  type LabTopology,
   type Wiring,
 } from "./wiring"
 
@@ -106,6 +108,13 @@ const LINK_MODES = [
 ] as const
 type LinkMode = (typeof LINK_MODES)[number]["value"]
 
+// Подсказка к схеме: какие роли выбрать в паре.
+const ROLES_HINT: Partial<Record<LabTopology, string>> = {
+  dama: " В каждой паре выберите центр (DAMA hub) и станцию (DAMA station) справа в «Парах».",
+  r448tn:
+    " В каждой паре выберите станцию № 1 и станцию № 2 справа в «Парах» — по номеру станции студент берёт частоты и адреса из задания.",
+}
+
 const STUDENT_X = 0
 const STUDENT_STEP = 64
 const MODEM_X = 400
@@ -119,7 +128,7 @@ function parseNodeId(id: string): { kind: "student" | "modem"; id: number } {
   return { kind: id.startsWith("s-") ? "student" : "modem", id: Number(id.slice(2)) }
 }
 
-// Режимы профиля, которые студенты настраивают в лабораторных СКРРСС.
+// Режимы профиля, которые студенты настраивают в лабораторных СКРРСС (Р-448ТН — тоже SCPC modem).
 const LAB_MODES = new Set(["SCPC modem", "DAMA hub", "DAMA station"])
 
 /**
@@ -150,8 +159,12 @@ export function ModemLabSetupPage() {
   const { resolvedTheme } = useTheme()
   const { data: catalog, isPending: catalogPending } = useLabCatalog()
   const lab = catalog?.find((item) => item.key === labKey)
-  // DAMA: первый модем пары — центр (DAMA hub), второй — станция (DAMA station).
-  const withRoles = lab?.topology === "dama"
+  // Роли по месту в паре: DAMA — центр (DAMA hub) и станция (DAMA station),
+  // Р-448ТН — станции № 1 и № 2. У scpc ролей нет.
+  const roles = lab?.topology ? PAIR_ROLES[lab.topology] : undefined
+  const isDama = lab?.topology === "dama"
+  // Р-448ТН: частоты и адреса станций заданы заданием, среду связи выбирать не нужно.
+  const fixedPlan = lab?.topology === "r448tn"
   const { data: groups } = useGroups()
   const [groupId, setGroupId] = useState<number>()
   const { data: students } = useLabGroupStudents(groupId)
@@ -242,13 +255,13 @@ export function ModemLabSetupPage() {
         data: {
           modem,
           pair: pairLabels.get(modem.id),
-          role: withRoles ? roleOf(wiring, modem.id) : undefined,
+          role: roles ? roleOf(wiring, modem.id, roles) : undefined,
           warning: modemWarning(modem),
         },
       }))
       return [...studentNodes, ...modemNodes]
     })
-  }, [studentList, modemList, wiring, pairLabels, withRoles, setNodes])
+  }, [studentList, modemList, wiring, pairLabels, roles, setNodes])
 
   // Студенты группы появляются после первого показа холста — вписываем схему заново.
   useEffect(() => {
@@ -329,12 +342,15 @@ export function ModemLabSetupPage() {
           warning: modemWarning(modem),
         })),
         studentList,
-        withRoles,
+        roles,
       ),
-    [wiring, modemList, studentList, withRoles],
+    [wiring, modemList, studentList, roles],
   )
   const errors = summary.issues.filter((issue) => issue.level === "error")
-  const mode = LINK_MODES.find((item) => item.value === linkMode) ?? LINK_MODES[0]
+  // Р-448ТН: отправляем настройки связи по умолчанию — проверки идут по частотам задания.
+  const mode = fixedPlan
+    ? LINK_MODES[0]
+    : (LINK_MODES.find((item) => item.value === linkMode) ?? LINK_MODES[0])
   const translation = mode.value === "custom" ? Number(customShift) : (mode.translation ?? 0)
   const shiftInvalid = !Number.isInteger(translation) || translation < 0 || translation > 20_000_000
   // Модемы пар, которые не сбросили после прошлой группы: начать можно, но только осознанно.
@@ -369,7 +385,7 @@ export function ModemLabSetupPage() {
         back={{ to: "/labs", label: "К лабораторным" }}
         title="Схема пары"
         tag={<DisciplineTag discipline={lab.discipline} />}
-        description={`${lab.title}. Протяните связь от студента к модему, за которым он сидит, а затем соедините модемы в пары — точкой справа у модема.${withRoles ? " В каждой паре выберите центр (DAMA hub) и станцию (DAMA station) справа в «Парах»." : ""}`}
+        description={`${lab.title}. Протяните связь от студента к модему, за которым он сидит, а затем соедините модемы в пары — точкой справа у модема.${ROLES_HINT[lab.topology ?? "scpc"] ?? ""}`}
       />
 
       {!modemList.length ? (
@@ -466,37 +482,48 @@ export function ModemLabSetupPage() {
           <aside className="space-y-4">
             <section className="rounded-2xl border bg-card p-4 shadow-xs">
               <h2 className="text-sm font-semibold">Как связаны модемы</h2>
-              <p className="mt-1 text-xs text-muted-foreground">
-                От этого зависит, как сравниваются частоты передачи одного модема и приёма другого.
-              </p>
-              <div className="mt-3 space-y-2">
-                {LINK_MODES.map((mode) => (
-                  <label key={mode.value} className="flex items-start gap-2 text-sm">
-                    <input
-                      type="radio"
-                      name="link-mode"
-                      className="mt-1 accent-primary"
-                      checked={linkMode === mode.value}
-                      onChange={() => setLinkMode(mode.value)}
-                    />
-                    {mode.label}
-                  </label>
-                ))}
-                {linkMode === "custom" && (
-                  <div className="pl-6">
-                    <Input
-                      inputMode="numeric"
-                      placeholder="Сдвиг, кГц"
-                      value={customShift}
-                      onChange={(event) => setCustomShift(event.target.value.trim())}
-                      aria-invalid={shiftInvalid}
-                    />
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Частота передачи минус частота приёма на транспондере, в кГц
-                    </p>
-                  </div>
-                )}
-              </div>
+              {fixedPlan ? (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Частоты приёма и передачи, адреса и SVLAN каждой станции заданы заданием —
+                  выбирать среду связи не нужно. Сервер сверяет настройки модема с заданием для его
+                  номера станции.
+                </p>
+              ) : (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  От этого зависит, как сравниваются частоты передачи одного модема и приёма
+                  другого.
+                </p>
+              )}
+              {!fixedPlan && (
+                <div className="mt-3 space-y-2">
+                  {LINK_MODES.map((mode) => (
+                    <label key={mode.value} className="flex items-start gap-2 text-sm">
+                      <input
+                        type="radio"
+                        name="link-mode"
+                        className="mt-1 accent-primary"
+                        checked={linkMode === mode.value}
+                        onChange={() => setLinkMode(mode.value)}
+                      />
+                      {mode.label}
+                    </label>
+                  ))}
+                  {linkMode === "custom" && (
+                    <div className="pl-6">
+                      <Input
+                        inputMode="numeric"
+                        placeholder="Сдвиг, кГц"
+                        value={customShift}
+                        onChange={(event) => setCustomShift(event.target.value.trim())}
+                        aria-invalid={shiftInvalid}
+                      />
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Частота передачи минус частота приёма на транспондере, в кГц
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
             </section>
 
             <section className="rounded-2xl border bg-card p-4 shadow-xs">
@@ -515,7 +542,7 @@ export function ModemLabSetupPage() {
                       <li key={`${a}-${b}`} className="rounded-xl bg-muted/40 px-3 py-2 text-xs">
                         <span className="flex items-center justify-between gap-2">
                           <span className="font-semibold">Пара {index + 1}</span>
-                          {withRoles && (
+                          {roles && (
                             <Button
                               variant="ghost"
                               size="sm"
@@ -529,10 +556,10 @@ export function ModemLabSetupPage() {
                         </span>
                         {seats.map(({ modem, student }, position) => (
                           <span key={modem?.id} className="mt-1 flex items-center gap-2">
-                            {withRoles && (
+                            {roles && (
                               <RoleBadge
-                                role={position === 0 ? "hub" : "station"}
-                                className="w-16 shrink-0 text-center"
+                                role={roles[position]}
+                                className="min-w-16 shrink-0 text-center"
                               />
                             )}
                             <span className="min-w-0 flex-1 truncate">{modem?.title}</span>
@@ -541,7 +568,7 @@ export function ModemLabSetupPage() {
                             </span>
                           </span>
                         ))}
-                        {withRoles && seats[1].modem?.serial_number && (
+                        {isDama && seats[1].modem?.serial_number && (
                           <span className="mt-1 block text-muted-foreground">
                             В Return channel центра: серийный номер станции{" "}
                             <span className="font-mono">

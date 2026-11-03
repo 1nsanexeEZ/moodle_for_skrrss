@@ -154,6 +154,8 @@ async def test_client_reads_snapshot_only_from_read_only_pages():
     def modem(request: httpx.Request) -> httpx.Response:
         path = request.url.raw_path.decode()
         requested.append(path)
+        if path not in FIXTURE_BY_PATH:
+            return httpx.Response(404, text="Not found")
         return httpx.Response(200, text=page(FIXTURE_BY_PATH[path]))
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(modem)) as http:
@@ -161,10 +163,28 @@ async def test_client_reads_snapshot_only_from_read_only_pages():
 
     assert snapshot.status.overview.serial_number == "40336391"
     assert snapshot.config is not None
-    assert snapshot.config.active_profile is not None
-    assert snapshot.config.active_profile.tx.frequency_khz == 6_111_762
+    profile = snapshot.config.active_profile
+    assert profile is not None
+    assert profile.tx.frequency_khz == 6_111_762
+    # В захвате нет вкладок TLC и TDM ACM: на 404 профиль читается без них.
+    assert {"/cl3?da=1", "/ca3?da=1"} <= set(requested)
+    assert (profile.tlc_enabled, profile.acm_enabled) == (None, None)
     assert set(requested) <= READ_ONLY_PATHS
     assert "/z" not in requested
+
+
+async def test_optional_tab_other_errors_still_fail():
+    """404 на TLC — нет вкладки; а 500 или обрыв на ней — модем недоступен, как и раньше."""
+
+    def modem(request: httpx.Request) -> httpx.Response:
+        path = request.url.raw_path.decode()
+        if path == "/cl3?da=1":
+            return httpx.Response(500)
+        return httpx.Response(200, text=page(FIXTURE_BY_PATH[path]))
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(modem)) as http:
+        with pytest.raises(UhpUnavailableError):
+            await UhpClient("http://10.0.1.191", http).read_config()
 
 
 CEL_FIXTURES = Path(__file__).parent / "fixtures" / "cel20x"
@@ -194,7 +214,9 @@ async def test_cel20x_firmware_3_8_snapshot():
 
 
 def fixture_modem(folder: str) -> httpx.MockTransport:
-    """Модем из фикстур: `/cr3?da=1` → cr3_1.html, `/cq3?da=1&dA=0` → cq3_1_rc0.html."""
+    """Модем из фикстур: `/cr3?da=1` → cr3_1.html, `/cq3?da=1&dA=0` → cq3_1_rc0.html.
+
+    Страницы, которой нет в папке, у такого модема нет: 404, как у прошивки."""
     root = Path(__file__).parent / "fixtures" / folder
     requested: list[str] = []
 
@@ -202,7 +224,10 @@ def fixture_modem(folder: str) -> httpx.MockTransport:
         path = request.url.raw_path.decode()
         requested.append(path)
         name = path.lstrip("/").replace("?da=", "_").replace("&dA=", "_rc")
-        return httpx.Response(200, text=(root / f"{name}.html").read_text("utf-8"))
+        file = root / f"{name}.html"
+        if not file.is_file():
+            return httpx.Response(404, text="Not found")
+        return httpx.Response(200, text=file.read_text("utf-8"))
 
     transport = httpx.MockTransport(modem)
     transport.requested = requested  # type: ignore[attr-defined]
@@ -241,6 +266,105 @@ async def test_cel20x_dama_station_has_no_tx_tabs():
     assert profile.tx is None and profile.modulator is None and profile.return_channels == []
     # Станции не открывают вкладки передачи: у DAMA station их нет.
     assert not any(path.startswith(("/ct3", "/cm3", "/cq3")) for path in transport.requested)  # type: ignore[attr-defined]
+
+
+# Модемы занятия «Р-448ТН, С-диапазон, без КА», настроенные по заданию (fixtures/r448tn_c_*):
+# папка → (SN, RX и TX профиля в кГц, свой адрес, сеть Tx map, SVLAN Tx map, SVLAN Rx, C/N).
+R448TN_STATIONS = {
+    "r448tn_c_station1": (
+        "40336391",
+        3_789_366,
+        6_111_762,
+        "192.168.29.1 /24",
+        "192.168.34.0 /24",
+        29,
+        34,
+        12.1,
+    ),
+    "r448tn_c_station2": (
+        "40336588",
+        3_788_238,
+        6_110_634,
+        "192.168.34.1 /24",
+        "192.168.29.0 /24",
+        34,
+        29,
+        34.2,
+    ),
+}
+
+
+@pytest.mark.parametrize("folder", list(R448TN_STATIONS))
+def test_r448tn_station_pages(folder: str):
+    serial, rx_khz, tx_khz, address, tx_map_network, tx_svlan, rx_svlan, cn_db = R448TN_STATIONS[
+        folder
+    ]
+    root = Path(__file__).parent / "fixtures" / folder
+
+    def html(name: str) -> str:
+        return (root / f"{name}.html").read_text("utf-8")
+
+    assert parser.parse_overview(html("ss40")).serial_number == serial
+
+    site = parser.parse_site_setup(html("cc2"))
+    assert (site.transmit.lo_khz, site.rx1.lo_khz) == (4_750_000, 5_150_000)
+    assert site.rx1.spectral_inversion and not site.transmit.spectral_inversion
+    # Отличия от задания у снятых модемов: LNB питается, опорная 10 МГц на Transmit включена.
+    assert (site.rx1.power, site.transmit.power) == (True, False)
+    assert (site.rx1.ref_10mhz, site.transmit.ref_10mhz) == (False, True)
+    assert site.carrier_search_bw_khz == 800
+
+    profile = parser.parse_profile(
+        html("cb3_1"),
+        html("cr3_1"),
+        html("ct3_1"),
+        html("cm3_1"),
+        tlc_html=html("cl3_1"),
+        acm_html=html("ca3_1"),
+    )
+    assert (profile.mode, profile.valid, profile.autorun) == ("SCPC modem", True, True)
+    assert profile.rx.demodulator1_enabled and profile.rx.input == "RX-1"
+    assert (profile.rx.frequency_khz, profile.rx.symbol_rate_ksps) == (rx_khz, 690)
+    assert profile.tx is not None and profile.modulator is not None
+    assert (profile.tx.frequency_khz, profile.tx.symbol_rate_ksps) == (tx_khz, 690)
+    assert profile.tx.modcod == "SF QPSK 5/6"
+    assert profile.modulator.tx_on
+    assert (profile.tlc_enabled, profile.acm_enabled) == (False, False)
+
+    routes = parser.parse_routes(html("cc4"))
+    assert any(r.kind == "ip_address" and r.network == address for r in routes)
+    assert any(
+        r.kind == "tx_map" and r.network == tx_map_network and r.svlan == tx_svlan for r in routes
+    )
+    assert any(r.kind == "svlan_rx" and r.svlan == rx_svlan for r in routes)
+
+    demodulator = parser.parse_demodulator_status(html("ss33"))
+    assert demodulator.is_up and demodulator.cn_db == cn_db
+
+
+def test_tlc_and_acm_flags_when_checked():
+    """Флажки на вкладках TLC и TDM ACM, когда они включены (DAMA station на CEL-20X 3.8)."""
+    root = Path(__file__).parent / "fixtures" / "cel20x_dama_station"
+    assert parser.parse_profile_tlc((root / "cl3_1.html").read_text("utf-8")) is True
+    assert parser.parse_profile_acm((root / "ca3_1.html").read_text("utf-8")) is True
+
+
+@pytest.mark.parametrize("folder", list(R448TN_STATIONS))
+async def test_r448tn_station_snapshot_reads_tlc_and_acm(folder: str):
+    serial, rx_khz, *_ = R448TN_STATIONS[folder]
+    transport = fixture_modem(folder)
+    async with httpx.AsyncClient(transport=transport) as http:
+        snapshot = await UhpClient("http://10.215.17.101", http).read_snapshot()
+
+    assert snapshot.status.overview.serial_number == serial
+    assert (snapshot.status.unit.mode, snapshot.status.unit.state) == ("SCPC modem", "Operation")
+    assert snapshot.config is not None
+    profile = snapshot.config.active_profile
+    assert profile is not None and profile.rx.frequency_khz == rx_khz
+    assert (profile.tlc_enabled, profile.acm_enabled) == (False, False)
+    requested = transport.requested  # type: ignore[attr-defined]
+    assert {"/cl3?da=1", "/ca3?da=1"} <= set(requested)
+    assert set(requested) <= READ_ONLY_PATHS
 
 
 async def test_client_refuses_pages_outside_allowlist():

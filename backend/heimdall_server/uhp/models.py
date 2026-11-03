@@ -167,6 +167,9 @@ class UhpProfileConfig(BaseModel):
     tx: UhpProfileTx | None = None
     modulator: UhpProfileModulator | None = None
     return_channels: list[UhpReturnChannel] = []
+    # Вкладки TLC и TDM ACM: включены ли адаптивные режимы. None — вкладку не читали.
+    tlc_enabled: bool | None = None
+    acm_enabled: bool | None = None
 
 
 RouteKind = Literal["ip_address", "tx_map", "svlan_rx", "other"]

@@ -24,6 +24,7 @@ from heimdall_server.uhp.pages import (
     DEFAULT_TABS,
     LOG_PAGE,
     MODE_TABS,
+    OPTIONAL_TABS,
     READ_ONLY_PATHS,
     STATUS_PAGES,
     profile_pages,
@@ -42,6 +43,10 @@ __all__ = ["UhpClient", "UhpPageError", "UhpUnavailableError", "active_profile_n
 
 class UhpUnavailableError(Exception):
     """Модем не ответил или ответил ошибкой HTTP."""
+
+
+class UhpPageMissingError(UhpUnavailableError):
+    """Модем ответил 404: такой страницы у него нет."""
 
 
 def active_profile_number(slots: list[UhpProfileSlot]) -> int | None:
@@ -72,11 +77,20 @@ class UhpClient:
             response = await http.get(f"{self.base_url}{path}", timeout=self._timeout)
         except httpx.HTTPError as error:
             raise UhpUnavailableError(f"{path}: {error.__class__.__name__}: {error}") from error
+        if response.status_code == 404:
+            raise UhpPageMissingError(f"{path}: HTTP 404")
         if response.status_code != 200:
             raise UhpUnavailableError(f"{path}: HTTP {response.status_code}")
         if len(response.content) > MAX_PAGE_BYTES:
             raise UhpUnavailableError(f"{path}: ответ больше {MAX_PAGE_BYTES // 1024} КиБ")
         return response.content.decode("utf-8", "replace")
+
+    async def _get_optional(self, http: httpx.AsyncClient, path: str) -> str | None:
+        """Необязательная страница: на 404 — None, остальные ошибки — как у `_get`."""
+        try:
+            return await self._get(http, path)
+        except UhpPageMissingError:
+            return None
 
     async def _with_http[T](self, action: Callable[[httpx.AsyncClient], Awaitable[T]]) -> T:
         if self._http is not None:
@@ -98,8 +112,10 @@ class UhpClient:
         paths = profile_pages(number)
         basic = await self._get(http, paths["basic"])
         mode = parser.parse_profile_mode(basic)
-        pages = {
-            tab: await self._get(http, paths[tab]) for tab in MODE_TABS.get(mode, DEFAULT_TABS)
+        tabs = MODE_TABS.get(mode, DEFAULT_TABS)
+        pages = {tab: await self._get(http, paths[tab]) for tab in tabs if tab not in OPTIONAL_TABS}
+        optional = {
+            tab: await self._get_optional(http, paths[tab]) for tab in tabs if tab in OPTIONAL_TABS
         }
         return parser.parse_profile(
             basic,
@@ -107,6 +123,8 @@ class UhpClient:
             pages.get("tx"),
             pages.get("modulator"),
             [pages[tab] for tab in ("return_channel_1", "return_channel_2") if tab in pages],
+            tlc_html=optional.get("tlc"),
+            acm_html=optional.get("acm"),
         )
 
     async def _config(self, http: httpx.AsyncClient) -> UhpConfig:

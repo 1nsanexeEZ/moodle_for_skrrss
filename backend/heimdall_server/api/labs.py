@@ -326,20 +326,31 @@ def _student_pairs(body: LabLaunchCreate, team_size: int) -> list[LabPair]:
     ]
 
 
+# Роли модемов в паре по топологии: какие должны быть в каждой паре и что сказать, если не те.
+MODEM_ROLES: dict[str, tuple[list[str], str]] = {
+    "dama": (
+        ["hub", "station"],
+        "В каждой паре DAMA один модем — центр (DAMA hub), другой — станция",
+    ),
+    "r448tn": (
+        ["station1", "station2"],
+        "В каждой паре Р-448ТН один модем — станция № 1, другой — станция № 2",
+    ),
+}
+
+
 async def _modem_pairs(db: DbSession, body: LabLaunchCreate, lab: LabCatalogItem) -> list[LabPair]:
     if not body.modem_pairs:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, "Соедините студентов с модемами и модемы в пары"
         )
-    with_roles = lab.topology == "dama"
-    if with_roles and any(
-        sorted(str(slot.role) for slot in pair.modems) != ["hub", "station"]
-        for pair in body.modem_pairs
+    # Роли выбирает преподаватель только там, где они есть; у остальных топологий они не хранятся.
+    rule = MODEM_ROLES.get(lab.topology or "")
+    with_roles = rule is not None
+    if rule is not None and any(
+        sorted(str(slot.role) for slot in pair.modems) != rule[0] for pair in body.modem_pairs
     ):
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST,
-            "В каждой паре DAMA один модем — центр (DAMA hub), другой — станция",
-        )
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, rule[1])
     modem_ids = [slot.modem_id for pair in body.modem_pairs for slot in pair.modems]
     modems = {
         modem.id: modem

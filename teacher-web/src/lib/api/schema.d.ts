@@ -1262,7 +1262,7 @@ export interface components {
              * Key
              * @enum {string}
              */
-            key: "uhp-dama-link" | "uhp-scpc-link" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic";
+            key: "uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic";
             /**
              * Discipline
              * @enum {string}
@@ -1293,7 +1293,7 @@ export interface components {
              */
             setup: "students" | "modems";
             /** Topology */
-            topology?: ("scpc" | "dama") | null;
+            topology?: ("scpc" | "dama" | "r448tn") | null;
         };
         /**
          * LabCommandModemOut
@@ -1309,7 +1309,7 @@ export interface components {
             /** Is Yours */
             is_yours: boolean;
             /** Role */
-            role?: ("hub" | "station") | null;
+            role?: ("hub" | "station" | "station1" | "station2") | null;
         };
         /** LabCommandOut */
         LabCommandOut: {
@@ -1319,7 +1319,7 @@ export interface components {
              * Lab Key
              * @enum {string}
              */
-            lab_key: "uhp-dama-link" | "uhp-scpc-link" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic";
+            lab_key: "uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic";
             /** Lab Title */
             lab_title: string;
             /**
@@ -1387,7 +1387,7 @@ export interface components {
              * Lab Key
              * @enum {string}
              */
-            lab_key: "uhp-dama-link" | "uhp-scpc-link" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic";
+            lab_key: "uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic";
             /** Group Id */
             group_id: number;
             /**
@@ -1416,7 +1416,7 @@ export interface components {
              * Lab Key
              * @enum {string}
              */
-            lab_key: "uhp-dama-link" | "uhp-scpc-link" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic";
+            lab_key: "uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic";
             /** Lab Title */
             lab_title: string;
             /**
@@ -1574,7 +1574,7 @@ export interface components {
             /** Student Id */
             student_id?: number | null;
             /** Role */
-            role?: ("hub" | "station") | null;
+            role?: ("hub" | "station" | "station1" | "station2") | null;
         };
         /** LabModemUpdate */
         LabModemUpdate: {
@@ -1627,7 +1627,7 @@ export interface components {
             /** Student Name */
             student_name: string | null;
             /** Role */
-            role?: ("hub" | "station") | null;
+            role?: ("hub" | "station" | "station1" | "station2") | null;
             status: components["schemas"]["UhpStatus"] | null;
         };
         /** LabPairOut */
@@ -2569,6 +2569,10 @@ export interface components {
              * @default []
              */
             return_channels: components["schemas"]["UhpReturnChannel"][];
+            /** Tlc Enabled */
+            tlc_enabled?: boolean | null;
+            /** Acm Enabled */
+            acm_enabled?: boolean | null;
         };
         /** UhpProfileModulator */
         UhpProfileModulator: {

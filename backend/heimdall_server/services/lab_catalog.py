@@ -41,6 +41,24 @@ UHP_SCPC_LAB: Final = LabCatalogItem(
     topology="scpc",
 )
 
+# Частоты, адреса и SVLAN станций № 1 и № 2 заданы заданием (services/r448tn_progress.STATIONS).
+R448TN_C_BAND_LAB: Final = LabCatalogItem(
+    key="r448tn-c-band",
+    discipline="skrrss",
+    title="Настройка Р-448ТН: С-диапазон, без КА",
+    description=(
+        "Студенты по заданию настраивают на модеме своей станции Site setup, профиль SCPC modem "
+        "и IP routing, уровень передачи подбирают по C/N у корреспондента. Сервер сам "
+        "опрашивает модемы станций № 1 и № 2 и считает процент выполнения по этапам."
+    ),
+    equipment="Модемы UHP-20X станций Р-448ТН из раздела «Модемы»",
+    integration_status="server_polling",
+    team_size=2,
+    command_action="configure_modem",
+    setup="modems",
+    topology="r448tn",
+)
+
 # Первая версия UHP-лабораторной: модем опрашивало приложение студента. В каталоге её больше
 # нет, но старые запуски и клиенты продолжают работать.
 LEGACY_UHP_LAB: Final = LabCatalogItem(
@@ -60,6 +78,7 @@ LEGACY_UHP_LAB: Final = LabCatalogItem(
 LAB_CATALOG: Final[tuple[LabCatalogItem, ...]] = (
     UHP_DAMA_LAB,
     UHP_SCPC_LAB,
+    R448TN_C_BAND_LAB,
     LabCatalogItem(
         key="radio-net-basic",
         discipline="skrs",

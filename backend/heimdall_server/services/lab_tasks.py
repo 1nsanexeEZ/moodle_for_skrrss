@@ -12,12 +12,17 @@
 
 Правила, по которым сервер засчитывает настройку, — services/scpc_progress и dama_progress:
 задание с ними согласовано (зазор между частотами пары больше Carrier search bw + полосы).
+
+У Р-448ТН (С-диапазон, без КА) частоты и адреса не зависят от пары: их задал преподаватель для
+станций № 1 и № 2 (services/r448tn_progress.STATIONS), названия полей — как на UHP-20X 3.5
+(tests/fixtures/r448tn_c_station*).
 """
 
 from collections.abc import Sequence
 from dataclasses import dataclass
 
 from heimdall_server.schemas.labs import LabTaskOut, LabTaskParam, LabTaskSection
+from heimdall_server.services import r448tn_progress as r448tn
 from heimdall_server.services.dama_progress import PROFILE_NUMBER as DAMA_PROFILE
 from heimdall_server.services.modem_checks import Link, fmt_khz
 
@@ -327,12 +332,140 @@ def _station_section(modem: TaskModem, plan: PairPlan, link: Link) -> LabTaskSec
     )
 
 
+R448TN_STATION_ROLES = {"station1": 1, "station2": 2}
+
+
+def station_numbers(modems: Sequence[TaskModem]) -> list[int]:
+    """Номер станции Р-448ТН каждого модема пары: по роли, а без ролей — по порядку в паре."""
+    numbers = [R448TN_STATION_ROLES.get(m.role or "", 0) for m in modems]
+    return numbers if sorted(numbers) == [1, 2] else [1, 2]
+
+
+def _r448tn_section(modem: TaskModem, number: int) -> LabTaskSection:
+    station = r448tn.STATIONS[number]
+    other = r448tn.STATIONS[3 - number]
+    prefix = r448tn.PREFIX
+    return LabTaskSection(
+        title=f"Модем «{modem.title}» — станция № {number}",
+        params=[
+            LabTaskParam(name="Transmit LO", value=f"{fmt_khz(r448tn.TX_LO_KHZ)}, SpInv снят"),
+            LabTaskParam(name="Rx1 LO", value=f"{fmt_khz(r448tn.RX_LO_KHZ)}, SpInv отмечен"),
+            LabTaskParam(name="Power и 10MHz у Rx1 и Transmit", value="выключены"),
+            LabTaskParam(name="Carrier search bw", value=f"{r448tn.SEARCH_BW_KHZ} кГц"),
+            LabTaskParam(name="Частота приёма (RX)", value=fmt_khz(station.rx_khz)),
+            LabTaskParam(name="Частота передачи (TX)", value=fmt_khz(station.tx_khz)),
+            LabTaskParam(name="SymRate RX и TX", value=f"{r448tn.SYMBOL_RATE_KSPS} кСимв/с"),
+            LabTaskParam(name="MODCOD передачи", value=r448tn.TX_MODCOD),
+            LabTaskParam(
+                name="C/N у корреспондента",
+                value=f"{r448tn.CN_MIN_DB:.0f}–{r448tn.CN_MAX_DB:.0f} дБ (подобрать TX level)",
+            ),
+            LabTaskParam(name="IP address модема", value=f"{station.ip_address} /{prefix}"),
+            LabTaskParam(
+                name="TX map",
+                value=f"{station.tx_map_network} /{prefix} → SVLAN {station.tx_map_svlan}",
+            ),
+            LabTaskParam(name="SVLAN RX", value=str(station.svlan_rx)),
+            LabTaskParam(
+                name="ПК курсанта",
+                value=f"{station.pc_address} /{prefix}, шлюз {station.ip_address}",
+            ),
+        ],
+        steps=[
+            OPEN_STEP,
+            _step(
+                "Site setup — тракты С-диапазона",
+                "Слева нажмите «Site setup».",
+                f"Строка Rx1: LO (kHz) {r448tn.RX_LO_KHZ}, галку SpInv поставьте, "
+                "галки Power и 10MHz снимите.",
+                f"Строка Transmit: LO (kHz) {r448tn.TX_LO_KHZ}, "
+                "галки Power, 10MHz и SpInv снимите.",
+                f"Carrier search bw (+/- kHz): {r448tn.SEARCH_BW_KHZ}",
+                KEEP,
+                APPLY,
+            ),
+            _basic_step(SCPC_PROFILE, "SCPC modem"),
+            _step(
+                "Вкладка TDM/SCPC RX — приём (Rx1)",
+                "Вверху страницы профиля нажмите «TDM/SCPC RX».",
+                "Блок Demodulator 1: галка Enable должна стоять.",
+                f"Input select: {r448tn.RX_INPUT}.",
+                f"Frequency (kHz): впишите {station.rx_khz}",
+                f"SymRate (kSps): впишите {r448tn.SYMBOL_RATE_KSPS}",
+                "Блок Demodulator 2 и LNB voltage не трогайте.",
+                APPLY,
+            ),
+            _step(
+                "Вкладка TDM/SCPC TX — передача",
+                "Вверху страницы профиля нажмите «TDM/SCPC TX».",
+                f"Frequency (kHz): впишите {station.tx_khz}",
+                f"SymRate (kSps): впишите {r448tn.SYMBOL_RATE_KSPS}",
+                f"MODCOD: выберите {r448tn.TX_MODCOD}.",
+                KEEP,
+                APPLY,
+            ),
+            _step(
+                "Вкладка Modulator — включить передатчик и подобрать уровень",
+                "Вверху страницы профиля нажмите «Modulator».",
+                "TX on: поставьте галку, нажмите Apply.",
+                "TX level (-dBm) подберите вместе с корреспондентом: смотрите C/N у него",
+                "(Overview его модема, строка Demodulator-1). Нужно "
+                f"{r448tn.CN_MIN_DB:.0f}–{r448tn.CN_MAX_DB:.0f} дБ.",
+                f"C/N выше {r448tn.CN_MAX_DB:.0f} дБ — увеличьте число (передача тише), ниже "
+                f"{r448tn.CN_MIN_DB:.0f} дБ — уменьшите. После каждого изменения — Apply.",
+            ),
+            _step(
+                "Вкладки TLC и TDM ACM — не включать",
+                "Галки TLC enable (вкладка TLC) и ACM enable (вкладка TDM ACM) не ставьте:",
+                "уровень и MODCOD должны оставаться такими, как заданы выше.",
+            ),
+            _run_step(
+                SCPC_PROFILE,
+                "Когда корреспондент тоже настроит модем, загорится DEM1 — вы принимаете его.",
+            ),
+            _step(
+                "IP routing — адрес модема, TX map и SVLAN RX",
+                "Слева нажмите «IP routing» — откроется Routing table.",
+                f"Ссылка «Add IP address»: {station.ip_address}, маска {prefix}. {APPLY}",
+                f"Ссылка «Add TX map»: сеть {station.tx_map_network}, маска {prefix}, "
+                f"SVLAN {station.tx_map_svlan}. {APPLY}",
+                f"Ссылка «Add SVLAN RX»: SVLAN {station.svlan_rx}. {APPLY}",
+                f"Адрес {station.server_address} (10.0.0.x) не удаляйте: по нему сервер "
+                "опрашивает модем.",
+            ),
+            _step(
+                "Адрес ПК курсанта",
+                f"В настройках сетевой карты ПК: IP {station.pc_address}, маска 255.255.255.0, "
+                f"шлюз {station.ip_address}.",
+                f"Проверка связи: ping {other.pc_address} (ПК корреспондента).",
+            ),
+        ],
+    )
+
+
 def build_task(
     topology: str | None, position: int, modems: Sequence[TaskModem], link: Link
 ) -> LabTaskOut | None:
     """Задание для студента: разделы только по его модемам. `modems` — модемы пары по порядку."""
-    if topology not in ("scpc", "dama") or len(modems) != 2:
+    if topology not in ("scpc", "dama", "r448tn") or len(modems) != 2:
         return None
+    if topology == "r448tn":
+        numbers = station_numbers(modems)
+        by_number = dict(zip(numbers, modems, strict=True))
+        return LabTaskOut(
+            goal=(
+                f"Пара {position}: настроить Р-448ТН в С-диапазоне без КА — станции № 1 "
+                f"«{by_number[1].title}» и № 2 «{by_number[2].title}» соединены кабелем через "
+                "сумматор. Настройте модем своей станции: Site setup, профиль SCPC modem, IP "
+                "routing, затем подберите уровень передачи по C/N у корреспондента. Делайте "
+                "шаги по порядку, после каждого — Apply."
+            ),
+            sections=[
+                _r448tn_section(modem, number)
+                for number, modem in sorted(by_number.items())
+                if modem.is_yours
+            ],
+        )
     plan = pair_plan(position, link)
     sections: list[LabTaskSection] = []
     if topology == "dama":

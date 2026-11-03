@@ -83,3 +83,46 @@ def test_satellite_frequencies_come_from_teacher():
     task = build_task("scpc", 1, [a, b], Link("satellite", 2_325_000))
     assert task is not None
     assert params(task.sections[0])["Частота передачи (TX)"] == "назовёт преподаватель"
+
+
+def test_r448tn_station_gets_its_own_frequencies_and_addresses():
+    """Станцию задаёт роль, а не порядок в паре: здесь станция № 2 — первый модем."""
+    second = TaskModem("Р-448ТН 2", "station2", is_yours=True, serial_number=None)
+    first = TaskModem("Р-448ТН 1", "station1", is_yours=False, serial_number=None)
+    task = build_task("r448tn", 1, [second, first], BUS)
+    assert task is not None
+    (section,) = task.sections
+    assert section.title == "Модем «Р-448ТН 2» — станция № 2"
+    values = params(section)
+    assert values["Частота приёма (RX)"] == "3 788 238 кГц"
+    assert values["Частота передачи (TX)"] == "6 110 634 кГц"
+    assert values["IP address модема"] == "192.168.34.1 /24"
+    assert values["TX map"] == "192.168.29.0 /24 → SVLAN 34"
+    assert values["SVLAN RX"] == "29"
+    assert values["ПК курсанта"] == "192.168.34.234 /24, шлюз 192.168.34.1"
+    assert values["MODCOD передачи"] == "SF QPSK 5/6"
+    steps = "\n".join(section.steps)
+    assert "Frequency (kHz): впишите 3788238" in steps
+    assert "LO (kHz) 5150000" in steps and "SpInv поставьте" in steps
+    assert "10.0.0.188" in steps and "не удаляйте" in steps
+    assert "TLC enable" in steps and "ACM enable" in steps
+    assert "станции № 1 «Р-448ТН 1» и № 2 «Р-448ТН 2»" in task.goal
+
+
+def test_r448tn_station1_and_alone_without_roles():
+    """Без ролей станции идут по порядку; один студент на оба модема получает обе секции."""
+    a = TaskModem("A", None, is_yours=True, serial_number=None)
+    b = TaskModem("B", None, is_yours=True, serial_number=None)
+    task = build_task("r448tn", 3, [a, b], BUS)
+    assert task is not None
+    first, second = task.sections
+    assert first.title == "Модем «A» — станция № 1"
+    values = params(first)
+    assert values["Частота приёма (RX)"] == "3 789 366 кГц"
+    assert values["Частота передачи (TX)"] == "6 111 762 кГц"
+    assert values["IP address модема"] == "192.168.29.1 /24"
+    assert values["TX map"] == "192.168.34.0 /24 → SVLAN 29"
+    assert values["SVLAN RX"] == "34"
+    assert values["ПК курсанта"] == "192.168.29.229 /24, шлюз 192.168.29.1"
+    assert any("ping 192.168.34.234" in step for step in first.steps)
+    assert params(second)["IP address модема"] == "192.168.34.1 /24"

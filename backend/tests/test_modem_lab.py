@@ -469,3 +469,80 @@ async def test_grades_go_to_journal_and_are_replaced_on_regrade(
     assert (
         await teacher_client.post("/api/labs/launches/999999/grades", json=regrade)
     ).status_code == 404
+
+
+async def test_r448tn_launch_needs_station1_and_station2(
+    app: FastAPI, client: AsyncClient, teacher_client: AsyncClient, air: Air
+):
+    """Р-448ТН: преподаватель назначает в паре станции № 1 и № 2, по ним — задание и проверки."""
+    group_id, students = await _make_group(app)
+    modem_ids = await register_modems(teacher_client, air)
+    await app.state.modem_poller.poll_due()
+
+    def body(roles: tuple[str | None, str | None], lab_key: str = "r448tn-c-band") -> dict:
+        return {
+            "lab_key": lab_key,
+            "group_id": group_id,
+            "modem_pairs": [
+                {
+                    "modems": [
+                        {
+                            "modem_id": modem_ids[index],
+                            "student_id": students[index]["id"],
+                            "role": role,
+                        }
+                        for index, role in enumerate(roles)
+                    ]
+                }
+            ],
+        }
+
+    catalog = (
+        await teacher_client.get("/api/labs/catalog", params={"discipline": "skrrss"})
+    ).json()
+    lab = next(item for item in catalog if item["key"] == "r448tn-c-band")
+    assert lab["topology"] == "r448tn" and lab["setup"] == "modems"
+
+    for roles in ((None, None), ("station1", "station1"), ("hub", "station"), ("station1", None)):
+        response = await teacher_client.post("/api/labs/launches", json=body(roles))
+        assert response.status_code == 400, roles
+        assert "станция № 1" in response.json()["detail"]
+    # Роли станций Р-448ТН не подходят DAMA.
+    response = await teacher_client.post(
+        "/api/labs/launches", json=body(("station1", "station2"), "uhp-dama-link")
+    )
+    assert response.status_code == 400
+    response = await teacher_client.post("/api/labs/launches", json=body(("station1", "nobody")))
+    assert response.status_code == 422
+
+    # Станция № 1 — второй модем пары: роль решает, а не порядок.
+    response = await teacher_client.post("/api/labs/launches", json=body(("station2", "station1")))
+    assert response.status_code == 201, response.text
+    pair = response.json()["pairs"][0]
+    assert [modem["role"] for modem in pair["modems"]] == ["station2", "station1"]
+    stages = pair["progress"]["stages"]
+    assert [stage["key"] for stage in stages] == ["site", "profile", "link", "level", "routing"]
+    site = {item["key"]: item for item in stages[0]["items"]}
+    # Проверки станции № 1 (роль a) — о модеме «Стол 2».
+    assert "Стол 2" in site["tx_lo_a"]["title"] and site["tx_lo_a"]["owners"] == ["a"]
+    assert "Стол 1" in site["tx_lo_b"]["title"]
+    # Модемы эмулятора — не по заданию Р-448ТН: Transmit LO другой.
+    assert site["tx_lo_a"]["ok"] is False
+    assert pair["progress_percent"] < 100
+
+    # Схема «как в прошлый раз» помнит роли.
+    layout = (
+        await teacher_client.get("/api/labs/modem-layout", params={"group_id": group_id})
+    ).json()
+    assert [slot["role"] for slot in layout["pairs"][0]["modems"]] == ["station2", "station1"]
+
+    # Студент на первом модеме — станция № 2: в задании только она, с её частотами и адресами.
+    headers = await _student_headers(client, students[0])
+    command = (await client.get("/api/student/labs/command", headers=headers)).json()
+    assert [modem["role"] for modem in command["modems"]] == ["station2", "station1"]
+    (section,) = command["task"]["sections"]
+    assert section["title"] == "Модем «Стол 1» — станция № 2"
+    values = {p["name"]: p["value"] for p in section["params"]}
+    assert values["Частота приёма (RX)"] == "3 788 238 кГц"
+    assert values["IP address модема"] == "192.168.34.1 /24"
+    assert command["stage_title"] == "Site setup: тракты С-диапазона"
