@@ -43,7 +43,13 @@ function percentTone(percent: number): string {
   return "bg-muted-foreground/40"
 }
 
-function linkText(link: LabLaunch["link"]): string {
+function linkText(launch: LabLaunch): string {
+  const link = launch.link
+  // Р-448ТН: у станций № 1 и № 2 свои частоты из задания, среду связи не выбирают.
+  const fixedPlan = launch.pairs.some((pair) =>
+    pair.modems.some((modem) => modem.role === "station1" || modem.role === "station2"),
+  )
+  if (fixedPlan) return "Частоты и адреса станций № 1 и № 2 — из задания."
   if (!link) return ""
   if (link.medium === "satellite") {
     return `Связь через спутник, сдвиг ${link.translation_khz.toLocaleString("ru-RU")} кГц.`
@@ -101,7 +107,7 @@ export function ModemLabBoard({ launch }: { launch: LabLaunch }) {
             {launch.status === "active"
               ? "Сервер опрашивает модемы каждые 5 секунд, настройки — каждые 15. Процент пересчитывается сам."
               : "Запуск завершён — показано последнее состояние."}{" "}
-            {linkText(launch.link)}
+            {linkText(launch)}
           </p>
         </div>
         <Button

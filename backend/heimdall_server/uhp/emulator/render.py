@@ -343,7 +343,8 @@ def _profile_tabs(profile: Profile) -> str:
     return (
         f"<CENTER><H3>Profile {n} ({MODES[profile.mode]})</H3><A href=cb3?da={n}>Basic</A> | "
         f"<A href=cr3?da={n}>TDM/SCPC RX</A> | <A href=ct3?da={n}>TDM/SCPC TX</A> | "
-        f"<A href=cm3?da={n}>Modulator</A> "
+        f"<A href=cm3?da={n}>Modulator</A> | <A href=cl3?da={n}>TLC</A> | "
+        f"<A href=ca3?da={n}>TDM ACM</A> "
     )
 
 
@@ -416,6 +417,39 @@ def profile_modulator_page(profile: Profile) -> str:
         "<INPUT type=submit name=ta value=&#9652><INPUT type=submit name=ta value=&#9662>"
         f"&#149{_text('dc', profile.tx_level_dec, 1)}"
         "</TABLE><BR><INPUT type=submit name=tf  value=Apply></FORM>"
+        "<DIV align=left><A href=cc3>Back</A></DIV>"
+    )
+    return _document(body)
+
+
+def profile_tlc_page(profile: Profile) -> str:
+    body = (
+        f"{_profile_tabs(profile)}<H3>TX level control</H3><FORM method-get action=cL3>  "
+        f"<INPUT name=da type=hidden value={profile.number}><TABLE>"
+        f"<TR><TD>TLC enable<TD>{_checkbox('dh', profile.tlc_enabled)}"
+        f"<TR><TD>Max TLC TX level (-dBm) 1-46<TD>{_text('di', profile.tlc_max_level, 3)}  "
+        f"<TR><TD>Desired C/N on local hub/SCPC side (0.0-23.9)<TD>"
+        f"{_text('dd', profile.tlc_cn_int, 2)} .{_text('de', profile.tlc_cn_dec, 1)}dB"
+        "<TR><TD>Alternative IP TLC mode config<TD><A href=cc14>here</A></TABLE><BR>"
+        "<INPUT type=submit name=tf  value=Apply></FORM>"
+        "<DIV align=left><A href=cc3>Back</A></DIV>"
+    )
+    return _document(body)
+
+
+# Max MODCOD на вкладке TDM ACM: в списке модема нет самых низких MODCOD (до QPSK 2/3).
+ACM_MAX_MODCODS = {value: label for value, label in MODCODS.items() if value >= 6}
+
+
+def profile_acm_page(profile: Profile) -> str:
+    body = (
+        f"{_profile_tabs(profile)}<H3>TDM ACM settings</H3><FORM method-get action=cA3>  "
+        f"<INPUT name=da type=hidden value={profile.number}><TABLE>"
+        f"<TR><TD>ACM enable<TD>{_checkbox('db', profile.acm_enabled)}"
+        f"<TR><TD>Max MODCOD<TD>{_select('dg', ACM_MAX_MODCODS, profile.acm_max_modcod)}"
+        f"<TR><TD>C/N threshold (dB) 0.0-5.9<TD>{_text('dj', profile.acm_threshold_int, 1)}."
+        f"{_text('dk', profile.acm_threshold_dec, 1)}</TABLE><BR>"
+        "<INPUT type=submit name=tf  value=Apply></FORM>"
         "<DIV align=left><A href=cc3>Back</A></DIV>"
     )
     return _document(body)

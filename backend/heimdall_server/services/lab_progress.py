@@ -2,8 +2,9 @@
 
 Вызывается после каждого круга опроса модемов и при запуске лабораторной. Снимки модемов
 берутся из справочника (их уже прочитал services/modem_poller), правила этапов — из
-services/scpc_progress. У пары хранится текущий процент, лучший за запуск, время первого 100 %
-и время, когда каждый этап впервые оказался выполнен целиком.
+services/scpc_progress, dama_progress и r448tn_progress. У пары хранится текущий процент,
+лучший за запуск, время первого 100 % и время, когда каждый этап впервые оказался выполнен
+целиком.
 
 На общей среде (шина ПЧ, спутник) модемы слышат друг друга, поэтому в расчёт идут несущие всех
 модемов справочника, а не только модемов пары.
@@ -25,6 +26,7 @@ from heimdall_server.services.grading import grade_to_value
 from heimdall_server.services.lab_catalog import LABS_BY_KEY
 from heimdall_server.services.modem_checks import member_percent
 from heimdall_server.services.modem_poller import modem_state
+from heimdall_server.services.r448tn_progress import evaluate_r448tn
 from heimdall_server.services.scpc_progress import (
     Carrier,
     Link,
@@ -117,12 +119,22 @@ def _keep_milestones(progress: PairProgress, previous: dict | None, now: datetim
         stage.reached_at = reached.get(stage.key) or (now if stage.done else None)
 
 
+# Р-448ТН: владельцы проверок станции № 1 — a, станции № 2 — b (services/r448tn_progress).
+R448TN_SIDES = {"station1": "a", "station2": "b"}
+
+
 def slot_roles(slots: Sequence[LabPairModem], topology: str | None) -> dict[int, str]:
-    """Роль модема пары по позиции: a/b у SCPC, hub/station у DAMA (как владельцы проверок)."""
+    """Роль модема пары по позиции: a/b у SCPC и Р-448ТН, hub/station у DAMA (как владельцы
+    проверок)."""
     if topology == "dama":
         # Центр — модем с ролью hub; если роли нет (старый запуск) — первый в паре.
         hub = next((slot for slot in slots if slot.role == "hub"), slots[0])
         return {slot.position: "hub" if slot is hub else "station" for slot in slots}
+    if topology == "r448tn":
+        # Станция № 1 — модем с ролью station1; если ролей нет — по порядку в паре.
+        sides = {slot.position: R448TN_SIDES.get(slot.role or "") for slot in slots}
+        if sorted(str(side) for side in sides.values()) == ["a", "b"]:
+            return {position: str(side) for position, side in sides.items()}
     return {slot.position: "a" if index == 0 else "b" for index, slot in enumerate(slots)}
 
 
@@ -143,6 +155,13 @@ def update_pair(
         station = next(slot for slot in slots if slot is not hub)
         progress = evaluate_dama(
             _slot_view(hub, settings, now), _slot_view(station, settings, now), link, carriers
+        )
+    elif topology == "r448tn":
+        # Частоты станций заданы заданием, среда — кабель через сумматор: эфир не нужен.
+        first = next(slot for slot in slots if roles[slot.position] == "a")
+        second = next(slot for slot in slots if slot is not first)
+        progress = evaluate_r448tn(
+            _slot_view(first, settings, now), _slot_view(second, settings, now)
         )
     else:
         progress = evaluate_pair(

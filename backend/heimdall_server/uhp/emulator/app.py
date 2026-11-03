@@ -133,6 +133,35 @@ def apply_profile_modulator(modem: EmulatedModem, params: Params) -> None:
         profile.tx_level_int = min(46, max(1, profile.tx_level_int + step[params["ta"]]))
 
 
+def apply_profile_tlc(modem: EmulatedModem, params: Params) -> None:
+    profile = _profile(modem, params)
+    profile.tlc_enabled = _flag(params, "dh")
+    profile.tlc_max_level = _int(params, "di", profile.tlc_max_level, 1, 46)
+    profile.tlc_cn_int = _int(params, "dd", profile.tlc_cn_int, 0, 23)
+    profile.tlc_cn_dec = _int(params, "de", profile.tlc_cn_dec, 0, 9)
+
+
+def apply_profile_acm(modem: EmulatedModem, params: Params) -> None:
+    profile = _profile(modem, params)
+    profile.acm_enabled = _flag(params, "db")
+    modcod = _int(params, "dg", profile.acm_max_modcod, 1, 27)
+    profile.acm_max_modcod = modcod if modcod in render.ACM_MAX_MODCODS else profile.acm_max_modcod
+    profile.acm_threshold_int = _int(params, "dj", profile.acm_threshold_int, 0, 5)
+    profile.acm_threshold_dec = _int(params, "dk", profile.acm_threshold_dec, 0, 9)
+
+
+def apply_profiles_or_acm(modem: EmulatedModem, params: Params) -> None:
+    """У модема на `cA3` уходят две формы: Autorun с /cc3 и TDM ACM профиля (с полем da)."""
+    if "da" in params:
+        apply_profile_acm(modem, params)
+    else:
+        apply_profiles_autorun(modem, params)
+
+
+def _back_from_ca3(params: Params) -> str:
+    return f"/ca3?da={params['da']}" if "da" in params else "/cc3"
+
+
 def apply_add_tx_map(modem: EmulatedModem, params: Params) -> None:
     network = params.get("ia", "").strip()
     mask = _int(params, "ib", 24, 0, 32)
@@ -191,11 +220,12 @@ def _back_to_profile(page: str) -> Callable[[Params], str]:
 
 ACTIONS: dict[str, Action] = {
     "cw2": Action(apply_site_setup, _back_to("/cc2")),
-    "cA3": Action(apply_profiles_autorun, _back_to("/cc3")),
+    "cA3": Action(apply_profiles_or_acm, _back_from_ca3),
     "cB3": Action(apply_profile_basic, _back_to_profile("cb3")),
     "cR3": Action(apply_profile_rx, _back_to_profile("cr3")),
     "cT3": Action(apply_profile_tx, _back_to_profile("ct3")),
     "cM3": Action(apply_profile_modulator, _back_to_profile("cm3")),
+    "cL3": Action(apply_profile_tlc, _back_to_profile("cl3")),
     "cM4": Action(apply_add_tx_map, _back_to("/cc4")),
     "cX4": Action(apply_add_svlan_rx, _back_to("/cc4")),
     "cD4": Action(apply_delete_route, _back_to("/cc4")),
@@ -222,6 +252,8 @@ def create_emulator_app(modem: EmulatedModem) -> Starlette:
         "cr3": profile_page(render.profile_rx_page),
         "ct3": profile_page(render.profile_tx_page),
         "cm3": profile_page(render.profile_modulator_page),
+        "cl3": profile_page(render.profile_tlc_page),
+        "ca3": profile_page(render.profile_acm_page),
         "cc4": lambda _p: render.routes_page(modem),
         "cm4": lambda _p: render.add_tx_map_page(),
         "cx4": lambda _p: render.add_svlan_rx_page(),

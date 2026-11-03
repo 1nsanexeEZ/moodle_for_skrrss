@@ -133,6 +133,16 @@ class Profile:
     tx_on: bool = False
     tx_level_int: int = 20  # «−dBm», целая часть
     tx_level_dec: int = 0  # десятые доли
+    # Вкладка TLC: автоматическое управление уровнем передачи.
+    tlc_enabled: bool = False
+    tlc_max_level: int = 1  # «−dBm»
+    tlc_cn_int: int = 8  # желаемое C/N у корреспондента, целые и десятые доли дБ
+    tlc_cn_dec: int = 0
+    # Вкладка TDM ACM: адаптивный выбор MODCOD.
+    acm_enabled: bool = False
+    acm_max_modcod: int = 0  # 0 — не выбран, как у модема с заводскими настройками
+    acm_threshold_int: int = 1  # порог C/N, целые и десятые доли дБ
+    acm_threshold_dec: int = 0
 
     @property
     def tx_level_dbm(self) -> float:

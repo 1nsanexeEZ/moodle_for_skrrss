@@ -8,13 +8,37 @@ import type { Schemas } from "@/lib/api/client"
 export type Wiring = {
   /** studentId → modemId */
   assignments: Record<number, number>
-  /** Пары модемов в порядке создания: [модем A, модем B]. В DAMA A — центр, B — станция. */
+  /**
+   * Пары модемов в порядке создания: [модем A, модем B]. В DAMA A — центр, B — станция;
+   * в Р-448ТН A — станция № 1, B — станция № 2.
+   */
   links: [number, number][]
 }
 
 export type ModemRole = NonNullable<Schemas["LabModemSlotIn"]["role"]>
 
-export const ROLE_TITLES: Record<ModemRole, string> = { hub: "Центр", station: "Станция" }
+export type LabTopology = NonNullable<Schemas["LabCatalogItem"]["topology"]>
+
+export const ROLE_TITLES: Record<ModemRole, string> = {
+  hub: "Центр",
+  station: "Станция",
+  station1: "Станция № 1",
+  station2: "Станция № 2",
+}
+
+export type PairRoles = readonly [ModemRole, ModemRole]
+
+/**
+ * Роли модемов пары по топологии лабораторной: первый модем пары получает первую роль.
+ * У scpc модемы равны — ролей нет.
+ */
+export const PAIR_ROLES: Partial<Record<LabTopology, PairRoles>> = {
+  dama: ["hub", "station"],
+  r448tn: ["station1", "station2"],
+}
+
+/** Роли, с которыми модем встаёт в паре первым. */
+const FIRST_ROLES = new Set<ModemRole>(["hub", "station1"])
 
 export const EMPTY_WIRING: Wiring = { assignments: {}, links: [] }
 
@@ -53,14 +77,14 @@ export function link(wiring: Wiring, a: number, b: number): Wiring {
   return { ...wiring, links: [...links, [a, b]] }
 }
 
-/** DAMA: роль модема по его месту в паре — первый центр, второй станция. */
-export function roleOf(wiring: Wiring, modemId: number): ModemRole | undefined {
+/** Роль модема по его месту в паре: в DAMA первый — центр, в Р-448ТН — станция № 1. */
+export function roleOf(wiring: Wiring, modemId: number, roles: PairRoles): ModemRole | undefined {
   const pair = linkOf(wiring, modemId)
   if (!pair) return undefined
-  return pair[0] === modemId ? "hub" : "station"
+  return pair[0] === modemId ? roles[0] : roles[1]
 }
 
-/** DAMA: поменять в паре центр и станцию местами. */
+/** Поменять роли в паре местами: центр и станцию DAMA, станции № 1 и № 2 Р-448ТН. */
 export function swapRoles(wiring: Wiring, modemId: number): Wiring {
   return {
     ...wiring,
@@ -107,13 +131,13 @@ type Named = { id: number; title: string }
 
 /**
  * Пары для запуска и то, что мешает его начать (error) или стоит проверить (warning).
- * `withRoles` — лабораторная DAMA: каждому модему пары передаётся роль центра или станции.
+ * `roles` — роли пары (DAMA, Р-448ТН): каждому модему передаётся роль по его месту в паре.
  */
 export function summarize(
   wiring: Wiring,
   modems: (Named & { warning?: string })[],
   students: { id: number; full_name: string }[],
-  withRoles = false,
+  roles?: PairRoles,
 ): WiringSummary {
   const title = (id: number) => modems.find((modem) => modem.id === id)?.title ?? `модем ${id}`
   const issues: WiringIssue[] = []
@@ -132,7 +156,7 @@ export function summarize(
       modems: slots.map((slot, position) => ({
         modem_id: slot.modem_id,
         student_id: slot.student_id ?? null,
-        role: withRoles ? (position === 0 ? "hub" : "station") : null,
+        role: roles?.[position] ?? null,
       })),
     })
   })
@@ -164,7 +188,7 @@ export function summarize(
 
 /**
  * Схема из прошлого запуска: только те модемы и студенты, что есть сейчас. Если в прошлый раз
- * были роли DAMA, центр встаёт в паре первым.
+ * были роли, первым в паре встаёт центр DAMA или станция № 1 Р-448ТН.
  */
 export function fromLayout(
   layout: Schemas["LabModemLayoutOut"],
@@ -174,7 +198,7 @@ export function fromLayout(
   let wiring = EMPTY_WIRING
   for (const pair of layout.pairs) {
     const [a, b] = [...pair.modems].sort(
-      (x, y) => Number(y.role === "hub") - Number(x.role === "hub"),
+      (x, y) => Number(isFirst(y.role)) - Number(isFirst(x.role)),
     )
     if (!a || !b || !modemIds.includes(a.modem_id) || !modemIds.includes(b.modem_id)) continue
     wiring = link(wiring, a.modem_id, b.modem_id)
@@ -185,4 +209,8 @@ export function fromLayout(
     }
   }
   return wiring
+}
+
+function isFirst(role: ModemRole | null | undefined): boolean {
+  return !!role && FIRST_ROLES.has(role)
 }

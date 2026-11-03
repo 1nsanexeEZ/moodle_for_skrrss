@@ -288,14 +288,27 @@ def parse_return_channel(html: str) -> UhpReturnChannel:
     )
 
 
+def parse_profile_tlc(html: str) -> bool:
+    """Вкладка TLC (`/cl3?da=N`): включено ли автоматическое управление уровнем передачи."""
+    return parse_page(html).fields.flag("dh")
+
+
+def parse_profile_acm(html: str) -> bool:
+    """Вкладка TDM ACM (`/ca3?da=N`): включён ли адаптивный выбор MODCOD."""
+    return parse_page(html).fields.flag("db")
+
+
 def parse_profile(
     basic_html: str,
     rx_html: str,
     tx_html: str | None = None,
     modulator_html: str | None = None,
     return_channel_htmls: Sequence[str] = (),
+    tlc_html: str | None = None,
+    acm_html: str | None = None,
 ) -> UhpProfileConfig:
-    """Вкладки профиля. Каких-то нет в этом режиме (у DAMA station нет передачи) — None."""
+    """Вкладки профиля. Каких-то нет в этом режиме (у DAMA station нет передачи) или их не
+    читали (TLC и TDM ACM у старых снимков) — None."""
     basic = parse_page(basic_html)
     rx = parse_page(rx_html).fields
 
@@ -319,6 +332,8 @@ def parse_profile(
         tx=parse_profile_tx(tx_html) if tx_html is not None else None,
         modulator=parse_profile_modulator(modulator_html) if modulator_html is not None else None,
         return_channels=[parse_return_channel(html) for html in return_channel_htmls],
+        tlc_enabled=parse_profile_tlc(tlc_html) if tlc_html is not None else None,
+        acm_enabled=parse_profile_acm(acm_html) if acm_html is not None else None,
     )
 
 

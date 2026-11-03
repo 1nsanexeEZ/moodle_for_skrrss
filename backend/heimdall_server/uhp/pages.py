@@ -33,19 +33,27 @@ def profile_pages(number: int) -> dict[str, str]:
         "rx": f"/cr3?da={number}",
         "tx": f"/ct3?da={number}",
         "modulator": f"/cm3?da={number}",
+        # Формы этих вкладок отправляются на `cL3` и `cA3` (заглавная A, как и форма Autorun
+        # на /cc3) — это уже изменяющие действия, читаем только страницы просмотра.
+        "tlc": f"/cl3?da={number}",
+        "acm": f"/ca3?da={number}",
         "return_channel_1": f"/cq3?da={number}&dA=0",
         "return_channel_2": f"/cq3?da={number}&dA=1",
     }
 
 
 # Какие вкладки есть у профиля в каждом режиме (кроме Basic, она есть всегда). У DAMA station
-# нет передачи: её частоту и скорость задаёт центр во вкладке Return channel.
+# нет передачи: её частоту и скорость задаёт центр во вкладке Return channel. TLC и TDM ACM есть
+# и у DAMA, но проверяются только в SCPC (занятие «Р-448ТН»), поэтому у DAMA их не читаем.
 MODE_TABS: Final[dict[str, tuple[str, ...]]] = {
-    "SCPC modem": ("rx", "tx", "modulator"),
+    "SCPC modem": ("rx", "tx", "modulator", "tlc", "acm"),
     "DAMA hub": ("rx", "tx", "modulator", "return_channel_1", "return_channel_2"),
     "DAMA station": ("rx",),
 }
 DEFAULT_TABS: Final = ("rx", "tx", "modulator")
+# Необязательные вкладки: в старых снимках модемов (tests/fixtures/uhp20x) их нет. Если модем
+# отвечает на них 404, профиль читается без них, а флаги tlc_enabled/acm_enabled остаются None.
+OPTIONAL_TABS: Final = frozenset({"tlc", "acm"})
 
 
 READ_ONLY_PATHS: Final[frozenset[str]] = frozenset(

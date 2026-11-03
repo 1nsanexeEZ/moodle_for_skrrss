@@ -11,12 +11,18 @@ from heimdall_server.services.scpc_progress import LinkMedium, PairProgress
 from heimdall_server.uhp.models import UhpStatus
 
 LabKey = Literal[
-    "uhp-dama-link", "uhp-scpc-link", "uhp-20x-link-setup", "uhp-200-link-setup", "radio-net-basic"
+    "uhp-dama-link",
+    "uhp-scpc-link",
+    "r448tn-c-band",
+    "uhp-20x-link-setup",
+    "uhp-200-link-setup",
+    "radio-net-basic",
 ]
 # Как устроена пара модемов: scpc — два равных модема «точка-точка»; dama — центр (DAMA hub)
-# и станция (DAMA station), роли выбирает преподаватель.
-LabTopology = Literal["scpc", "dama"]
-ModemRole = Literal["hub", "station"]
+# и станция (DAMA station), роли выбирает преподаватель; r448tn — станции № 1 и № 2 Р-448ТН с
+# заданными в задании частотами и адресами, номер станции тоже выбирает преподаватель.
+LabTopology = Literal["scpc", "dama", "r448tn"]
+ModemRole = Literal["hub", "station", "station1", "station2"]
 # collect_observation — клиент читает устройство и шлёт отчёт; operate_station — эмулятор
 # радиостанции; configure_modem — студент настраивает модем сам, сервер опрашивает его.
 CommandAction = Literal["collect_observation", "operate_station", "configure_modem"]

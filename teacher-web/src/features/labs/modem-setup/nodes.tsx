@@ -14,7 +14,7 @@ export type ModemNodeData = {
   modem: Modem
   /** Подпись пары, если модем уже в паре: «Пара 1». */
   pair?: string
-  /** DAMA: центр или станция в своей паре. */
+  /** Роль в своей паре: центр или станция DAMA, станция № 1 или № 2 Р-448ТН. */
   role?: ModemRole
   warning?: string
 }

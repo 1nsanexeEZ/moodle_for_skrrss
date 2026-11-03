@@ -104,6 +104,22 @@ async def test_students_set_up_link_through_forms(make_bench):
     assert (await bench.client(0).read_status()).demodulator.is_up
 
 
+async def test_tlc_and_acm_tabs_are_read_and_submitted(make_bench):
+    bench = make_bench(count=2, ready_pairs=1)
+    profile = (await bench.client(0).read_snapshot()).config.active_profile
+    assert (profile.tlc_enabled, profile.acm_enabled) == (False, False)
+
+    # Формы вкладок: TLC — на cL3, TDM ACM — на cA3 с номером профиля (без него cA3 — Autorun).
+    await bench.submit(0, "cL3", da=1, dh=1, di=10, dd=7, de=5, tf="Apply")
+    await bench.submit(0, "cA3", da=1, db=1, dg=9, dj=1, dk=0, tf="Apply")
+    profile = (await bench.client(0).read_config()).active_profile
+    assert (profile.tlc_enabled, profile.acm_enabled) == (True, True)
+    assert bench.air.modems[0].config.profile(1).autorun  # Autorun профиля не сброшен
+
+    await bench.submit(0, "cA3", da=1, dg=9, dj=1, dk=0, tf="Apply")
+    assert (await bench.client(0).read_config()).active_profile.acm_enabled is False
+
+
 async def test_save_config_increments_sequence(make_bench):
     bench = make_bench(count=1)
     before = (await bench.client(0).read_config()).config_banks[0].sequence
