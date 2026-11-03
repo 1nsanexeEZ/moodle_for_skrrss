@@ -2,9 +2,9 @@
 на реальных страницах UHP-20X 3.5.
 
 Страницы сняты с модемов аудитории (fixtures/r448tn_c_station1 — станция № 1, _station2 — № 2).
-Они настроены по заданию, кроме трёх вещей: на Rx1 включено питание LNB, на Transmit — опорная
-10 МГц, а C/N у корреспондентов вне 6–8 дБ (34.2 дБ у станции № 2 и 12.1 дБ у станции № 1).
-«Исправленная пара» — те же снимки, где эти поля заменены на правильные.
+Site setup на них эталонный: питание LNB на Rx1 и опорная 10 МГц на Transmit включены, питание BUC
+и 10 МГц на Rx1 — нет. В момент снимка C/N у корреспондентов был вне 6–8 дБ (34.2 дБ у станции № 2
+и 12.1 дБ у станции № 1). «Исправленная пара» — те же снимки с C/N в норме.
 """
 
 from datetime import UTC, datetime
@@ -28,7 +28,7 @@ from heimdall_server.uhp.client import UhpClient
 from heimdall_server.uhp.models import UhpConfig, UhpStatus
 
 FIXTURES = Path(__file__).parent / "fixtures"
-AS_IS_FAILED = {"power_a", "power_b", "ref10_a", "ref10_b", "cn_a", "cn_b"}
+AS_IS_FAILED = {"cn_a", "cn_b"}
 
 
 @pytest.fixture(autouse=True)
@@ -67,20 +67,9 @@ async def real_pair() -> tuple[ModemView, ModemView]:
 
 
 def fixed(m: ModemView, cn_db: float = 7.0) -> ModemView:
-    """Питание и 10 МГц выключены, C/N сигнала корреспондента на демодуляторе — `cn_db`."""
+    """C/N сигнала корреспондента на демодуляторе — `cn_db` (Site setup у снимков уже эталонный)."""
     assert m.status and m.config
-    site = m.config.site
-    off = {"power": False, "ref_10mhz": False}
-    config = m.config.model_copy(
-        update={
-            "site": site.model_copy(
-                update={
-                    "rx1": site.rx1.model_copy(update=off),
-                    "transmit": site.transmit.model_copy(update=off),
-                }
-            )
-        }
-    )
+    config = m.config
     status = m.status.model_copy(
         update={"demodulator": m.status.demodulator.model_copy(update={"cn_db": cn_db})}
     )
@@ -107,16 +96,14 @@ async def test_as_in_the_classroom_now():
     assert [stage.key for stage in progress.stages] == [key for key, _, _ in STAGES]
     assert failed(progress) == AS_IS_FAILED
     items = all_items(progress)
-    assert "Rx1" in (items["power_a"].hint or "")
-    assert "Transmit" in (items["ref10_b"].hint or "")
     # C/N сигнала станции № 1 меряет станция № 2, а крутит TX level сама станция № 1.
     assert items["cn_a"].owners == ["a"]
     assert "34.2" in (items["cn_a"].hint or "") and "увеличьте число" in (items["cn_a"].hint or "")
     assert "12.1" in (items["cn_b"].hint or "")
     assert progress.link_up
-    assert progress.stage == "site"
-    # site 6/10 × 20 + профиль 30 + связь 20 + уровень 0 + IP routing 20.
-    assert progress.percent == 82
+    assert progress.stage == "level"
+    # site 20 + профиль 30 + связь 20 + уровень 0 + IP routing 20.
+    assert progress.percent == 90
 
 
 async def test_fixed_pair_is_hundred_percent():
@@ -229,14 +216,14 @@ async def test_no_profile():
 
 
 async def test_each_station_gets_own_percent():
-    """Станция № 1 не выключила питание LNB: её процент ниже, у станции № 2 — 100 %."""
+    """Станция № 1 не включила питание LNB: её процент ниже, у станции № 2 — 100 %."""
     s1, s2 = await real_pair()
     s1 = fixed(s1)
     assert s1.config is not None
     site = s1.config.site
     config = s1.config.model_copy(
         update={
-            "site": site.model_copy(update={"rx1": site.rx1.model_copy(update={"power": True})})
+            "site": site.model_copy(update={"rx1": site.rx1.model_copy(update={"power": False})})
         }
     )
     progress = evaluate_r448tn(_view(s1.title, s1.status, config), fixed(s2))
@@ -274,9 +261,40 @@ async def test_swapped_roles_follow_what_was_configured():
     update_pair(pair, Link("bus", 0), [], settings, now, "r448tn")
 
     assert (station1.role, station2.role) == ("station1", "station2")
-    assert pair.progress_percent == 82
+    assert pair.progress_percent == 90
     assert failed(PairProgress.model_validate(pair.progress)) == AS_IS_FAILED
 
     # Повторный пересчёт ничего не переставляет обратно.
     update_pair(pair, Link("bus", 0), [], settings, now, "r448tn")
     assert (station1.role, station2.role) == ("station1", "station2")
+
+
+def with_site(m: ModemView, rx1: dict[str, bool], transmit: dict[str, bool]) -> ModemView:
+    assert m.config
+    site = m.config.site
+    update = {
+        "rx1": site.rx1.model_copy(update=rx1),
+        "transmit": site.transmit.model_copy(update=transmit),
+    }
+    return _view(
+        m.title, m.status, m.config.model_copy(update={"site": site.model_copy(update=update)})
+    )
+
+
+@pytest.mark.parametrize(
+    ("rx1", "transmit", "key", "hint"),
+    [
+        ({"power": False}, {}, "power_a", "Rx1: отметьте Power"),
+        ({}, {"power": True}, "power_a", "Transmit: снимите Power"),
+        ({"ref_10mhz": True}, {}, "ref10_a", "Rx1: снимите 10MHz"),
+        ({}, {"ref_10mhz": False}, "ref10_a", "Transmit: отметьте 10MHz"),
+    ],
+)
+async def test_power_and_reference_follow_the_task(
+    rx1: dict[str, bool], transmit: dict[str, bool], key: str, hint: str
+):
+    """Питание LNB включено, BUC — нет; опорная 10 МГц на BUC (Transmit) включена, на LNB — нет."""
+    s1, s2 = await real_pair()
+    progress = evaluate_r448tn(with_site(fixed(s1), rx1, transmit), fixed(s2))
+    assert failed(progress) == {key}
+    assert hint in (all_items(progress)[key].hint or "")

@@ -350,7 +350,10 @@ def _r448tn_section(modem: TaskModem, number: int) -> LabTaskSection:
         params=[
             LabTaskParam(name="Transmit LO", value=f"{fmt_khz(r448tn.TX_LO_KHZ)}, SpInv снят"),
             LabTaskParam(name="Rx1 LO", value=f"{fmt_khz(r448tn.RX_LO_KHZ)}, SpInv отмечен"),
-            LabTaskParam(name="Power и 10MHz у Rx1 и Transmit", value="выключены"),
+            LabTaskParam(
+                name="Power (питание)", value="LNB (Rx1) включено, BUC (Transmit) выключено"
+            ),
+            LabTaskParam(name="10MHz", value="Rx1 выключена, Transmit включена"),
             LabTaskParam(name="Carrier search bw", value=f"{r448tn.SEARCH_BW_KHZ} кГц"),
             LabTaskParam(name="Частота приёма (RX)", value=fmt_khz(station.rx_khz)),
             LabTaskParam(name="Частота передачи (TX)", value=fmt_khz(station.tx_khz)),
@@ -376,10 +379,10 @@ def _r448tn_section(modem: TaskModem, number: int) -> LabTaskSection:
             _step(
                 "Site setup — тракты С-диапазона",
                 "Слева нажмите «Site setup».",
-                f"Строка Rx1: LO (kHz) {r448tn.RX_LO_KHZ}, галку SpInv поставьте, "
-                "галки Power и 10MHz снимите.",
-                f"Строка Transmit: LO (kHz) {r448tn.TX_LO_KHZ}, "
-                "галки Power, 10MHz и SpInv снимите.",
+                f"Строка Rx1: LO (kHz) {r448tn.RX_LO_KHZ}, галки Power (питание LNB) и SpInv "
+                "поставьте, галку 10MHz снимите.",
+                f"Строка Transmit: LO (kHz) {r448tn.TX_LO_KHZ}, галку 10MHz поставьте, "
+                "галки Power (питание BUC) и SpInv снимите.",
                 f"Carrier search bw (+/- kHz): {r448tn.SEARCH_BW_KHZ}",
                 KEEP,
                 APPLY,
