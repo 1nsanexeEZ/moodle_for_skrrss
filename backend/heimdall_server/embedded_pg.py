@@ -6,6 +6,7 @@
 
 import asyncio
 import json
+import logging
 import os
 import secrets
 import shutil
@@ -13,12 +14,15 @@ import socket
 import subprocess
 import sys
 import tempfile
+import zipfile
 from collections.abc import Coroutine
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
 import asyncpg
+
+logger = logging.getLogger(__name__)
 
 DB_USER = "heimdall"
 DB_NAME = "heimdall"
@@ -34,6 +38,30 @@ class EmbeddedPostgresError(RuntimeError):
     pass
 
 
+def install_bundled_pg() -> Path | None:
+    """PostgreSQL внутри exe одним файлом (pgsql.zip): распаковывает его в %LOCALAPPDATA%.
+
+    PyInstaller распаковывает программу во временную папку и удаляет её после выхода, а сервер
+    базы должен работать из постоянной: копия обновляется, только если сменилась версия сборки.
+    Архивом, а не папкой — иначе PyInstaller разбирает DLL PostgreSQL и кладёт их копии рядом.
+    """
+    bundle = getattr(sys, "_MEIPASS", None)
+    if bundle is None or not (archive := Path(bundle) / "pgsql.zip").is_file():
+        return None
+    target = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "Heimdall" / "pgsql"
+    with zipfile.ZipFile(archive) as bundled:
+        version = bundled.read("VERSION").decode("utf-8")
+        marker = target / "VERSION"
+        if not marker.is_file() or marker.read_text(encoding="utf-8") != version:
+            shutil.rmtree(target, ignore_errors=True)
+            try:
+                bundled.extractall(target)
+            except OSError:
+                # Старый сервер базы ещё работает из этой папки и держит файлы: берём их как есть.
+                logger.exception("Не удалось обновить PostgreSQL в %s", target)
+    return target / "bin"
+
+
 def find_pg_bin_dir(explicit: Path | None = None) -> Path:
     """Ищет папку с initdb/pg_ctl: явный путь → рядом с программой → Program Files → PATH."""
     candidates: list[Path] = []
@@ -42,6 +70,8 @@ def find_pg_bin_dir(explicit: Path | None = None) -> Path:
     if env := os.environ.get("HEIMDALL_PG_BIN_DIR"):
         candidates.append(Path(env))
     if getattr(sys, "frozen", False):
+        if (installed := install_bundled_pg()) is not None:
+            candidates.append(installed)
         candidates.append(Path(sys.executable).parent / "pgsql" / "bin")
     if sys.platform == "win32":
         root = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "PostgreSQL"
@@ -113,7 +143,12 @@ class EmbeddedPostgres:
     @property
     def url(self) -> str:
         c = self._load_credentials()
-        return f"postgresql+asyncpg://{c.user}:{c.password}@127.0.0.1:{self.port}/{c.database}"
+        # База слушает только 127.0.0.1: SSL не нужен, а в собранной программе попытка его
+        # согласовать падает на системных сертификатах (ssl.SSLError: system lib).
+        return (
+            f"postgresql+asyncpg://{c.user}:{c.password}@127.0.0.1:{self.port}/{c.database}"
+            "?ssl=disable"
+        )
 
     def is_initialized(self) -> bool:
         return (self.data_dir / "PG_VERSION").is_file() and self._credentials_file.is_file()
@@ -254,7 +289,12 @@ class EmbeddedPostgres:
     async def _ensure_database(self) -> None:
         c = self._load_credentials()
         conn = await asyncpg.connect(
-            host="127.0.0.1", port=self.port, user=c.user, password=c.password, database="postgres"
+            host="127.0.0.1",
+            port=self.port,
+            user=c.user,
+            password=c.password,
+            database="postgres",
+            ssl=False,
         )
         try:
             exists = await conn.fetchval("SELECT 1 FROM pg_database WHERE datname = $1", c.database)

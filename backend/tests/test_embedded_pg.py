@@ -22,11 +22,11 @@ def test_url_uses_stored_credentials_of_old_cluster(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     pg = EmbeddedPostgres(tmp_path / "pgdata", port=1, bin_dir=_fake_bin(tmp_path))
-    assert pg.url == "postgresql+asyncpg://easy2:secret@127.0.0.1:25432/easy2"
+    assert pg.url == "postgresql+asyncpg://easy2:secret@127.0.0.1:25432/easy2?ssl=disable"
 
 
 def test_new_cluster_defaults(tmp_path: Path) -> None:
     (tmp_path / "postgres.json").write_text(json.dumps({"password": "p"}), encoding="utf-8")
     pg = EmbeddedPostgres(tmp_path / "pgdata", port=25440, bin_dir=_fake_bin(tmp_path))
-    assert pg.url == f"postgresql+asyncpg://{DB_USER}:p@127.0.0.1:25440/{DB_NAME}"
+    assert pg.url == f"postgresql+asyncpg://{DB_USER}:p@127.0.0.1:25440/{DB_NAME}?ssl=disable"
     assert DB_USER == DB_NAME == "heimdall"
