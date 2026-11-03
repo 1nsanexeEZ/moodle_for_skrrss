@@ -138,6 +138,26 @@ def slot_roles(slots: Sequence[LabPairModem], topology: str | None) -> dict[int,
     return {slot.position: "a" if index == 0 else "b" for index, slot in enumerate(slots)}
 
 
+def _r448tn_progress(
+    slots: Sequence[LabPairModem], roles: dict[int, str], settings: Settings, now: datetime
+) -> tuple[PairProgress, dict[int, str]]:
+    """Частоты станций заданы заданием, среда — кабель через сумматор: эфир не нужен.
+
+    Номер станции определяет то, что студенты настроили, а не только выбор преподавателя: если
+    модемы настроены «наоборот» и с переставленными ролями пара выполнена строго лучше, роли
+    меняются местами и сохраняются — вместе с ними меняются задание студента и бейджи монитора.
+    """
+    first = next(slot for slot in slots if roles[slot.position] == "a")
+    second = next(slot for slot in slots if slot is not first)
+    one, two = _slot_view(first, settings, now), _slot_view(second, settings, now)
+    progress = evaluate_r448tn(one, two)
+    swapped = evaluate_r448tn(two, one)
+    if swapped.percent <= progress.percent:
+        return progress, roles
+    first.role, second.role = "station2", "station1"
+    return swapped, {first.position: "b", second.position: "a"}
+
+
 def update_pair(
     pair: LabPair,
     link: Link,
@@ -157,12 +177,7 @@ def update_pair(
             _slot_view(hub, settings, now), _slot_view(station, settings, now), link, carriers
         )
     elif topology == "r448tn":
-        # Частоты станций заданы заданием, среда — кабель через сумматор: эфир не нужен.
-        first = next(slot for slot in slots if roles[slot.position] == "a")
-        second = next(slot for slot in slots if slot is not first)
-        progress = evaluate_r448tn(
-            _slot_view(first, settings, now), _slot_view(second, settings, now)
-        )
+        progress, roles = _r448tn_progress(slots, roles, settings, now)
     else:
         progress = evaluate_pair(
             _slot_view(slots[0], settings, now),

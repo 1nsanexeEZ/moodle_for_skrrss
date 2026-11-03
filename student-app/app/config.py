@@ -19,6 +19,10 @@ LAB_DEVICE_PROTOCOL: Final = (
 DISCOVERY_PORT: Final = 41333
 DISCOVERY_REQUEST: Final = b"HEIMDALL_DISCOVER"
 DISCOVERY_TIMEOUT_MS: Final = 1500
+# Подсеть модемов, куда курсанты переходят во второй части занятия СКРРСС. Запрос уходит и на её
+# широковещательный адрес, и на каждый адрес по отдельности: широковещание может уйти не в тот
+# сетевой адаптер или не дойти до сервера в Docker, а прямой запрос дойдёт.
+DISCOVERY_SUBNET: Final = "10.0.0.0/24"
 
 # Сетевые таймауты и интервалы.
 REQUEST_TIMEOUT_MS: Final = 10_000
