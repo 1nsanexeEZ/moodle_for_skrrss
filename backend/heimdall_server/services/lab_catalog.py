@@ -45,7 +45,7 @@ UHP_SCPC_LAB: Final = LabCatalogItem(
 R448TN_C_BAND_LAB: Final = LabCatalogItem(
     key="r448tn-c-band",
     discipline="skrrss",
-    title="РМ № 2. Настройка Р-448ТН: С-диапазон, без КА",
+    title="РМ № 1. Настройка Р-448ТН: С-диапазон, без КА",
     description=(
         "Студенты по заданию настраивают на модеме своей станции Site setup, профиль SCPC modem "
         "и IP routing, уровень передачи подбирают по C/N у корреспондента. Сервер сам "
