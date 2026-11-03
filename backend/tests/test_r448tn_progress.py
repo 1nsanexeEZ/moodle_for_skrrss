@@ -6,12 +6,17 @@
 «Исправленная пара» — те же снимки, где эти поля заменены на правильные.
 """
 
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
 import pytest
 
+from heimdall_server.config import Settings
+from heimdall_server.models import LabModem, LabPair, LabPairModem
+from heimdall_server.services.lab_progress import update_pair
 from heimdall_server.services.modem_checks import (
+    Link,
     ModemView,
     PairProgress,
     ProgressItem,
@@ -238,3 +243,39 @@ async def test_each_station_gets_own_percent():
     assert member_percent(progress, ["b"]) == 100
     assert member_percent(progress, ["a"]) < 100
     assert member_percent(progress, ["a", "b"]) == progress.percent
+
+
+async def test_swapped_roles_follow_what_was_configured():
+    """Преподаватель назначил станцией № 1 модем, настроенный как станция № 2 (так было на
+    занятии): сервер меняет роли местами и оценивает пару по фактической настройке."""
+    now = datetime.now(UTC)
+    settings = Settings(database_url="postgresql+asyncpg://unused")
+
+    def slot(
+        position: int, role: str, folder_snapshot: tuple[UhpStatus, UhpConfig]
+    ) -> LabPairModem:
+        status, config = folder_snapshot
+        modem = LabModem(
+            id=position,
+            title=f"Стол {position}",
+            address=f"10.0.0.{position}",
+            status=status.model_dump(mode="json"),
+            status_at=now,
+            config=config.model_dump(mode="json"),
+            config_at=now,
+        )
+        return LabPairModem(position=position, modem=modem, modem_title=modem.title, role=role)
+
+    station2 = slot(1, "station1", await _snapshot("r448tn_c_station2"))
+    station1 = slot(2, "station2", await _snapshot("r448tn_c_station1"))
+    pair = LabPair(position=1, modems=[station2, station1], members=[], progress=None)
+
+    update_pair(pair, Link("bus", 0), [], settings, now, "r448tn")
+
+    assert (station1.role, station2.role) == ("station1", "station2")
+    assert pair.progress_percent == 82
+    assert failed(PairProgress.model_validate(pair.progress)) == AS_IS_FAILED
+
+    # Повторный пересчёт ничего не переставляет обратно.
+    update_pair(pair, Link("bus", 0), [], settings, now, "r448tn")
+    assert (station1.role, station2.role) == ("station1", "station2")

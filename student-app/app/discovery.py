@@ -7,16 +7,33 @@ IP берётся из адреса отправителя ответа — не
 
 from __future__ import annotations
 
+import ipaddress
 import json
 from collections.abc import Callable
 
 from PySide6.QtCore import QObject, QTimer
 from PySide6.QtNetwork import QHostAddress, QUdpSocket
 
-from app.config import DISCOVERY_PORT, DISCOVERY_REQUEST, DISCOVERY_TIMEOUT_MS
+from app.config import (
+    DISCOVERY_PORT,
+    DISCOVERY_REQUEST,
+    DISCOVERY_SUBNET,
+    DISCOVERY_TIMEOUT_MS,
+)
 from app.models import ServerInfo
 
 DiscoveryCallback = Callable[[ServerInfo | None], None]
+
+
+def discovery_targets(subnet: str = DISCOVERY_SUBNET) -> list[QHostAddress]:
+    """Куда слать запрос: широковещательный адрес, localhost, затем вся подсеть `subnet`."""
+    network = ipaddress.ip_network(subnet)
+    return [
+        QHostAddress(QHostAddress.SpecialAddress.Broadcast),
+        QHostAddress(QHostAddress.SpecialAddress.LocalHost),
+        QHostAddress(str(network.broadcast_address)),
+        *(QHostAddress(str(host)) for host in network.hosts()),
+    ]
 
 
 class ServerDiscovery(QObject):
@@ -38,13 +55,10 @@ class ServerDiscovery(QObject):
         if not self._socket.bind(QHostAddress(QHostAddress.SpecialAddress.AnyIPv4), 0):
             self._deliver(None)
             return
-        # Рассылаем на широковещательный адрес и на localhost (сервер на этом же компьютере).
-        self._socket.writeDatagram(
-            DISCOVERY_REQUEST, QHostAddress(QHostAddress.SpecialAddress.Broadcast), DISCOVERY_PORT
-        )
-        self._socket.writeDatagram(
-            DISCOVERY_REQUEST, QHostAddress(QHostAddress.SpecialAddress.LocalHost), DISCOVERY_PORT
-        )
+        # Рассылаем на широковещательный адрес, на localhost (сервер на этом же компьютере) и по
+        # подсети модемов: её широковещательному адресу и каждому адресу по отдельности.
+        for target in discovery_targets():
+            self._socket.writeDatagram(DISCOVERY_REQUEST, target, DISCOVERY_PORT)
         self._timer.start(DISCOVERY_TIMEOUT_MS)
 
     def _on_ready_read(self) -> None:
