@@ -75,10 +75,11 @@ LEGACY_UHP_LAB: Final = LabCatalogItem(
     command_action="collect_observation",
 )
 
+# Порядок — как в кабинете: лабораторная РМ № 1 первая.
 LAB_CATALOG: Final[tuple[LabCatalogItem, ...]] = (
+    R448TN_C_BAND_LAB,
     UHP_DAMA_LAB,
     UHP_SCPC_LAB,
-    R448TN_C_BAND_LAB,
     LabCatalogItem(
         key="radio-net-basic",
         discipline="skrs",

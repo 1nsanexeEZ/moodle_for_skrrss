@@ -53,7 +53,7 @@ async def test_teacher_can_start_lab_with_selected_pairs_and_students_receive_co
     catalog = await teacher_client.get("/api/labs/catalog")
     assert catalog.status_code == 200
     # Первая UHP-лабораторная (опрос модема приложением) убрана из каталога, но запускается.
-    assert catalog.json()[0]["key"] == "uhp-dama-link"
+    assert catalog.json()[0]["key"] == "r448tn-c-band"
     assert catalog.json()[0]["integration_status"] == "server_polling"
 
     roster = await teacher_client.get(f"/api/labs/groups/{group_id}/students")
