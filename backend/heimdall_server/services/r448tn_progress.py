@@ -110,8 +110,8 @@ def _site_items(m: ModemView, side: str) -> list[ProgressItem]:
     keys = [
         (f"tx_lo_{side}", f"«{m.title}»: Transmit LO {fmt_khz(TX_LO_KHZ)}, без SpInv"),
         (f"rx_lo_{side}", f"«{m.title}»: Rx1 LO {fmt_khz(RX_LO_KHZ)}, SpInv"),
-        (f"power_{side}", f"«{m.title}»: питание LNB и BUC выключено"),
-        (f"ref10_{side}", f"«{m.title}»: опорная 10 МГц выключена"),
+        (f"power_{side}", f"«{m.title}»: питание LNB включено, BUC выключено"),
+        (f"ref10_{side}", f"«{m.title}»: опорная 10 МГц на Transmit, на Rx1 нет"),
         (f"search_{side}", f"«{m.title}»: Carrier search bw {SEARCH_BW_KHZ} кГц"),
     ]
     if not m.has_data or m.config is None:
@@ -130,16 +130,16 @@ def _site_items(m: ModemView, side: str) -> list[ProgressItem]:
         else f"Site setup → Rx1: LO {_digits(RX_LO_KHZ)} (сейчас {_digits(rx1.lo_khz)})",
         None if rx1.spectral_inversion else "Site setup → Rx1: отметьте SpInv",
     )
-    powered = [
-        name
-        for name, on in (("Rx1 (питание LNB)", rx1.power), ("Transmit (BUC)", transmit.power))
-        if on
-    ]
-    power = f"Site setup: снимите Power у {' и '.join(powered)}" if powered else None
-    referenced = [
-        name for name, on in (("Rx1", rx1.ref_10mhz), ("Transmit", transmit.ref_10mhz)) if on
-    ]
-    ref10 = f"Site setup: снимите 10MHz у {' и '.join(referenced)}" if referenced else None
+    # Питание LNB по заданию подаётся, BUC — нет.
+    power = _first(
+        None if rx1.power else "Site setup → Rx1: отметьте Power (питание LNB)",
+        "Site setup → Transmit: снимите Power (питание BUC)" if transmit.power else None,
+    )
+    # Опорная 10 МГц — как на эталонных модемах аудитории: на BUC (Transmit) подаётся, на LNB — нет.
+    ref10 = _first(
+        "Site setup → Rx1: снимите 10MHz" if rx1.ref_10mhz else None,
+        None if transmit.ref_10mhz else "Site setup → Transmit: отметьте 10MHz",
+    )
     search = (
         None
         if site.carrier_search_bw_khz == SEARCH_BW_KHZ
