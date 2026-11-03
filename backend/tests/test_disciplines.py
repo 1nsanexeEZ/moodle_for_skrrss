@@ -19,9 +19,9 @@ async def test_catalog_and_launches_are_filtered_by_discipline(
 
     catalog = await teacher_client.get("/api/labs/catalog", params={"discipline": "skrrss"})
     assert [lab["key"] for lab in catalog.json()] == [
+        "r448tn-c-band",
         "uhp-dama-link",
         "uhp-scpc-link",
-        "r448tn-c-band",
     ]
     assert catalog.json()[0]["team_size"] == 2
     assert catalog.json()[0]["setup"] == "modems"
