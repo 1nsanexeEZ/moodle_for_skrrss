@@ -4,11 +4,11 @@ import type { Schemas } from "@/lib/api/client"
  * Схема лабораторной с модемами: какой студент работает на каком модеме и какие модемы
  * соединены в пару «точка-точка» или в группу (РМ № 2). На модеме не больше одного студента,
  * модем — не больше чем в одной паре или группе. На РМ № 2 студент ведёт сразу два модема: связь
- * тянется к любому из них, второй подтягивается сам (`seatMates`).
+ * можно протянуть к обоим, а если модемы уже в группе — хватит и одной (`seatMates`).
  */
 export type Wiring = {
-  /** studentId → modemId */
-  assignments: Record<number, number>
+  /** studentId → его модемы: на всех занятиях один, на РМ № 2 до двух. */
+  assignments: Record<number, number[]>
   /**
    * Пары и группы модемов в порядке создания. Место в списке — это роль: в DAMA первый — центр,
    * второй — станция; в Р-448ТН первый — станция № 1, второй — станция № 2; в группе РМ № 2 роли
@@ -79,7 +79,7 @@ export function seatedStudent(
 export type ModemPairDraft = Schemas["LabModemPairIn"]
 
 export function studentOf(wiring: Wiring, modemId: number): number | undefined {
-  const entry = Object.entries(wiring.assignments).find(([, modem]) => modem === modemId)
+  const entry = Object.entries(wiring.assignments).find(([, modems]) => modems.includes(modemId))
   return entry ? Number(entry[0]) : undefined
 }
 
@@ -87,7 +87,17 @@ export function linkOf(wiring: Wiring, modemId: number): number[] | undefined {
   return wiring.links.find((group) => group.includes(modemId))
 }
 
-/** Посадить студента за модем. Прежний студент этого модема (и его стороны на РМ № 2) встаёт. */
+/** Все модемы, которые ведёт студент: соединённые с ним и подтянувшиеся по стороне группы. */
+export function modemsOf(wiring: Wiring, studentId: number, roles?: PairRoles): number[] {
+  const own = wiring.assignments[studentId] ?? []
+  return [...new Set(own.flatMap((modem) => seatMates(wiring, modem, roles)))]
+}
+
+/**
+ * Посадить студента за модем. Прежний студент этого модема (и его стороны на РМ № 2) встаёт. Обычно
+ * студент пересаживается, а на РМ № 2 ведёт два модема, поэтому второй модем добавляется к первому:
+ * если модемы ещё не в группе, остаётся последний из прежних, если в группе — те, что с этой стороны.
+ */
 export function assign(
   wiring: Wiring,
   studentId: number,
@@ -95,18 +105,35 @@ export function assign(
   roles?: PairRoles,
 ): Wiring {
   const mates = seatMates(wiring, modemId, roles)
-  const assignments = Object.fromEntries(
-    Object.entries(wiring.assignments).filter(
-      ([student, modem]) => !mates.includes(modem) && Number(student) !== studentId,
-    ),
-  ) as Record<number, number>
-  assignments[studentId] = modemId
+  const assignments: Record<number, number[]> = {}
+  for (const [student, modems] of Object.entries(wiring.assignments)) {
+    const left = modems.filter((modem) => !mates.includes(modem))
+    if (Number(student) !== studentId && left.length) assignments[Number(student)] = left
+  }
+  const current = wiring.assignments[studentId] ?? []
+  const together = roles?.some((role) => GROUP_SEATS.flat().includes(role)) ?? false
+  const kept = together
+    ? current
+        .filter((modem) => modem !== modemId)
+        .filter((modem) => mates.includes(modem) || !linkOf(wiring, modem))
+        .slice(-1)
+    : []
+  assignments[studentId] = [...kept, modemId]
   return { ...wiring, assignments }
 }
 
-export function unassign(wiring: Wiring, studentId: number): Wiring {
+/** Снять студента с модема; на РМ № 2 — со всей его стороны. Без модема — со всех. */
+export function unassign(
+  wiring: Wiring,
+  studentId: number,
+  modemId?: number,
+  roles?: PairRoles,
+): Wiring {
   const assignments = { ...wiring.assignments }
-  delete assignments[studentId]
+  const mates = modemId === undefined ? undefined : seatMates(wiring, modemId, roles)
+  const left = mates ? (assignments[studentId] ?? []).filter((m) => !mates.includes(m)) : []
+  if (left.length) assignments[studentId] = left
+  else delete assignments[studentId]
   return { ...wiring, assignments }
 }
 
@@ -273,13 +300,15 @@ export function summarize(
     })
   })
 
-  for (const [studentId, modemId] of Object.entries(wiring.assignments)) {
-    if (!linkOf(wiring, modemId)) {
-      const student = students.find((item) => item.id === Number(studentId))
-      issues.push({
-        level: "error",
-        text: `${title(modemId)} (${student?.full_name ?? "студент"}) не ${member} — соедините модем с другим`,
-      })
+  for (const [studentId, seated] of Object.entries(wiring.assignments)) {
+    for (const modemId of seated) {
+      if (!linkOf(wiring, modemId)) {
+        const student = students.find((item) => item.id === Number(studentId))
+        issues.push({
+          level: "error",
+          text: `${title(modemId)} (${student?.full_name ?? "студент"}) не ${member} — соедините модем с другим`,
+        })
+      }
     }
   }
 
@@ -321,7 +350,7 @@ export function fromLayout(
     )
     for (const slot of pair.modems) {
       if (slot.student_id != null && studentIds.includes(slot.student_id)) {
-        wiring = assign(wiring, slot.student_id, slot.modem_id)
+        wiring = assign(wiring, slot.student_id, slot.modem_id, roles)
       }
     }
   }
