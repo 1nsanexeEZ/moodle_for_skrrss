@@ -65,12 +65,19 @@ class ProgressStage(BaseModel):
         return self.passed == self.total
 
 
+# Что за связь у пары Р-448ТН: task — по заданию; off_task — рабочая, настройки станций сходятся
+# между собой, но не с заданием; carrier — несущие приняты, а IP routing станций не сходится.
+LinkState = Literal["task", "off_task", "carrier"]
+
+
 class PairProgress(BaseModel):
     percent: int
     stage: str  # первый невыполненный этап или done
     stage_title: str
     link_up: bool  # связь в обе стороны
     stages: list[ProgressStage]
+    # None — связи нет или занятие не сверяет её с заданием (SCPC, DAMA).
+    link_state: LinkState | None = None
 
 
 @dataclass(frozen=True)

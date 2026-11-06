@@ -1183,19 +1183,13 @@ export interface components {
         };
         /**
          * FrequencyPlanOut
-         * @description Частотный план РМ № 1: частоты профиля обеих станций, кГц (RF).
+         * @description Частотный план РМ № 1: значения из пула, которые подставляются в задание пары.
          */
         FrequencyPlanOut: {
+            station1: components["schemas"]["StationAssignment"];
+            station2: components["schemas"]["StationAssignment"];
             /** Number */
             number: number;
-            /** Station1 Rx Khz */
-            station1_rx_khz: number;
-            /** Station1 Tx Khz */
-            station1_tx_khz: number;
-            /** Station2 Rx Khz */
-            station2_rx_khz: number;
-            /** Station2 Tx Khz */
-            station2_tx_khz: number;
         };
         /** GradeCreate */
         GradeCreate: {
@@ -1499,6 +1493,7 @@ export interface components {
             modems: components["schemas"]["LabModemSlotIn"][];
             /** Frequency Plan */
             frequency_plan?: number | null;
+            assignment?: components["schemas"]["PairAssignment"] | null;
         };
         /**
          * LabLinkSettings
@@ -1610,6 +1605,7 @@ export interface components {
             modems: components["schemas"]["LabModemSlotIn"][];
             /** Frequency Plan */
             frequency_plan?: number | null;
+            assignment?: components["schemas"]["PairAssignment"] | null;
         };
         /**
          * LabModemSlotIn
@@ -1698,6 +1694,12 @@ export interface components {
             members: components["schemas"]["LabMemberOut"][];
             /** Frequency Plan */
             frequency_plan?: number | null;
+            assignment?: components["schemas"]["PairAssignment"] | null;
+            /**
+             * Plan Edited
+             * @default false
+             */
+            plan_edited: boolean;
             /**
              * Modems
              * @default []
@@ -1793,6 +1795,15 @@ export interface components {
             /** Is Correct */
             is_correct: boolean;
         };
+        /**
+         * PairAssignment
+         * @description Задание пары: значения из пула или введённые преподавателем. Сеть TX map и SVLAN RX станции
+         *     не задаются отдельно — это сеть и SVLAN корреспондента, поэтому задание всегда согласовано.
+         */
+        PairAssignment: {
+            station1: components["schemas"]["StationAssignment"];
+            station2: components["schemas"]["StationAssignment"];
+        };
         /** PairProgress */
         PairProgress: {
             /** Percent */
@@ -1805,6 +1816,8 @@ export interface components {
             link_up: boolean;
             /** Stages */
             stages: components["schemas"]["ProgressStage"][];
+            /** Link State */
+            link_state?: ("task" | "off_task" | "carrier") | null;
         };
         /** ParseTextRequest */
         ParseTextRequest: {
@@ -1978,6 +1991,22 @@ export interface components {
             full_name: string;
             /** Password */
             password: string;
+        };
+        /**
+         * StationAssignment
+         * @description Что задано одной станции пары. Частоты — RF из профиля, кГц (в поле модема до 8 цифр).
+         */
+        StationAssignment: {
+            /** Rx Khz */
+            rx_khz: number;
+            /** Tx Khz */
+            tx_khz: number;
+            /** Ip Address */
+            ip_address: string;
+            /** Svlan */
+            svlan: number;
+            /** Pc Address */
+            pc_address: string;
         };
         /** StudentCreate */
         StudentCreate: {
