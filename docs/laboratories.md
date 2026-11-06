@@ -145,7 +145,7 @@ MODCOD у 3.0 выбирается двумя списками — S2-mode (`CCM
 `PATCH/DELETE /api/labs/modems/{id}`, `POST /api/labs/modems/{id}/check` — опросить сейчас.
 
 Сервер опрашивает все модемы в фоне (`services/modem_poller.py`): состояние — каждые 5 с,
-настройки — раз в 15 с, недоступный модем — раз в 30 с. Интервалы задаются переменными
+настройки — раз в 15 с, недоступный модем — раз в 10 с. Интервалы задаются переменными
 `HEIMDALL_UHP_STATUS_INTERVAL_S`, `HEIMDALL_UHP_CONFIG_INTERVAL_S`, `HEIMDALL_UHP_OFFLINE_INTERVAL_S`,
 опрос выключается `HEIMDALL_UHP_POLL_ENABLED=false`. Системный прокси для модемов не используется:
 они всегда в локальной сети, а VPN-прокси отвечал бы за них ошибкой.

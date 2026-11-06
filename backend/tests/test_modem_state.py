@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 from heimdall_server.config import Settings
 from heimdall_server.models import LabModem
-from heimdall_server.services.modem_poller import is_down, modem_state
+from heimdall_server.services.modem_poller import ModemPoller, is_down, modem_state
 
 NOW = datetime(2026, 11, 6, 10, 0, tzinfo=UTC)
 SETTINGS = Settings(database_url="postgresql+asyncpg://unused/unused")
@@ -41,3 +41,12 @@ def test_other_modem_at_address_is_reported_at_once() -> None:
 
 def test_recovered_modem_is_online() -> None:
     assert modem_state(_modem(status_age_s=1, error_age_s=6), SETTINGS, NOW) == "online"
+
+
+def test_unreachable_modem_is_retried_soon() -> None:
+    """После переподключения кабеля модем должен быстро вернуться на монитор."""
+    poller = ModemPoller(None, SETTINGS)  # type: ignore[arg-type]
+    assert poller._due(_modem(status_age_s=60, error_age_s=5), NOW) == (False, True)
+    assert poller._due(_modem(status_age_s=60, error_age_s=10), NOW) == (True, True)
+    # На связи — в обычном темпе, не дожидаясь этого интервала.
+    assert poller._due(_modem(status_age_s=5, error_age_s=1), NOW)[0] is True
