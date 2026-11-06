@@ -50,9 +50,10 @@ export function LabsPage() {
             {catalog.map((lab) => (
               <article
                 key={lab.key}
-                className="lift overflow-hidden rounded-2xl bg-card shadow-card"
+                className="flex lift flex-col overflow-hidden rounded-2xl bg-card shadow-card"
               >
-                <div className="flex gap-4 p-5">
+                {/* Растягивается на всю высоту: кнопки в соседних карточках на одном уровне. */}
+                <div className="flex flex-1 gap-4 p-5">
                   <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
                     <FlaskConical className="size-6" />
                   </span>
