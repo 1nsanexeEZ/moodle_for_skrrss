@@ -41,7 +41,7 @@ SYMBOL_RATE_KSPS: Final = 690
 TX_MODCOD: Final = "SF QPSK 5/6"
 RX_INPUT: Final = "RX-1"
 CN_MIN_DB: Final = 6.0
-CN_MAX_DB: Final = 8.0
+CN_MAX_DB: Final = 10.0
 # TX level (-dBm) на вкладке Modulator: от 1.0 до UhpVariant.tx_level_max_db (46 у 3.5, 36 у 3.0).
 PREFIX: Final = 24
 
