@@ -7,6 +7,7 @@
 читает состояние и настройки одним клиентом, поэтому Overview дважды не открывается.
 """
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 
@@ -41,6 +42,10 @@ CONNECT_TIMEOUT_S = 3.0
 # Модемы всегда в локальной сети аудитории: системный прокси (например, VPN) им только мешает.
 HTTP_OPTIONS = {"follow_redirects": False, "trust_env": False}
 MAX_PAGE_BYTES = 256 * 1024
+# Старый веб-сервер модема (ПО 3.0) иногда не принимает соединение вовремя, особенно когда
+# его страницы открыты у студента в браузере. Запрос ещё не ушёл, поэтому повторить безопасно.
+CONNECT_ATTEMPTS = 2
+CONNECT_RETRY_DELAY_S = 0.5
 
 __all__ = ["UhpClient", "UhpPageError", "UhpUnavailableError", "active_profile_number"]
 
@@ -78,10 +83,18 @@ class UhpClient:
         if path not in READ_ONLY_PATHS:
             # Защита от случайного «GET /z» и подобных: у модема это изменяющие действия.
             raise ValueError(f"Страница {path} не входит в список только для чтения")
-        try:
-            response = await http.get(f"{self.base_url}{path}", timeout=self._timeout)
-        except httpx.HTTPError as error:
-            raise UhpUnavailableError(f"{path}: {error.__class__.__name__}: {error}") from error
+        for attempt in range(1, CONNECT_ATTEMPTS + 1):
+            try:
+                response = await http.get(f"{self.base_url}{path}", timeout=self._timeout)
+                break
+            except (httpx.ConnectTimeout, httpx.ConnectError) as error:
+                if attempt == CONNECT_ATTEMPTS:
+                    raise UhpUnavailableError(
+                        f"{path}: {error.__class__.__name__}: {error}"
+                    ) from error
+                await asyncio.sleep(CONNECT_RETRY_DELAY_S)
+            except httpx.HTTPError as error:
+                raise UhpUnavailableError(f"{path}: {error.__class__.__name__}: {error}") from error
         if response.status_code == 404:
             raise UhpPageMissingError(f"{path}: HTTP 404")
         if response.status_code != 200:

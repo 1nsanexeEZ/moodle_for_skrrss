@@ -41,7 +41,7 @@ def stale_after(settings: Settings) -> timedelta:
 
 
 def modem_state(modem: LabModem, settings: Settings, now: datetime) -> ModemState:
-    if is_failing(modem):
+    if is_down(modem, settings, now):
         return "wrong_device" if modem.wrong_device else "offline"
     if modem.status_at is not None and now - modem.status_at <= stale_after(settings):
         return "online"
@@ -53,6 +53,19 @@ def is_failing(modem: LabModem) -> bool:
     return modem.last_error_at is not None and (
         modem.status_at is None or modem.last_error_at >= modem.status_at
     )
+
+
+def is_down(modem: LabModem, settings: Settings, now: datetime) -> bool:
+    """Модем недоступен: опрос заканчивается ошибкой, а свежих данных уже нет.
+
+    Один сорвавшийся опрос — ещё не «нет связи»: старые модемы иногда не принимают соединение
+    вовремя. Пока последние данные свежие, модем считается на связи. Чужой модем — сразу.
+    """
+    if not is_failing(modem):
+        return False
+    if modem.wrong_device:
+        return True
+    return modem.status_at is None or now - modem.status_at > stale_after(settings)
 
 
 class ModemPoller:
@@ -88,7 +101,8 @@ class ModemPoller:
     def _due(self, modem: LabModem, now: datetime) -> tuple[bool, bool]:
         """(опрашивать ли сейчас, читать ли настройки)."""
         settings = self._settings
-        if is_failing(modem):
+        if is_down(modem, settings, now):
+            # Недоступный модем опрашиваем реже; после одного сбоя — в обычном темпе.
             last = modem.last_error_at
             due = last is None or now - last >= timedelta(seconds=settings.uhp_offline_interval_s)
             return due, True

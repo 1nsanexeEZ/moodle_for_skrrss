@@ -11,7 +11,7 @@ from heimdall_server.models import LabModem
 from heimdall_server.schemas.modems import LabModemIn, LabModemOut, LabModemUpdate
 from heimdall_server.services.modem_poller import (
     ModemPoller,
-    is_failing,
+    is_down,
     modem_base_url,
     modem_state,
 )
@@ -23,6 +23,8 @@ NOT_FOUND = "Модем не найден"
 
 
 def modem_out(modem: LabModem, settings: Settings) -> LabModemOut:
+    now = datetime.now(UTC)
+    down = is_down(modem, settings, now)
     return LabModemOut(
         id=modem.id,
         title=modem.title,
@@ -31,12 +33,12 @@ def modem_out(modem: LabModem, settings: Settings) -> LabModemOut:
         serial_number=modem.serial_number,
         model=modem.model,
         software_version=modem.software_version,
-        state=modem_state(modem, settings, datetime.now(UTC)),
-        last_error=modem.last_error if is_failing(modem) else None,
+        state=modem_state(modem, settings, now),
+        last_error=modem.last_error if down else None,
         last_error_at=modem.last_error_at,
         status_at=modem.status_at,
         config_at=modem.config_at,
-        config_error=None if is_failing(modem) else modem.config_error,
+        config_error=None if down else modem.config_error,
         status=UhpStatus.model_validate(modem.status) if modem.status else None,
         config=UhpConfig.model_validate(modem.config) if modem.config else None,
     )
