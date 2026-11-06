@@ -81,7 +81,7 @@ export function AboutPage() {
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
         {MYTH.map(({ icon: Icon, myth, meaning, text }) => (
-          <div key={meaning} className="flex gap-4 rounded-2xl border bg-card p-5 shadow-xs">
+          <div key={meaning} className="flex gap-4 rounded-2xl bg-card p-5 shadow-card">
             <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground">
               <Icon className="size-5" />
             </span>
@@ -101,7 +101,7 @@ export function AboutPage() {
         {AUTHORS.map((author) => (
           <div
             key={author.name}
-            className="flex items-center gap-4 rounded-2xl border bg-card p-5 shadow-xs"
+            className="flex items-center gap-4 rounded-2xl bg-card p-5 shadow-card"
           >
             <span className="flex size-14 items-center justify-center rounded-2xl bg-primary text-lg font-semibold text-primary-foreground">
               {author.initials}
@@ -119,7 +119,7 @@ export function AboutPage() {
       <h2 className="mt-10 mb-4 text-lg font-semibold">Технологии</h2>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {STACK.map(({ icon: Icon, title, text }) => (
-          <div key={title} className="rounded-2xl border bg-card p-5 shadow-xs">
+          <div key={title} className="rounded-2xl bg-card p-5 shadow-card">
             <span className="flex size-10 items-center justify-center rounded-xl bg-accent text-accent-foreground">
               <Icon className="size-5" />
             </span>

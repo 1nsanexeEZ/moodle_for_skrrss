@@ -8,8 +8,14 @@
 _ab/_ba — направление связи, его настраивают оба (как scpc_owners). C/N сигнала станции
 измеряет корреспондент, но регулирует его уровнем передачи сама станция — проверка её.
 
-Значения взяты с модемов UHP-20X 3.5 аудитории (tests/fixtures/r448tn_c_station*), подсказки
-называют поля так, как они подписаны в веб-интерфейсе этой прошивки.
+Значения задания взяты с модемов UHP-20X 3.5 аудитории (tests/fixtures/r448tn_c_station*).
+С ноября 2026 на РМ № 1 стоят модемы «UHP ACM S2 SCPC/Hub SW3» с ПО 3.0.28
+(tests/fixtures/uhp_sw3_0_28_*). Подсказки называют поля так, как они подписаны в веб-интерфейсе
+прошивки модема (`ModemView.variant`), а то, чего у прошивки нет, не проверяется:
+- выбор входа RX-1/RX-2 — у 3.0 вход приёма один (Receive), проверяется только у 3.5;
+- MODCOD у 3.0 задаётся двумя списками: S2-mode ACM-SF и FEC/MODCOD S2-QP-5/6 — разбор
+  приводит их к «SF QPSK 5/6», так что проверка та же;
+- самый слабый TX level у 3.0 — 36 (−dBm), у 3.5 — 46: от него зависит подсказка про C/N.
 """
 
 from dataclasses import dataclass
@@ -25,6 +31,7 @@ from heimdall_server.services.modem_checks import (
 )
 from heimdall_server.services.scpc_progress import SCPC_MODE, scpc_owners
 from heimdall_server.uhp.models import UhpRoute
+from heimdall_server.uhp.variants import modcod_setting
 
 # Общие для обеих станций значения задания.
 TX_LO_KHZ: Final = 4_750_000
@@ -35,7 +42,7 @@ TX_MODCOD: Final = "SF QPSK 5/6"
 RX_INPUT: Final = "RX-1"
 CN_MIN_DB: Final = 6.0
 CN_MAX_DB: Final = 8.0
-MIN_TX_LEVEL: Final = 46.0  # TX level (-dBm) на вкладке Modulator: от 1.0 до 46.0
+# TX level (-dBm) на вкладке Modulator: от 1.0 до UhpVariant.tx_level_max_db (46 у 3.5, 36 у 3.0).
 PREFIX: Final = 24
 
 
@@ -107,11 +114,13 @@ def _first(*hints: str | None) -> str | None:
 
 
 def _site_items(m: ModemView, side: str) -> list[ProgressItem]:
+    # Строка приёма в Site setup: «Rx1» у 3.5, «Receive» у 3.0 (вход один).
+    rx_row = m.variant.site_rx_row
     keys = [
         (f"tx_lo_{side}", f"«{m.title}»: Transmit LO {fmt_khz(TX_LO_KHZ)}, без SpInv"),
-        (f"rx_lo_{side}", f"«{m.title}»: Rx1 LO {fmt_khz(RX_LO_KHZ)}, SpInv"),
+        (f"rx_lo_{side}", f"«{m.title}»: {rx_row} LO {fmt_khz(RX_LO_KHZ)}, SpInv"),
         (f"power_{side}", f"«{m.title}»: питание LNB включено, BUC выключено"),
-        (f"ref10_{side}", f"«{m.title}»: опорная 10 МГц на Transmit, на Rx1 нет"),
+        (f"ref10_{side}", f"«{m.title}»: опорная 10 МГц на Transmit, на {rx_row} нет"),
         (f"search_{side}", f"«{m.title}»: Carrier search bw {SEARCH_BW_KHZ} кГц"),
     ]
     if not m.has_data or m.config is None:
@@ -127,17 +136,17 @@ def _site_items(m: ModemView, side: str) -> list[ProgressItem]:
     rx_lo = _first(
         None
         if rx1.lo_khz == RX_LO_KHZ
-        else f"Site setup → Rx1: LO {_digits(RX_LO_KHZ)} (сейчас {_digits(rx1.lo_khz)})",
-        None if rx1.spectral_inversion else "Site setup → Rx1: отметьте SpInv",
+        else f"Site setup → {rx_row}: LO {_digits(RX_LO_KHZ)} (сейчас {_digits(rx1.lo_khz)})",
+        None if rx1.spectral_inversion else f"Site setup → {rx_row}: отметьте SpInv",
     )
     # Питание LNB по заданию подаётся, BUC — нет.
     power = _first(
-        None if rx1.power else "Site setup → Rx1: отметьте Power (питание LNB)",
+        None if rx1.power else f"Site setup → {rx_row}: отметьте Power (питание LNB)",
         "Site setup → Transmit: снимите Power (питание BUC)" if transmit.power else None,
     )
     # Опорная 10 МГц — как на эталонных модемах аудитории: на BUC (Transmit) подаётся, на LNB — нет.
     ref10 = _first(
-        "Site setup → Rx1: снимите 10MHz" if rx1.ref_10mhz else None,
+        f"Site setup → {rx_row}: снимите 10MHz" if rx1.ref_10mhz else None,
         None if transmit.ref_10mhz else "Site setup → Transmit: отметьте 10MHz",
     )
     search = (
@@ -174,9 +183,11 @@ def _rx_hint(m: ModemView, plan: StationPlan) -> str | None:
     assert m.profile is not None
     rx = m.profile.rx
     where = "Profiles → TDM/SCPC RX"
+    # input None — выбора входа у прошивки нет (3.0: один вход Receive), проверять нечего.
+    wrong_input = rx.input is not None and rx.input != RX_INPUT
     return _first(
-        None if rx.demodulator1_enabled else f"{where}: включите Demodulator 1 (Enable)",
-        None if rx.input == RX_INPUT else f"{where}: Input select {RX_INPUT} (сейчас {rx.input})",
+        None if rx.demodulator1_enabled else f"{where}: включите {m.variant.rx_enable_label}",
+        f"{where}: Input select {RX_INPUT} (сейчас {rx.input})" if wrong_input else None,
         None
         if rx.frequency_khz == plan.rx_khz
         else (f"{where}: Frequency {_digits(plan.rx_khz)} (сейчас {_digits(rx.frequency_khz)})"),
@@ -199,16 +210,19 @@ def _tx_hint(m: ModemView, plan: StationPlan) -> str | None:
         None
         if tx.symbol_rate_ksps == SYMBOL_RATE_KSPS
         else f"{where}: SymRate {SYMBOL_RATE_KSPS} (сейчас {tx.symbol_rate_ksps})",
-        None if tx.modcod == TX_MODCOD else f"{where}: MODCOD {TX_MODCOD} (сейчас {tx.modcod})",
+        None
+        if tx.modcod == TX_MODCOD
+        else f"{where}: {modcod_setting(m.variant, TX_MODCOD)} (сейчас {tx.modcod})",
     )
 
 
 def _adaptive_hint(m: ModemView) -> str | None:
     """TLC и ACM не включены. None в снимке — вкладку не читали: не штрафуем."""
     assert m.profile is not None
+    acm_tab = m.variant.acm_tab
     return _first(
         "Profiles → TLC: снимите галку TLC enable" if m.profile.tlc_enabled else None,
-        "Profiles → TDM ACM: снимите галку ACM enable" if m.profile.acm_enabled else None,
+        f"Profiles → {acm_tab}: снимите галку ACM enable" if m.profile.acm_enabled else None,
     )
 
 
@@ -227,7 +241,7 @@ def _profile_items(m: ModemView, side: str, plan: StationPlan) -> list[ProgressI
         (f"running_{side}", f"«{m.title}»: профиль SCPC modem в работе"),
         (f"rx_{side}", f"«{m.title}»: приём {fmt_khz(plan.rx_khz)}, {SYMBOL_RATE_KSPS} кСимв/с"),
         (f"tx_{side}", f"«{m.title}»: передача {fmt_khz(plan.tx_khz)}, {TX_MODCOD}"),
-        (f"adaptive_{side}", f"«{m.title}»: TLC и TDM ACM не включены"),
+        (f"adaptive_{side}", f"«{m.title}»: TLC и {m.variant.acm_tab} не включены"),
         (f"txon_{side}", f"«{m.title}»: передатчик включён (TX on)"),
     ]
     if not m.has_data:
@@ -278,10 +292,11 @@ def _level_item(sender: ModemView, receiver: ModemView, key: str) -> ProgressIte
         return ProgressItem(key=key, title=title, ok=True)
     modulator = sender.profile.modulator if sender.profile else None
     now = f", сейчас {-modulator.tx_level_dbm:g}" if modulator is not None else ""
-    if cn > CN_MAX_DB and modulator is not None and -modulator.tx_level_dbm >= MIN_TX_LEVEL:
+    weakest = sender.variant.tx_level_max_db
+    if cn > CN_MAX_DB and modulator is not None and -modulator.tx_level_dbm >= weakest:
         hint = (
             f"C/N у «{receiver.title}» {cn:.1f} дБ при самом малом уровне «{sender.title}» "
-            f"(TX level {MIN_TX_LEVEL:g}): ниже не опустить — обратитесь к преподавателю"
+            f"(TX level {weakest:g}): ниже не опустить — обратитесь к преподавателю"
         )
         return ProgressItem(key=key, title=title, ok=False, hint=hint)
     if cn > CN_MAX_DB:

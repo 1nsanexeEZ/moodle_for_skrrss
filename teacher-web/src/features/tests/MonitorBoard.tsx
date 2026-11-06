@@ -183,7 +183,7 @@ function WritingCard({
   return (
     <li
       className={cn(
-        "rounded-2xl border bg-card p-3.5 shadow-xs",
+        "rounded-2xl border border-transparent bg-card p-3.5 shadow-card",
         leaving && "caught-out border-destructive/60",
       )}
       aria-hidden={leaving || undefined}

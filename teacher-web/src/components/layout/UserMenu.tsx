@@ -22,8 +22,8 @@ export function UserMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" className="h-10 gap-2.5 px-2">
-          <span className="flex size-8 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
+        <Button variant="outline" className="h-9.5 gap-2 rounded-full pr-3 pl-1">
+          <span className="flex size-[30px] items-center justify-center rounded-full bg-brand-night text-[11px] font-bold text-aurora-mint">
             {initials(me.full_name)}
           </span>
           <span className="hidden max-w-40 truncate text-sm font-medium md:block">

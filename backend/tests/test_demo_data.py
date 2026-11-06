@@ -14,7 +14,6 @@ from heimdall_server.models import Base, Group, Question, Student, Teacher
 from heimdall_server.models import Test as QuizTest
 from heimdall_server.models import TestSession as QuizSession
 
-DEMO_CREDENTIALS = {"login": "demo", "password": "demo-pass-123"}
 DEMO_TEST_TITLE = "Основы радиосвязи"
 ENTRY_TEST_TITLE = "РМ № 1: входной контроль"
 # Так тест назывался до миграции 0019, которая сделала его допуском к РМ № 1.
@@ -47,21 +46,21 @@ async def test_demo_data_migration_seeds_once_and_rolls_back(
 ) -> None:
     await _migrate(database_url, "downgrade", "0006")
     await _migrate(database_url, "upgrade", "head")
-    # Демо-аккаунт (0007) и тестовый профиль (0018); группы 332 и 333 (0018) вместо демо;
-    # демо-тест (0007), допуск к РМ № 1 (0017) и черновик допуска к РМ № 2 (0019).
-    assert await _counts(app) == (2, 2, 18, 3)
+    # Один преподаватель — администратор 2026 (0018, 0020; демо-аккаунт удалён); группы 332 и
+    # 333 (0018) вместо демо; демо-тест (0007), допуск к РМ № 1 (0017) и к РМ № 2 (0019).
+    assert await _counts(app) == (1, 2, 18, 3)
     async with app.state.sessionmaker() as db:
         # Демо-тест не модемный, значит относится к СКРС (бэкфилл миграции 0008).
         demo = await db.scalar(select(QuizTest).where(QuizTest.title == DEMO_TEST_TITLE))
         assert demo is not None and demo.discipline == "skrs"
 
-    login = await client.post("/api/auth/login", json=DEMO_CREDENTIALS)
-    assert login.status_code == 200, login.text
-    groups = await client.get("/api/groups")
-    assert sorted(group["name"] for group in groups.json()) == ["332", "333"]
+    status = await client.get("/api/auth/status")
+    assert status.json() == {"setup_required": False}
     async with app.state.sessionmaker() as db:
+        assert sorted(await db.scalars(select(Group.name))) == ["332", "333"]
+        assert list(await db.scalars(select(Teacher.login))) == ["2026"]
         teacher = await db.scalar(select(Teacher).where(Teacher.login == "2026"))
-        assert teacher is not None and not teacher.is_admin
+        assert teacher is not None and teacher.is_admin
         assert teacher.full_name == "Вдовин Александр Владимирович"
         roster = await db.scalars(
             select(Student).join(Group).where(Group.name == "333").order_by(Student.last_name)
@@ -69,6 +68,9 @@ async def test_demo_data_migration_seeds_once_and_rolls_back(
         names = [student.full_name for student in roster]
         assert len(names) == 18 and names[0] == "Ахмяров Самат Рифатович"
         assert "Алексеев Дмитрий Сергеевич" not in names
+        # ФИО поправлены миграцией 0021.
+        assert "Шестаков Климентий Андреевич" in names
+        assert "Шестаков Кирилл Алексеевич" not in names
 
     await _migrate(database_url, "downgrade", "0006")
     assert await _counts(app) == (0, 0, 0, 0)
@@ -78,7 +80,7 @@ async def test_demo_data_migration_seeds_once_and_rolls_back(
         db.add(Group(name="333"))
         await db.commit()
     await _migrate(database_url, "upgrade", "head")
-    assert await _counts(app) == (2, 2, 18, 3)
+    assert await _counts(app) == (1, 2, 18, 3)
 
 
 async def test_real_groups_migration_keeps_added_students(app: FastAPI, database_url: str) -> None:
@@ -99,12 +101,13 @@ async def test_real_groups_migration_keeps_added_students(app: FastAPI, database
             select(func.count()).select_from(Student).join(Group).where(Group.name == "333")
         )
         assert count_333 == 18 + 1
-    assert await _counts(app) == (2, 3, 19 + 9, 3)
-    # Откат убирает тестовый профиль и пустую группу 332; повторный подъём ничего не дублирует.
+    assert await _counts(app) == (1, 3, 19 + 9, 3)
+    # Откат возвращает демо-аккаунт, убирает профиль 2026 и пустую группу 332;
+    # повторный подъём ничего не дублирует.
     await _migrate(database_url, "downgrade", "0017")
     assert await _counts(app) == (1, 2, 19 + 9, 2)
     await _migrate(database_url, "upgrade", "head")
-    assert await _counts(app) == (2, 3, 19 + 9, 3)
+    assert await _counts(app) == (1, 3, 19 + 9, 3)
 
 
 async def test_skrrss_entry_test_migration(app: FastAPI, database_url: str) -> None:

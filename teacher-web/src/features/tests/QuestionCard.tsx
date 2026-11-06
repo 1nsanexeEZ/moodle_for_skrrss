@@ -42,7 +42,7 @@ export function QuestionCard({
   const type = useWatch({ control, name: `questions.${index}.type` })
 
   return (
-    <div className="rounded-2xl border bg-card p-4 shadow-xs sm:p-5">
+    <div className="rounded-2xl bg-card p-4 shadow-card sm:p-5">
       <div className="flex items-start gap-2">
         <button
           type="button"

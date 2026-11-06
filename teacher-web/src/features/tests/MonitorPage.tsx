@@ -263,7 +263,7 @@ function Stat({
   compact: boolean
 }) {
   return (
-    <div className={cn("rounded-2xl border bg-card shadow-xs", compact ? "px-4 py-2" : "p-4")}>
+    <div className={cn("rounded-2xl bg-card shadow-card", compact ? "px-4 py-2" : "p-4")}>
       <div className="flex items-center justify-between gap-3">
         <span className="text-xs text-muted-foreground">{label}</span>
         <Icon className={cn("size-4", className)} />

@@ -28,7 +28,7 @@ export function AppLayout() {
       </Sheet>
 
       <div className="flex min-h-svh flex-col lg:pl-64">
-        <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b bg-background/80 px-4 backdrop-blur-md sm:px-6">
+        <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b bg-card/85 px-4 backdrop-blur-md sm:px-6">
           <Button
             variant="ghost"
             size="icon"
@@ -41,7 +41,7 @@ export function AppLayout() {
           <LogoMark className="size-7 lg:hidden" />
           <DisciplineSwitcher />
           <StudentSearch className="hidden sm:block" />
-          <div className="ml-auto flex items-center gap-1">
+          <div className="ml-auto flex items-center gap-2">
             <ThemeToggle />
             <UserMenu />
           </div>

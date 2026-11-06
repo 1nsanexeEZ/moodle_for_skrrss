@@ -139,7 +139,7 @@ function ModemCard({ modem, onEdit, onDelete }: ModemCardProps) {
     )
 
   return (
-    <article className="flex flex-col overflow-hidden rounded-2xl border bg-card shadow-xs">
+    <article className="flex flex-col overflow-hidden rounded-2xl bg-card shadow-card">
       <div className="flex items-start gap-4 p-5">
         <span
           className={cn(

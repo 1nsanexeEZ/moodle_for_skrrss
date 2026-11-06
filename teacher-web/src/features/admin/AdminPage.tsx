@@ -23,7 +23,7 @@ function Card({
   children: React.ReactNode
 }) {
   return (
-    <section className="grid gap-6 rounded-2xl border bg-card p-6 shadow-xs md:grid-cols-[260px_minmax(0,1fr)]">
+    <section className="grid gap-6 rounded-2xl bg-card p-6 shadow-card md:grid-cols-[260px_minmax(0,1fr)]">
       <div>
         <h2 className="font-semibold">{title}</h2>
         <div className="mt-1 text-sm text-muted-foreground">{description}</div>

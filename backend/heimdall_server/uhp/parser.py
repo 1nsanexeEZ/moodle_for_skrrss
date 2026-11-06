@@ -1,13 +1,22 @@
-"""Разбор страниц UHP-20X (прошивка 3.5.0.43) в модели из `models.py`.
+"""Разбор страниц модемов UHP в модели из `models.py`.
 
-Имена полей форм (`df`, `dn`, …) взяты из захвата трафика реального модема; на эталонных
-страницах они проверяются тестами `tests/test_uhp_parser.py`.
+Имена полей форм (`df`, `dn`, …) взяты из захвата трафика реальных модемов; на эталонных
+страницах они проверяются тестами `tests/test_uhp_parser.py`. Страницы разных прошивок
+различаются (`variants.py`): колонки псевдотаблиц и таблиц ищутся по заголовкам, поля, которых у
+прошивки нет, становятся None, а то, что у прошивок означает разное, берётся из варианта.
 """
 
 import re
 from collections.abc import Sequence
 
-from heimdall_server.uhp.html import Choice, FormFields, ParsedPage, UhpPageError, parse_page
+from heimdall_server.uhp.html import (
+    Cell,
+    Choice,
+    FormFields,
+    ParsedPage,
+    UhpPageError,
+    parse_page,
+)
 from heimdall_server.uhp.models import (
     UhpConfigBank,
     UhpDemodulatorStatus,
@@ -25,6 +34,12 @@ from heimdall_server.uhp.models import (
     UhpRoute,
     UhpSiteSetup,
     UhpUnitState,
+)
+from heimdall_server.uhp.variants import (
+    DEFAULT_VARIANT,
+    UhpVariant,
+    detect_variant,
+    normalize_s2_modcod,
 )
 
 INTERFACE_NAMES = ("Ethernet", "Demodulator-1", "Demodulator-2", "Modulator")
@@ -75,12 +90,40 @@ def _dbm(info: str) -> float | None:
 # --- статус ---------------------------------------------------------------------------------
 
 
+def _model(sw: str) -> str:
+    """«UHP-20X Software» → «UHP-20X»; «UHP ACM S2 SCPC/Hub SW3» — как есть."""
+    sw = re.sub(r"\s+Software$", "", sw)
+    return sw[:40]  # столбец модели в справочнике — 40 символов
+
+
+def _sw(text: str) -> str:
+    return _search(r"SW:\s*(.+?)\s+Ver:", text, "SW")
+
+
+def _version(text: str) -> str:
+    # «3.5.0.43 (14.03.2019)», «3.0.28-D2 (14.08.2014)» — дата сборки не нужна.
+    return _search(r"Ver:\s*(\d[\w.-]*)", text, "Ver")
+
+
+def overview_variant(html: str) -> UhpVariant:
+    """Вариант веб-интерфейса по странице Overview (`/ss40`)."""
+    text = parse_page(html).text
+    return detect_variant(_sw(text), _version(text))
+
+
 def parse_overview(html: str) -> UhpOverview:
     page = parse_page(html)
     text = page.text
+    sw, version = _sw(text), _version(text)
+    variant = detect_variant(sw, version)
+    # Строки, названные у прошивки иначе: у 3.0 «Demodulator» — это Demodulator-1.
+    shown_as = {name: alias for alias, name in variant.interface_aliases.items()}
     interfaces = []
     for name in INTERFACE_NAMES:
-        for row in page.rows_starting_with(name):
+        rows = page.rows_starting_with(name)
+        if name in shown_as:
+            rows += page.rows_starting_with(shown_as[name])
+        for row in rows:
             cells = [cell.text for cell in row] + [""] * 6
             interfaces.append(
                 UhpInterface(
@@ -95,9 +138,9 @@ def parse_overview(html: str) -> UhpOverview:
     profile = re.search(r"Profile:\s*([A-Za-z]+)(?:\s+during\s+(\+?[\d:]+))?", text)
     return UhpOverview(
         serial_number=_search(r"SN:\s*(\d+)", text, "SN"),
-        # UHP-20X и CEL-20X — одна платформа с одним веб-интерфейсом.
-        model=_search(r"SW:\s*((?:UHP|CEL)-[A-Za-z0-9-]+)", text, "SW"),
-        software_version=_search(r"Ver:\s*(\d[\w.]*)", text, "Ver"),
+        model=_model(sw),
+        software_version=version,
+        variant=variant.key,
         cpu_load_percent=_int_or_none(_optional(r"CPU load:\s*(\d+)\s*%", text)),
         temperature_c=_int_or_none(_optional(r"Temp:\s*(-?\d+)\s*C", text)),
         profile_state=profile.group(1) if profile else None,
@@ -116,20 +159,37 @@ def parse_unit_state(html: str) -> UhpUnitState:
     )
 
 
-def _table_after(pre: str, header_word: str) -> list[str] | None:
-    """Ячейки строки псевдотаблицы, идущей сразу за строкой заголовка с `header_word`."""
+def _pre_cells(line: str) -> list[str]:
+    return [cell.strip() for cell in line.strip().strip("|").split("|")]
+
+
+def _pre_table(pre: str, header_word: str) -> dict[str, str]:
+    """Псевдотаблица в <PRE>: заголовок колонки → значение из строки под строкой заголовка с
+    `header_word`. Колонки у прошивок разные (3.5: «MODCOD», 3.0: «State», «Mod.», «LDPC»),
+    поэтому значения берутся по заголовкам, а не по номерам колонок."""
     lines = pre.splitlines()
     for index, line in enumerate(lines[:-1]):
         if header_word in line:
-            return [cell.strip() for cell in lines[index + 1].strip().strip("|").split("|")]
-    return None
+            return dict(zip(_pre_cells(line), _pre_cells(lines[index + 1]), strict=False))
+    return {}
+
+
+def _shown(value: str | None) -> str | None:
+    """Пусто или прочерки «-----» — значения нет."""
+    return value if value and set(value) != {"-"} else None
+
+
+def _demodulator_modcod(table: dict[str, str]) -> str | None:
+    if "MODCOD" in table:
+        return _shown(table["MODCOD"])
+    # 3.0: модуляция и кодовая скорость в разных колонках, тип кадра не показан.
+    modulation, rate = _shown(table.get("Mod.")), _shown(table.get("LDPC"))
+    return f"{modulation} {rate}" if modulation and rate else None
 
 
 def parse_demodulator_status(html: str) -> UhpDemodulatorStatus:
     pre = parse_page(html).pre
-    row = _table_after(pre, "InLvl") or []
-    row += [""] * 7
-    modcod = row[2] if row[2] and set(row[2]) != {"-"} else None
+    table = _pre_table(pre, "InLvl")
     return UhpDemodulatorStatus(
         is_up=_search(r"interface is (\w+)", pre, "interface") == "UP",
         # 3.5: «LNB-pwr: ON/OFF», 3.8 в режимах DAMA: «LNB-pwr: 18V».
@@ -139,13 +199,23 @@ def parse_demodulator_status(html: str) -> UhpDemodulatorStatus:
         lo_khz=int(_search(r"\bLO:\s*(\d+)", pre, "LO")),
         if_frequency_khz=int(_search(r"\bFrq:\s*(\d+)", pre, "Frq")),
         symbol_rate_ksps=int(_search(r"\bSR:\s*(\d+)", pre, "SR")),
-        input=_search(r"Input:\s*(RX-\d)", pre, "Input"),
+        # У прошивки 3.0 один вход приёма: строки «Input:» нет.
+        input=_optional(r"Input:\s*(RX-\d)", pre),
         spectral_inversion=_on_off(r"SpI:", pre, "SpI"),
-        input_level_dbm=_float_or_none(row[0]),
-        modcod=modcod,
-        cn_db=_float_or_none(row[4]),
-        rx_offset_khz=_int_or_none(row[5]),
+        input_level_dbm=_float_or_none(table.get("InLvl")),  # «NoSig» — None
+        modcod=_demodulator_modcod(table),
+        cn_db=_float_or_none(table.get("C/N")),
+        rx_offset_khz=_int_or_none(table.get("RX-offset")),
     )
+
+
+def _modulator_modcod(pre: str) -> str | None:
+    if modcod := _optional(r"MODCOD:\s*(.+?)\s{2,}", pre):
+        return modcod
+    # 3.0: «Modulation: 8PSK  FEC: 3/4» — тип кадра на странице не показан.
+    modulation = _optional(r"Modulation:\s*(\S+)", pre)
+    rate = _optional(r"FEC:\s*(\S+)", pre)
+    return f"{modulation} {rate}" if modulation and rate else None
 
 
 def parse_modulator_status(html: str) -> UhpModulatorStatus:
@@ -163,7 +233,7 @@ def parse_modulator_status(html: str) -> UhpModulatorStatus:
         buc_power_24v=_on_off(r"24V:", pre, "24V"),
         ref_10mhz=_on_off(r"10M:", pre, "10M"),
         mode=_optional(r"\bMode:\s*(\S+)", pre),
-        modcod=_optional(r"MODCOD:\s*(.+?)\s{2,}", pre),
+        modcod=_modulator_modcod(pre),
         rolloff_percent=int(rolloff) if rolloff else None,
         pilots=None if pilots is None else pilots == "ON",
     )
@@ -182,7 +252,9 @@ def _coordinate(fields: FormFields, degrees: str, minutes: str, hemisphere: str)
     return f"{fields.text(degrees)}°{fields.text(minutes)}' {side}"
 
 
-def parse_site_setup(html: str) -> UhpSiteSetup:
+def parse_site_setup(html: str, variant: UhpVariant = DEFAULT_VARIANT) -> UhpSiteSetup:
+    """У прошивки без Rx2 (3.0) вместо Rx1 одна строка Receive с теми же полями; поле `dq` у
+    неё — подстройка частоты приёма TDMA, а не Rx2, поэтому без Rx2 оно не читается."""
     fields = parse_page(html).fields
     lnb_power = fields.flag("dn")  # одна ячейка на Rx1 и Rx2 (rowspan=2)
     return UhpSiteSetup(
@@ -202,7 +274,9 @@ def parse_site_setup(html: str) -> UhpSiteSetup:
             ref_10mhz=False,  # у Rx2 своей опорной 10 МГц нет
             spectral_inversion=fields.flag("dm"),
             frequency_adjust_khz=fields.integer("dq"),
-        ),
+        )
+        if variant.site_has_rx2
+        else None,
         transmit=UhpRfInterface(
             lo_khz=fields.integer("dd"),
             power=fields.flag("dg"),
@@ -214,20 +288,36 @@ def parse_site_setup(html: str) -> UhpSiteSetup:
     )
 
 
+# Колонки таблицы Profiles у 3.5. У 3.0 после Autorun есть ещё «Check», поэтому номера колонок
+# берутся из строки заголовка.
+PROFILE_COLUMNS = {"Num": 0, "Mode": 1, "Valid": 2, "Autorun": 3, "Title": 4, "Run": 5, "Runs": 6}
+
+
+def _marked(cell: Cell) -> bool:
+    """Отметка в таблице: флажок (Autorun у 3.5) или «+» текстом (Valid; Autorun у 3.0)."""
+    return any(cell.checkboxes.values()) or cell.text == "+"
+
+
 def parse_profiles(html: str) -> list[UhpProfileSlot]:
     slots = []
+    columns = dict(PROFILE_COLUMNS)
     for row in parse_page(html).rows:
-        if len(row) < 7 or not row[0].text.isdigit():
+        texts = [cell.text for cell in row]
+        if texts[:2] == ["Num", "Mode"]:
+            columns |= {name: texts.index(name) for name in PROFILE_COLUMNS if name in texts}
             continue
+        if len(row) <= max(columns.values()) or not texts[0].isdigit():
+            continue
+        cells = {name: row[index] for name, index in columns.items()}
         slots.append(
             UhpProfileSlot(
-                number=int(row[0].text),
-                mode=row[1].text,
-                valid=row[2].text == "+",
-                autorun=any(row[3].checkboxes.values()),
-                title=row[4].text,
-                running=row[5].text == "*",
-                runs=_int_or_none(row[6].text),
+                number=int(cells["Num"].text),
+                mode=cells["Mode"].text,
+                valid=_marked(cells["Valid"]),
+                autorun=_marked(cells["Autorun"]),
+                title=cells["Title"].text,
+                running=cells["Run"].text == "*",
+                runs=_int_or_none(cells["Runs"].text),
             )
         )
     if not slots:
@@ -254,8 +344,17 @@ def _level_dbm(fields: FormFields, whole: str, tenths: str) -> float:
     return -(fields.integer(whole) + fields.integer(tenths) / 10)
 
 
-def parse_profile_tx(html: str) -> UhpProfileTx:
+def parse_profile_tx(html: str, variant: UhpVariant = DEFAULT_VARIANT) -> UhpProfileTx:
     tx = parse_page(html).fields
+    if variant.tx_modcod == "s2_mode_fec":
+        # 3.0: тип кадра S2-mode (`dd`) и FEC/MODCOD (`de`) отдельно; Pilots и Rolloff нет.
+        return UhpProfileTx(
+            frequency_khz=tx.integer("db"),
+            symbol_rate_ksps=tx.integer("dc"),
+            modcod=normalize_s2_modcod(_choice_label(tx, "dd"), _choice_label(tx, "de")),
+            pilots=None,
+            rolloff_percent=None,
+        )
     return UhpProfileTx(
         frequency_khz=tx.integer("db"),
         symbol_rate_ksps=tx.integer("dc"),
@@ -306,14 +405,18 @@ def parse_profile(
     return_channel_htmls: Sequence[str] = (),
     tlc_html: str | None = None,
     acm_html: str | None = None,
+    variant: UhpVariant = DEFAULT_VARIANT,
 ) -> UhpProfileConfig:
     """Вкладки профиля. Каких-то нет в этом режиме (у DAMA station нет передачи) или их не
-    читали (TLC и TDM ACM у старых снимков) — None."""
+    читали (TLC и TDM ACM у старых снимков) — None. Выбора входа RX-1/RX-2 и напряжения LNB в
+    TDM/SCPC RX у прошивки 3.0 нет — тоже None."""
     basic = parse_page(basic_html)
     rx = parse_page(rx_html).fields
 
-    lnb = rx.choice("dl")
-    lnb_voltage = {"1": 13, "0": 18}.get(lnb.value) if isinstance(lnb, Choice) else None
+    lnb_voltage = None
+    if variant.rx_lnb_voltage_select:
+        lnb = rx.choice("dl")
+        lnb_voltage = {"1": 13, "0": 18}.get(lnb.value) if isinstance(lnb, Choice) else None
     timeout = basic.fields.text("de")
     return UhpProfileConfig(
         number=_profile_number(basic),
@@ -324,12 +427,12 @@ def parse_profile(
         title=basic.fields.text("ta"),
         rx=UhpProfileRx(
             demodulator1_enabled=rx.flag("df"),
-            input=_choice_label(rx, "dj") or "RX-1",
+            input=(_choice_label(rx, "dj") or "RX-1") if variant.rx_input_select else None,
             frequency_khz=rx.integer("db"),
             symbol_rate_ksps=rx.integer("dc"),
             lnb_voltage=lnb_voltage,
         ),
-        tx=parse_profile_tx(tx_html) if tx_html is not None else None,
+        tx=parse_profile_tx(tx_html, variant) if tx_html is not None else None,
         modulator=parse_profile_modulator(modulator_html) if modulator_html is not None else None,
         return_channels=[parse_return_channel(html) for html in return_channel_htmls],
         tlc_enabled=parse_profile_tlc(tlc_html) if tlc_html is not None else None,

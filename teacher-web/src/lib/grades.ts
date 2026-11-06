@@ -1,8 +1,8 @@
 const GRADE_STYLES: Record<number, string> = {
-  5: "bg-grade-5/12 text-grade-5 ring-grade-5/25",
-  4: "bg-grade-4/12 text-grade-4 ring-grade-4/25",
-  3: "bg-grade-3/15 text-grade-3 ring-grade-3/30",
-  2: "bg-grade-2/12 text-grade-2 ring-grade-2/25",
+  5: "bg-grade-5/12 text-grade-5-ink ring-grade-5/28",
+  4: "bg-grade-4/12 text-grade-4-ink ring-grade-4/28",
+  3: "bg-grade-3/18 text-grade-3-ink ring-grade-3/35",
+  2: "bg-grade-2/12 text-grade-2-ink ring-grade-2/28",
 }
 
 /** Цвета оценки 2–5 (средний балл округляется). */
