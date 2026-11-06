@@ -44,6 +44,9 @@ class Test(CreatedAtMixin, Base):
     )
     status: Mapped[str] = mapped_column(String(20), default="draft")
     discipline: Mapped[str] = mapped_column(String(20), default="skrs", server_default="skrs")
+    # Тест-допуск к практическому занятию (ключ из services/lab_catalog): без сданного теста
+    # студента нельзя назначить на занятие. None — обычный тест.
+    lab_key: Mapped[str | None] = mapped_column(String(80), index=True)
 
     questions: Mapped[list["Question"]] = relationship(
         back_populates="test",

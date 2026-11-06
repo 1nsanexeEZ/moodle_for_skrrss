@@ -26,6 +26,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { useDiscipline } from "@/features/disciplines/DisciplineProvider"
 import { DisciplineTag } from "@/features/disciplines/DisciplineTag"
+import { useLabCatalog } from "@/features/labs/api"
 import { errorText } from "@/lib/api/client"
 import { formatDate, pluralize } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -46,6 +47,8 @@ function TestRow({
   onDelete: () => void
 }) {
   const canLaunch = test.status === "published" && test.question_count > 0
+  const { data: labs } = useLabCatalog()
+  const labTitle = labs?.find((lab) => lab.key === test.lab_key)?.title
   return (
     <div className="group relative flex items-center gap-4 rounded-2xl border bg-card p-4 shadow-xs transition-all hover:shadow-md sm:p-5">
       <Link
@@ -67,6 +70,11 @@ function TestRow({
           >
             {TEST_STATUS_LABELS[test.status]}
           </span>
+          {test.lab_key && (
+            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+              Допуск к {labTitle ?? test.lab_key}
+            </span>
+          )}
         </div>
         <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
           <span className="flex items-center gap-1">

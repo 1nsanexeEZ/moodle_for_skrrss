@@ -78,7 +78,7 @@ function LaunchBody({ lab, onClose }: { lab: Lab; onClose: () => void }) {
       },
       {
         onSuccess: (launch) => {
-          toast.success("Лабораторная начата")
+          toast.success("Практическое занятие начато")
           onClose()
           navigate(`/labs/launches/${launch.id}`)
         },
@@ -183,7 +183,7 @@ function LaunchBody({ lab, onClose }: { lab: Lab; onClose: () => void }) {
 
             <section className="min-w-0 space-y-3">
               <div>
-                <h3 className="text-sm font-semibold">Пары лабораторной</h3>
+                <h3 className="text-sm font-semibold">Пары занятия</h3>
                 <p className="text-xs text-muted-foreground">
                   Не включённые в пары студенты не участвуют
                 </p>
@@ -243,7 +243,7 @@ function LaunchBody({ lab, onClose }: { lab: Lab; onClose: () => void }) {
         </Button>
         <Button onClick={submit} disabled={!pairsReady || startLab.isPending}>
           {startLab.isPending ? <LoaderCircle className="animate-spin" /> : <ArrowRight />}
-          Начать лабораторную
+          Начать занятие
         </Button>
       </DialogFooter>
     </>
@@ -257,7 +257,7 @@ export function LabLaunchDialog({ lab, open, onOpenChange }: LabLaunchDialogProp
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <FlaskConical className="size-5 text-primary" />
-            Подготовка лабораторной
+            Подготовка занятия
           </DialogTitle>
           <DialogDescription>
             {lab

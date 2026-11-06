@@ -17,6 +17,7 @@ LabKey = Literal[
     "uhp-20x-link-setup",
     "uhp-200-link-setup",
     "radio-net-basic",
+    "rm2",
 ]
 # Как устроена пара модемов: scpc — два равных модема «точка-точка»; dama — центр (DAMA hub)
 # и станция (DAMA station), роли выбирает преподаватель; r448tn — станции № 1 и № 2 Р-448ТН с
@@ -40,16 +41,33 @@ class LabCatalogItem(BaseModel):
     title: str
     description: str
     equipment: str
-    integration_status: Literal["simulator", "read_only", "server_polling"]
+    # planned — заготовка: карточка есть в каталоге, запустить пока нельзя.
+    integration_status: Literal["simulator", "read_only", "server_polling", "planned"]
     team_size: Annotated[int, Field(ge=2, le=8)]
     command_action: CommandAction
     setup: LabSetup = "students"
     topology: LabTopology | None = None
 
 
+class AdmissionTestOut(BaseModel):
+    """Тест-допуск к практическому занятию."""
+
+    id: int
+    title: str
+    status: Literal["draft", "published", "archived"]
+
+
+class LabCatalogEntryOut(LabCatalogItem):
+    # Тесты-допуски: студент приступает к занятию, только сдав один из них на 3 и выше.
+    # Пустой список — допуск не требуется.
+    admission_tests: list[AdmissionTestOut]
+
+
 class LabStudentOut(BaseModel):
     id: int
     full_name: StudentName
+    # Сдан ли тест-допуск к занятию из запроса (None — занятие не указано или допуск не нужен).
+    admitted: bool | None = None
 
 
 class LabPairIn(BaseModel):

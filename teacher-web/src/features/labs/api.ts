@@ -5,7 +5,7 @@ import type { DisciplineKey } from "@/features/disciplines/disciplines"
 import { invalidateRoster } from "@/features/groups/api"
 import { api, unwrap, type Schemas } from "@/lib/api/client"
 
-export type Lab = Schemas["LabCatalogItem"]
+export type Lab = Schemas["LabCatalogEntryOut"]
 export type LabStudent = Schemas["LabStudentOut"]
 export type LabLaunch = Schemas["LabLaunchOut"]
 export type LabLaunchCreate = Schemas["LabLaunchCreate"]
@@ -18,7 +18,8 @@ export const labKeys = {
   launches: ["labs", "launches", "list"] as const,
   launchList: (discipline: DisciplineKey) => ["labs", "launches", "list", discipline] as const,
   monitor: (id: number) => ["labs", "launches", "detail", id] as const,
-  students: (groupId: number | undefined) => ["labs", "groups", groupId, "students"] as const,
+  students: (groupId: number | undefined, labKey?: string) =>
+    ["labs", "groups", groupId, "students", labKey ?? null] as const,
   modemLayout: (groupId: number | undefined) => ["labs", "modem-layout", groupId] as const,
 }
 
@@ -30,21 +31,22 @@ export function useLabCatalog() {
   })
 }
 
-export function groupStudentsQuery(groupId: number) {
+/** Студенты группы; с labKey — ещё и сдан ли каждым тест-допуск к занятию (admitted). */
+export function groupStudentsQuery(groupId: number, labKey?: string) {
   return {
-    queryKey: labKeys.students(groupId),
+    queryKey: labKeys.students(groupId, labKey),
     queryFn: () =>
       unwrap(
         api.GET("/api/labs/groups/{group_id}/students", {
-          params: { path: { group_id: groupId } },
+          params: { path: { group_id: groupId }, query: { lab_key: labKey } },
         }),
       ),
   }
 }
 
-export function useLabGroupStudents(groupId: number | undefined) {
+export function useLabGroupStudents(groupId: number | undefined, labKey?: string) {
   return useQuery({
-    ...groupStudentsQuery(groupId ?? 0),
+    ...groupStudentsQuery(groupId ?? 0, labKey),
     enabled: groupId !== undefined,
   })
 }

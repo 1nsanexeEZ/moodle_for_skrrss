@@ -14,7 +14,7 @@ export function DisciplinePickerPage({
       <div className="mb-8 space-y-2">
         <h1 className="text-2xl font-semibold tracking-tight">Выберите дисциплину</h1>
         <p className="text-sm text-muted-foreground">
-          Тесты, лабораторные и мониторинг работают в режиме одной дисциплины. Режим можно
+          Тесты, практические занятия и мониторинг работают в режиме одной дисциплины. Режим можно
           переключить в боковом меню.
         </p>
       </div>

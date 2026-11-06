@@ -93,5 +93,5 @@ def test_radio_agent_waits_while_no_launch_is_running(qapp):
     agent.start()
 
     assert not agent.has_assignment
-    assert statuses[-1] == "Ожидаем, пока преподаватель запустит радиолабораторную."
+    assert statuses[-1] == "Ожидаем, пока преподаватель запустит практическое занятие по радиосвязи."
     agent.stop()

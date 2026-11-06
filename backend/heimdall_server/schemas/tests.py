@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from heimdall_server.disciplines import Discipline
+from heimdall_server.schemas.labs import LabKey
 
 QuestionType = Literal["single", "multiple", "text", "number"]
 ToleranceMode = Literal["abs", "percent"]
@@ -116,6 +117,8 @@ class TestBase(BaseModel):
     questions_per_attempt: Annotated[int, Field(ge=1)] | None = None
     show_result_to_student: bool = True
     thresholds: Thresholds = Field(default_factory=Thresholds)
+    # Тест-допуск к практическому занятию; None — обычный тест.
+    lab_key: LabKey | None = None
 
 
 class TestCreate(TestBase):
@@ -133,6 +136,7 @@ class TestListItem(BaseModel):
     title: str
     status: TestStatus
     discipline: Discipline
+    lab_key: LabKey | None
     question_count: int
     time_limit_sec: int
     created_at: datetime
@@ -161,6 +165,7 @@ class TestOut(TestBase):
             thresholds=Thresholds.from_db(test.pass_thresholds),
             status=test.status,  # type: ignore[arg-type]
             discipline=test.discipline,  # type: ignore[arg-type]
+            lab_key=test.lab_key,  # type: ignore[arg-type]
             created_at=test.created_at,
             questions=[QuestionOut.model_validate(q) for q in test.questions],
         )

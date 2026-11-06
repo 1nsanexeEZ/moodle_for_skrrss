@@ -32,8 +32,8 @@ const GRADES = [
 ] as const
 
 const TITLE_SUGGESTIONS = [
-  "Лабораторная работа",
-  "Допуск к лабораторной",
+  "Практическое занятие",
+  "Допуск к практическому занятию",
   "Контрольная работа",
   "Ответ у доски",
   "Зачёт",
@@ -134,11 +134,7 @@ export function GradeFormDialog({
             </div>
 
             <FormField label="За что" htmlFor="grade-title" error={errors.title?.message}>
-              <Input
-                id="grade-title"
-                placeholder="Лабораторная работа №1"
-                {...form.register("title")}
-              />
+              <Input id="grade-title" placeholder="РМ № 1" {...form.register("title")} />
               <div className="flex flex-wrap gap-1.5">
                 {TITLE_SUGGESTIONS.map((title) => (
                   <button

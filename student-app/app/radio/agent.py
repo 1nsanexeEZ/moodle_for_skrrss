@@ -91,12 +91,12 @@ class RadioAgent(QObject):
         if generation != self._generation or not self._running:
             return
         if error:
-            self._emit(f"Связь с лабораторным сервером потеряна: {error}")
+            self._emit(f"Связь с сервером потеряна: {error}")
             self._finish_cycle()
             return
         if data is None:
             self._set_assignment(None)
-            self._emit("Ожидаем, пока преподаватель запустит радиолабораторную.")
+            self._emit("Ожидаем, пока преподаватель запустит практическое занятие по радиосвязи.")
             self._finish_cycle()
             return
         if not isinstance(data, dict):
@@ -106,7 +106,7 @@ class RadioAgent(QObject):
         if data.get("discipline") != Discipline.SKRS or data.get("action") != "operate_station":
             self._set_assignment(None)
             self._emit(
-                "Назначена лабораторная другой дисциплины. Переключите дисциплину на СКРРСС."
+                "Назначено занятие другой дисциплины. Переключите дисциплину на СКРРСС."
             )
             self._finish_cycle()
             return
@@ -119,7 +119,7 @@ class RadioAgent(QObject):
             self._finish_cycle()
             return
         if launch_id <= 0:
-            self._emit("Сервер прислал некорректный запуск лабораторной.")
+            self._emit("Сервер прислал некорректный запуск занятия.")
             self._finish_cycle()
             return
 

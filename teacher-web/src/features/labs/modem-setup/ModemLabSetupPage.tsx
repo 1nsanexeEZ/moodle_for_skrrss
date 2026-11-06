@@ -167,7 +167,7 @@ export function ModemLabSetupPage() {
   const fixedPlan = lab?.topology === "r448tn"
   const { data: groups } = useGroups()
   const [groupId, setGroupId] = useState<number>()
-  const { data: students } = useLabGroupStudents(groupId)
+  const { data: students } = useLabGroupStudents(groupId, labKey)
   const { data: modems, isPending: modemsPending } = useModems()
   const layout = useModemLayout(groupId)
   const startLab = useStartLab()
@@ -210,7 +210,7 @@ export function ModemLabSetupPage() {
     try {
       const [data, roster] = await Promise.all([
         queryClient.fetchQuery(modemLayoutQuery(id)),
-        queryClient.fetchQuery(groupStudentsQuery(id)),
+        queryClient.fetchQuery(groupStudentsQuery(id, labKey)),
       ])
       if (data.pairs.length)
         applyLayout(
@@ -244,6 +244,7 @@ export function ModemLabSetupPage() {
           position: position(`s-${student.id}`, { x: STUDENT_X, y: index * STUDENT_STEP }),
           data: {
             name: student.full_name,
+            admitted: student.admitted,
             seat: seat !== undefined ? modemList.find((m) => m.id === seat)?.title : undefined,
           },
         }
@@ -368,7 +369,7 @@ export function ModemLabSetupPage() {
       },
       {
         onSuccess: (launch) => {
-          toast.success("Лабораторная начата")
+          toast.success("Практическое занятие начато")
           navigate(`/labs/launches/${launch.id}`)
         },
         onError: (error) => toast.error(errorText(error)),
@@ -377,12 +378,12 @@ export function ModemLabSetupPage() {
   }
 
   if (catalogPending || modemsPending) return <InlineLoader />
-  if (!lab) return <p className="text-sm text-destructive">Лабораторная не найдена.</p>
+  if (!lab) return <p className="text-sm text-destructive">Практическое занятие не найдено.</p>
 
   return (
     <>
       <PageHeader
-        back={{ to: "/labs", label: "К лабораторным" }}
+        back={{ to: "/labs", label: "К практическим занятиям" }}
         title="Схема пары"
         tag={<DisciplineTag discipline={lab.discipline} />}
         description={`${lab.title}. Протяните связь от студента к модему, за которым он сидит, а затем соедините модемы в пары — точкой справа у модема.${ROLES_HINT[lab.topology ?? "scpc"] ?? ""}`}
@@ -621,7 +622,7 @@ export function ModemLabSetupPage() {
               onClick={() => (configured.length ? setConfirmStart(true) : start())}
             >
               {startLab.isPending ? <LoaderCircle className="animate-spin" /> : <Play />}
-              Начать лабораторную
+              Начать занятие
             </Button>
           </aside>
         </div>

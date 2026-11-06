@@ -68,13 +68,13 @@ const ROADMAP: { icon: LucideIcon; title: string; text: string }[] = [
   },
   {
     icon: FlaskConical,
-    title: "Лабораторные",
+    title: "Практические занятия",
     text: "Студент вводит измеренную частоту или КСВ — система сразу проверяет с допуском",
   },
   {
     icon: CalendarRange,
     title: "Планы пар",
-    text: "Пара как набор лабораторных с живым дашбордом",
+    text: "Пара как набор практических занятий с живым дашбордом",
   },
   { icon: BookOpen, title: "Журнал", text: "Все оценки группы в одной таблице и выгрузка в Excel" },
 ]
@@ -160,7 +160,7 @@ export function DashboardPage() {
             </div>
           ) : !data?.recent_grades.length ? (
             <div className="px-5 py-12 text-center text-sm text-muted-foreground">
-              Оценок пока нет. Они появятся здесь после тестов, лабораторных или выставления
+              Оценок пока нет. Они появятся здесь после тестов, практических занятий или выставления
               вручную.
             </div>
           ) : (

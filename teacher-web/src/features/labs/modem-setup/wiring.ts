@@ -17,7 +17,7 @@ export type Wiring = {
 
 export type ModemRole = NonNullable<Schemas["LabModemSlotIn"]["role"]>
 
-export type LabTopology = NonNullable<Schemas["LabCatalogItem"]["topology"]>
+export type LabTopology = NonNullable<Schemas["LabCatalogEntryOut"]["topology"]>
 
 export const ROLE_TITLES: Record<ModemRole, string> = {
   hub: "Центр",

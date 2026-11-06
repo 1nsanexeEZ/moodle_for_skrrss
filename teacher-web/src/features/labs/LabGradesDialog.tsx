@@ -88,7 +88,7 @@ function GradesBody({ launch, onClose }: { launch: LabLaunch; onClose: () => voi
         <DialogDescription>
           Каждому предложена оценка по его лучшему проценту за запуск — по проверкам его модема: от
           90&nbsp;% — 5, от 75&nbsp;% — 4, от 60&nbsp;% — 3. Поправьте, если нужно. Повторная запись
-          заменит оценку за эту лабораторную.
+          заменит оценку за это занятие.
         </DialogDescription>
       </DialogHeader>
 

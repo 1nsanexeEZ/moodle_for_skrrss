@@ -94,6 +94,7 @@ async def list_tests(db: DbSession, discipline: Discipline | None = None) -> lis
             title=t.title,
             status=t.status,  # type: ignore[arg-type]
             discipline=t.discipline,  # type: ignore[arg-type]
+            lab_key=t.lab_key,  # type: ignore[arg-type]
             question_count=cnt,
             time_limit_sec=t.time_limit_sec,
             created_at=t.created_at,
@@ -107,6 +108,7 @@ async def create_test(body: TestCreate, db: DbSession) -> TestOut:
     test = Test(
         title=body.title,
         discipline=body.discipline,
+        lab_key=body.lab_key,
         description=body.description,
         time_limit_sec=body.time_limit_sec,
         shuffle_questions=body.shuffle_questions,
@@ -133,6 +135,9 @@ async def update_test(test_id: int, body: TestUpdate, db: DbSession) -> TestOut:
     test.title = body.title
     if body.discipline is not None:
         test.discipline = body.discipline
+    # Старый редактор поле не присылает — тогда допуск не меняется.
+    if "lab_key" in body.model_fields_set:
+        test.lab_key = body.lab_key
     test.description = body.description
     test.time_limit_sec = body.time_limit_sec
     test.shuffle_questions = body.shuffle_questions
