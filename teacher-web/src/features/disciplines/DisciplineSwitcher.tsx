@@ -20,7 +20,7 @@ export function DisciplineSwitcher() {
       <DropdownMenuTrigger asChild>
         <Button
           variant="outline"
-          className="h-9 gap-2 border-primary/40 bg-primary/5 px-3 text-primary hover:bg-primary/10"
+          className="h-9 gap-2 rounded-full border-primary/40 bg-primary/5 bg-none px-3 text-primary hover:bg-primary/10"
           aria-label="Сменить дисциплину"
         >
           <FlaskConical className="size-4" />

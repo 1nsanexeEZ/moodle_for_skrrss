@@ -3,6 +3,7 @@ import { Link } from "react-router"
 
 import { EmptyState } from "@/components/EmptyState"
 import { PageHeader } from "@/components/PageHeader"
+import { RowChevron } from "@/components/RowChevron"
 import { InlineLoader } from "@/components/StatusScreens"
 import { useDiscipline } from "@/features/disciplines/DisciplineProvider"
 import { DisciplineTag } from "@/features/disciplines/DisciplineTag"
@@ -40,7 +41,7 @@ export function SessionsPage() {
               <Link
                 key={session.id}
                 to={`/tests/sessions/${session.id}`}
-                className="flex items-center gap-4 rounded-2xl border bg-card p-4 shadow-xs transition-all hover:shadow-md"
+                className="group flex lift items-center gap-4 rounded-2xl bg-card p-4 shadow-card"
               >
                 <span
                   className={cn(
@@ -66,6 +67,7 @@ export function SessionsPage() {
                 >
                   {open ? "Идёт" : "Завершён"}
                 </span>
+                <RowChevron className="-ml-2" />
               </Link>
             )
           })}

@@ -25,7 +25,7 @@ export function DisciplinePickerPage({
             key={key}
             type="button"
             onClick={() => onSelect(key)}
-            className="flex w-full items-center gap-4 rounded-2xl border bg-card p-4 text-left shadow-xs transition-colors hover:bg-muted/40"
+            className="group flex w-full lift items-center gap-4 rounded-2xl bg-card p-4 text-left shadow-card"
           >
             <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
               <FlaskConical className="size-5" />
@@ -36,7 +36,7 @@ export function DisciplinePickerPage({
                 {DISCIPLINES[key].subtitle}
               </span>
             </span>
-            <ChevronRight className="size-4 text-muted-foreground" />
+            <ChevronRight className="size-4 text-muted-foreground transition-[color,translate] duration-200 ease-soft group-hover:text-primary motion-safe:group-hover:translate-x-0.5" />
           </button>
         ))}
       </div>

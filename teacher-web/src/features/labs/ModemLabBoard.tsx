@@ -136,7 +136,7 @@ function PairCard({ pair, startedAt }: { pair: Pair; startedAt: string }) {
   const percent = pair.progress_percent
 
   return (
-    <article className="flex flex-col rounded-2xl border bg-card shadow-xs">
+    <article className="flex flex-col rounded-2xl bg-card shadow-card">
       <div className="p-5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
@@ -398,7 +398,7 @@ function Tile({
   className?: string
 }) {
   return (
-    <div className="rounded-2xl border bg-card p-4 shadow-xs">
+    <div className="rounded-2xl bg-card p-4 shadow-card">
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs text-muted-foreground">{label}</span>
         <Icon className={cn("size-4 text-muted-foreground", className)} />

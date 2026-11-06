@@ -13,7 +13,7 @@ export function ComingSoonPage({ icon: Icon, title, description, features }: Com
   return (
     <>
       <PageHeader title={title} />
-      <div className="mx-auto max-w-2xl rounded-3xl border bg-card p-8 text-center shadow-xs sm:p-12">
+      <div className="mx-auto max-w-2xl rounded-3xl bg-card p-8 text-center shadow-card sm:p-12">
         <div className="mx-auto flex size-16 items-center justify-center rounded-3xl bg-accent text-accent-foreground">
           <Icon className="size-8" />
         </div>

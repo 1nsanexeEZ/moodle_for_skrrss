@@ -4,6 +4,7 @@ import { Link, useNavigate } from "react-router"
 
 import { EmptyState } from "@/components/EmptyState"
 import { PageHeader } from "@/components/PageHeader"
+import { RowChevron } from "@/components/RowChevron"
 import { InlineLoader } from "@/components/StatusScreens"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -49,7 +50,7 @@ export function LabsPage() {
             {catalog.map((lab) => (
               <article
                 key={lab.key}
-                className="overflow-hidden rounded-2xl border bg-card shadow-xs"
+                className="lift overflow-hidden rounded-2xl bg-card shadow-card"
               >
                 <div className="flex gap-4 p-5">
                   <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
@@ -147,7 +148,7 @@ export function LabsPage() {
                 <Link
                   key={launch.id}
                   to={`/labs/launches/${launch.id}`}
-                  className="flex items-center gap-4 rounded-2xl border bg-card p-4 shadow-xs transition-colors hover:bg-muted/40"
+                  className="group flex lift items-center gap-4 rounded-2xl bg-card p-4 shadow-card"
                 >
                   <span
                     className={cn(
@@ -177,6 +178,7 @@ export function LabsPage() {
                   >
                     {active ? "Идёт" : "Завершён"}
                   </Badge>
+                  <RowChevron className="-ml-2" />
                 </Link>
               )
             })}

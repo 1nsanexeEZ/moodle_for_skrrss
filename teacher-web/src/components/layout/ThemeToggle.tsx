@@ -17,7 +17,12 @@ export function ThemeToggle() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label="Тема оформления">
+        <Button
+          variant="outline"
+          size="icon"
+          className="size-9.5 rounded-full"
+          aria-label="Тема оформления"
+        >
           <Icon />
         </Button>
       </DropdownMenuTrigger>

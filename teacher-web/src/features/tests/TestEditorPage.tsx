@@ -139,7 +139,7 @@ function EditorForm({ testId, initial }: { testId?: number; initial: TestFormVal
         </div>
 
         <aside className="space-y-5 lg:order-2">
-          <div className="space-y-4 rounded-2xl border bg-card p-5 shadow-xs">
+          <div className="space-y-4 rounded-2xl bg-card p-5 shadow-card">
             <FormField label="Название" htmlFor="test-title" error={errors.title?.message}>
               <Input id="test-title" placeholder="Основы радиосвязи" {...form.register("title")} />
             </FormField>
@@ -188,7 +188,7 @@ function EditorForm({ testId, initial }: { testId?: number; initial: TestFormVal
             </FormField>
           </div>
 
-          <div className="space-y-3 rounded-2xl border bg-card p-5 shadow-xs">
+          <div className="space-y-3 rounded-2xl bg-card p-5 shadow-card">
             <h3 className="text-sm font-semibold">Пороги оценок, %</h3>
             <div className="grid grid-cols-3 gap-2">
               {(["five", "four", "three"] as const).map((key, i) => (
@@ -206,7 +206,7 @@ function EditorForm({ testId, initial }: { testId?: number; initial: TestFormVal
             <p className="text-xs text-muted-foreground">Должно убывать: 5 &gt; 4 &gt; 3.</p>
           </div>
 
-          <div className="space-y-3 rounded-2xl border bg-card p-5 shadow-xs">
+          <div className="space-y-3 rounded-2xl bg-card p-5 shadow-card">
             <h3 className="text-sm font-semibold">Поведение</h3>
             {(
               [

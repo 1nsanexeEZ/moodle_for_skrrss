@@ -107,7 +107,7 @@ export function LabMonitorPage() {
                     : { label: "Запуск завершён", icon: Square, color: "text-muted-foreground" }
                 const Icon = meta.icon
                 return (
-                  <article key={pair.id} className="rounded-2xl border bg-card p-4 shadow-xs">
+                  <article key={pair.id} className="rounded-2xl bg-card p-4 shadow-card">
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-center gap-3">
                         <span className="flex size-9 items-center justify-center rounded-xl bg-muted text-sm font-semibold">
@@ -219,7 +219,7 @@ function Stat({
   className?: string
 }) {
   return (
-    <div className="rounded-2xl border bg-card p-4 shadow-xs">
+    <div className="rounded-2xl bg-card p-4 shadow-card">
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs text-muted-foreground">{label}</span>
         <Icon className={cn("size-4 text-muted-foreground", className)} />

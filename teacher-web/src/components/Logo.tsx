@@ -34,10 +34,19 @@ export function LogoMark({ className }: { className?: string }) {
   )
 }
 
-export function Logo({ className, subtitle }: { className?: string; subtitle?: string }) {
+export function Logo({
+  className,
+  markClassName,
+  subtitle,
+}: {
+  className?: string
+  /** Доп. классы для знака, например тень плитки в боковом меню. */
+  markClassName?: string
+  subtitle?: string
+}) {
   return (
     <div className={cn("flex items-center gap-2.5", className)}>
-      <LogoMark />
+      <LogoMark className={markClassName} />
       <div className="leading-tight">
         <div className="text-[15px] font-semibold tracking-tight">{APP_NAME}</div>
         {subtitle && <div className="text-xs text-muted-foreground">{subtitle}</div>}

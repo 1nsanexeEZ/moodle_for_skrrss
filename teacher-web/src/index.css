@@ -29,11 +29,44 @@
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-brand-night: var(--brand-night);
+  --color-primary-top: var(--primary-top);
+  --color-on-night: var(--on-night);
+  --color-on-night-soft: var(--on-night-soft);
+  --color-on-night-muted: var(--on-night-muted);
+  --color-aurora-mint: var(--aurora-mint);
+  --color-aurora-mint-foreground: var(--aurora-mint-foreground);
+  --color-nav-active-from: var(--nav-active-from);
+  --color-nav-active-to: var(--nav-active-to);
+  --color-nav-active-foreground: var(--nav-active-foreground);
 
   --color-grade-5: var(--grade-5);
   --color-grade-4: var(--grade-4);
   --color-grade-3: var(--grade-3);
   --color-grade-2: var(--grade-2);
+  /* Текст на светлой подложке оценки: темнее основного цвета, контраст ≥ 4.5:1 */
+  --color-grade-5-ink: var(--grade-5-ink);
+  --color-grade-4-ink: var(--grade-4-ink);
+  --color-grade-3-ink: var(--grade-3-ink);
+  --color-grade-2-ink: var(--grade-2-ink);
+
+  /* Глубина: слоистые мягкие тени и свечение (значения — в :root и .dark) */
+  --shadow-card: var(--elevation-card);
+  --shadow-card-hover: var(--elevation-card-hover);
+  --shadow-raised: var(--elevation-raised);
+  --shadow-control: var(--elevation-control);
+  --shadow-control-hover: var(--elevation-control-hover);
+  --shadow-primary-glow: var(--elevation-primary);
+  --shadow-primary-glow-hover: var(--elevation-primary-hover);
+  --shadow-press: var(--elevation-press);
+  --shadow-hero: var(--elevation-hero);
+  --shadow-logo: var(--elevation-logo);
+  --shadow-nav-active: var(--elevation-nav-active);
+  --shadow-mint-glow: var(--elevation-mint);
+  --shadow-pop: var(--elevation-pop);
+
+  /* Движение: цвет 150 мс, подъём 200 мс, мягкая кривая */
+  --ease-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-rise: rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
@@ -55,7 +88,7 @@
   --radius: 0.75rem;
 
   /* Палитра «северное сияние»: бирюза + ночное небо */
-  --background: oklch(0.983 0.004 220);
+  --background: oklch(0.969 0.005 245);
   --foreground: oklch(0.21 0.025 245);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.21 0.025 245);
@@ -63,6 +96,8 @@
   --popover-foreground: oklch(0.21 0.025 245);
   --primary: oklch(0.52 0.1 196);
   --primary-foreground: oklch(0.99 0 0);
+  /* Верх градиента основной кнопки */
+  --primary-top: oklch(0.56 0.095 199);
   --secondary: oklch(0.955 0.01 220);
   --secondary-foreground: oklch(0.27 0.03 240);
   --muted: oklch(0.96 0.007 220);
@@ -92,6 +127,55 @@
 
   /* Фон фирменных панелей: ночное небо */
   --brand-night: oklch(0.22 0.06 255);
+
+  --grade-5-ink: oklch(0.51 0.12 155);
+  --grade-4-ink: oklch(0.5 0.15 260);
+  --grade-3-ink: oklch(0.47 0.097 77);
+  --grade-2-ink: oklch(0.5 0.177 26);
+
+  /* Северное сияние на ночной панели */
+  --on-night: oklch(0.99 0 0);
+  --on-night-soft: oklch(0.87 0.031 259);
+  --on-night-muted: oklch(0.8 0.05 258);
+  --aurora-teal: oklch(0.78 0.13 182 / 0.42);
+  --aurora-blue: oklch(0.66 0.17 268 / 0.38);
+  --aurora-haze: oklch(0.85 0.093 190 / 0.22);
+  --aurora-stars: oklch(1 0 0 / 0.55);
+  --aurora-mint: oklch(0.846 0.093 190);
+  --aurora-mint-foreground: oklch(0.267 0.042 225);
+
+  /* Активный пункт меню: бирюзовая «таблетка» */
+  --nav-active-from: oklch(0.55 0.093 200);
+  --nav-active-to: oklch(0.49 0.082 202);
+  --nav-active-foreground: oklch(0.99 0 0);
+
+  /* Загрузка: мерцание */
+  --skeleton: oklch(0.945 0.006 235);
+  --skeleton-highlight: oklch(0.985 0.003 220);
+
+  --elevation-card:
+    0 0 0 1px oklch(0.24 0.06 268 / 0.04), 0 1px 2px oklch(0.24 0.06 268 / 0.05),
+    0 10px 26px -14px oklch(0.24 0.06 268 / 0.18);
+  --elevation-card-hover:
+    0 0 0 1px oklch(0.24 0.06 268 / 0.05), 0 2px 6px oklch(0.24 0.06 268 / 0.06),
+    0 22px 40px -14px oklch(0.24 0.06 268 / 0.28);
+  --elevation-raised:
+    0 1px 2px oklch(0.24 0.06 268 / 0.06), 0 14px 30px -14px oklch(0.24 0.06 268 / 0.25);
+  --elevation-control: 0 1px 2px oklch(0.24 0.06 268 / 0.06);
+  --elevation-control-hover: 0 6px 14px -8px oklch(0.24 0.06 268 / 0.25);
+  --elevation-primary:
+    inset 0 1px 0 oklch(1 0 0 / 0.18),
+    0 8px 18px -10px color-mix(in oklch, var(--primary) 80%, transparent);
+  --elevation-primary-hover:
+    inset 0 1px 0 oklch(1 0 0 / 0.2),
+    0 12px 22px -10px color-mix(in oklch, var(--primary) 90%, transparent);
+  --elevation-press: inset 0 2px 4px oklch(0 0 0 / 0.18);
+  --elevation-hero: 0 20px 40px -24px oklch(0.24 0.06 268 / 0.7);
+  --elevation-logo: 0 6px 16px -6px oklch(0.24 0.06 268 / 0.7);
+  --elevation-nav-active:
+    inset 0 1px 0 oklch(1 0 0 / 0.18), 0 8px 18px -8px oklch(0.52 0.09 200 / 0.75);
+  --elevation-mint: 0 0 0 1px oklch(1 0 0 / 0.2), 0 10px 24px -8px oklch(0.846 0.093 190 / 0.7);
+  --elevation-pop: 0 14px 28px -14px oklch(0.24 0.06 268 / 0.8);
 }
 
 .dark {
@@ -103,6 +187,7 @@
   --popover-foreground: oklch(0.96 0.005 230);
   --primary: oklch(0.76 0.12 185);
   --primary-foreground: oklch(0.18 0.04 200);
+  --primary-top: oklch(0.81 0.11 184);
   --secondary: oklch(0.255 0.018 245);
   --secondary-foreground: oklch(0.93 0.008 230);
   --muted: oklch(0.24 0.016 245);
@@ -131,6 +216,48 @@
   --sidebar-ring: oklch(0.76 0.12 185);
 
   --brand-night: oklch(0.2 0.055 255);
+
+  /* На тёмном фоне сами цвета оценок достаточно светлые */
+  --grade-5-ink: var(--grade-5);
+  --grade-4-ink: var(--grade-4);
+  --grade-3-ink: var(--grade-3);
+  --grade-2-ink: var(--grade-2);
+
+  /* Сияние ярче, чтобы панель не терялась на тёмном фоне */
+  --aurora-teal: oklch(0.78 0.13 182 / 0.55);
+  --aurora-blue: oklch(0.66 0.17 268 / 0.5);
+  --aurora-haze: oklch(0.85 0.093 190 / 0.3);
+  --aurora-stars: oklch(1 0 0 / 0.7);
+
+  --nav-active-from: oklch(0.55 0.093 196);
+  --nav-active-to: oklch(0.47 0.085 200);
+
+  --skeleton: oklch(0.235 0.016 245);
+  --skeleton-highlight: oklch(0.29 0.02 245);
+
+  --elevation-card:
+    0 0 0 1px oklch(1 0 0 / 0.06), 0 1px 2px oklch(0 0 0 / 0.3),
+    0 10px 26px -14px oklch(0 0 0 / 0.6);
+  --elevation-card-hover:
+    0 0 0 1px oklch(1 0 0 / 0.1), 0 2px 6px oklch(0 0 0 / 0.35),
+    0 22px 40px -14px oklch(0 0 0 / 0.75);
+  --elevation-raised:
+    0 0 0 1px oklch(1 0 0 / 0.07), 0 1px 2px oklch(0 0 0 / 0.35),
+    0 16px 32px -14px oklch(0 0 0 / 0.75);
+  --elevation-control: 0 1px 2px oklch(0 0 0 / 0.3);
+  --elevation-control-hover: 0 6px 14px -8px oklch(0 0 0 / 0.6);
+  --elevation-primary:
+    inset 0 1px 0 oklch(1 0 0 / 0.25),
+    0 8px 20px -10px color-mix(in oklch, var(--primary) 55%, transparent);
+  --elevation-primary-hover:
+    inset 0 1px 0 oklch(1 0 0 / 0.3),
+    0 12px 24px -10px color-mix(in oklch, var(--primary) 70%, transparent);
+  --elevation-press: inset 0 2px 4px oklch(0 0 0 / 0.3);
+  --elevation-hero: 0 0 0 1px oklch(1 0 0 / 0.07), 0 20px 40px -24px oklch(0 0 0 / 0.85);
+  --elevation-logo: 0 6px 16px -6px oklch(0 0 0 / 0.8);
+  --elevation-nav-active:
+    inset 0 1px 0 oklch(1 0 0 / 0.16), 0 8px 20px -8px oklch(0.6 0.11 190 / 0.55);
+  --elevation-pop: 0 0 0 1px oklch(1 0 0 / 0.08), 0 16px 32px -14px oklch(0 0 0 / 0.85);
 }
 
 @layer base {
@@ -168,6 +295,104 @@
     transparent 0 46px,
     oklch(1 0 0 / 0.07) 46px 47px
   );
+}
+
+/* ——— Северное сияние: глубина и движение ——— */
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes shimmer {
+  from {
+    background-position: -240px 0;
+  }
+  to {
+    background-position: 240px 0;
+  }
+}
+
+@keyframes aurora-drift {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(24px, -10px);
+  }
+}
+
+/* Отдельное свойство scale не спорит с transform, которым sonner двигает уведомления */
+@keyframes toast-pop {
+  from {
+    scale: 0.96;
+  }
+}
+
+/* Интерактивная карточка: при наведении приподнимается и отбрасывает тень глубже */
+@utility lift {
+  transition-property: translate, box-shadow, background-color, border-color;
+  transition-duration: 200ms;
+  transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+  &:hover {
+    --tw-shadow: var(--elevation-card-hover);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    &:hover {
+      translate: 0 -3px;
+    }
+  }
+}
+
+/* Скелетон: мерцающая полоса вместо пульсации */
+@utility shimmer {
+  background-color: var(--skeleton);
+  background-image: linear-gradient(
+    90deg,
+    var(--skeleton) 0%,
+    var(--skeleton-highlight) 40%,
+    var(--skeleton) 80%
+  );
+  background-size: 480px 100%;
+  animation: shimmer 1.4s linear infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+/* Плывущие пятна северного сияния в ночной панели */
+@utility aurora-glow {
+  background-image:
+    radial-gradient(60% 80% at 12% 0%, var(--aurora-teal), transparent 60%),
+    radial-gradient(45% 70% at 70% 10%, var(--aurora-blue), transparent 60%),
+    radial-gradient(35% 60% at 95% 90%, var(--aurora-haze), transparent 60%);
+  animation: aurora-drift 14s ease-in-out infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+/* Редкие «звёзды» поверх ночного неба */
+@utility star-field {
+  background-image: radial-gradient(var(--aurora-stars) 1px, transparent 1.2px);
+  background-size: 46px 46px;
+  background-position: 13px 7px;
+  opacity: 0.18;
+}
+
+/* Появление уведомления; без fill-mode forwards, чтобы не мешать исчезновению */
+@utility toast-pop {
+  animation: toast-pop 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
 }
 
 /* Дашборд теста: спалившиеся «висят на верёвке» в шапке шута */

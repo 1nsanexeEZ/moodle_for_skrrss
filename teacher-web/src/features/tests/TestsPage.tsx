@@ -50,7 +50,7 @@ function TestRow({
   const { data: labs } = useLabCatalog()
   const labTitle = labs?.find((lab) => lab.key === test.lab_key)?.title
   return (
-    <div className="group relative flex items-center gap-4 rounded-2xl border bg-card p-4 shadow-xs transition-all hover:shadow-md sm:p-5">
+    <div className="group relative flex lift items-center gap-4 rounded-2xl bg-card p-4 shadow-card sm:p-5">
       <Link
         to={`/tests/${test.id}`}
         className="absolute inset-0 rounded-2xl"

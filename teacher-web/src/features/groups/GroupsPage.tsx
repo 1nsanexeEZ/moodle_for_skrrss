@@ -32,7 +32,7 @@ function GroupCard({
   onDelete: () => void
 }) {
   return (
-    <div className="group relative rounded-2xl border bg-card p-5 shadow-xs transition-all hover:-translate-y-0.5 hover:shadow-md">
+    <div className="group relative lift rounded-2xl bg-card p-5 shadow-card">
       <Link
         to={`/groups/${group.id}`}
         className="absolute inset-0 rounded-2xl"

@@ -128,7 +128,7 @@ export function StudentPage() {
       />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <section className="order-2 rounded-2xl border bg-card shadow-xs lg:order-1">
+        <section className="order-2 rounded-2xl bg-card shadow-card lg:order-1">
           <div className="flex items-center justify-between border-b px-5 py-4">
             <div>
               <h2 className="font-semibold">Оценки</h2>
@@ -199,7 +199,7 @@ export function StudentPage() {
         </section>
 
         <aside className="order-1 space-y-4 lg:order-2">
-          <div className="space-y-4 rounded-2xl border bg-card p-5 shadow-xs">
+          <div className="space-y-4 rounded-2xl bg-card p-5 shadow-card">
             <div className="flex items-center justify-between">
               <h2 className="font-semibold">Код для входа</h2>
               <Button

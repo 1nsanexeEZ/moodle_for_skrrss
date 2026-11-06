@@ -481,7 +481,7 @@ export function ModemLabSetupPage() {
           </section>
 
           <aside className="space-y-4">
-            <section className="rounded-2xl border bg-card p-4 shadow-xs">
+            <section className="rounded-2xl bg-card p-4 shadow-card">
               <h2 className="text-sm font-semibold">Как связаны модемы</h2>
               {fixedPlan ? (
                 <p className="mt-1 text-xs text-muted-foreground">
@@ -527,7 +527,7 @@ export function ModemLabSetupPage() {
               )}
             </section>
 
-            <section className="rounded-2xl border bg-card p-4 shadow-xs">
+            <section className="rounded-2xl bg-card p-4 shadow-card">
               <h2 className="text-sm font-semibold">
                 Пары {summary.pairs.length ? `· ${summary.pairs.length}` : ""}
               </h2>

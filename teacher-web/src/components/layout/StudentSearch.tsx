@@ -73,7 +73,7 @@ export function StudentSearch({ className }: { className?: string }) {
         onFocus={() => setOpen(true)}
         onKeyDown={onKeyDown}
         placeholder="Найти студента…"
-        className="h-9 bg-background pl-9"
+        className="h-9.5 rounded-full border-input bg-muted/70 pl-9 shadow-none transition-[color,background-color,border-color,box-shadow] duration-150 focus-visible:bg-card"
         role="combobox"
         aria-expanded={showPanel}
         aria-controls={listId}
@@ -85,7 +85,7 @@ export function StudentSearch({ className }: { className?: string }) {
         <div
           id={listId}
           role="listbox"
-          className="absolute inset-x-0 top-11 z-50 overflow-hidden rounded-xl border bg-popover p-1 text-popover-foreground shadow-lg"
+          className="absolute inset-x-0 top-12 z-50 animate-in overflow-hidden rounded-2xl bg-popover p-1 text-popover-foreground shadow-raised fade-in-0 slide-in-from-top-1 motion-reduce:animate-none"
         >
           {results.length === 0 ? (
             <div className="px-3 py-6 text-center text-sm text-muted-foreground">
@@ -101,7 +101,7 @@ export function StudentSearch({ className }: { className?: string }) {
                 onMouseEnter={() => setActive(index)}
                 onClick={() => go(student.id)}
                 className={cn(
-                  "flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left text-sm",
+                  "flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-sm transition-colors duration-150",
                   index === active && "bg-accent text-accent-foreground",
                 )}
               >
