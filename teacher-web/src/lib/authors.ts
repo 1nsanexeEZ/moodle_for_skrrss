@@ -1,8 +1,8 @@
 /** Создатели платформы — выводятся на каждой странице кабинета. */
 export const AUTHORS = [
-  { name: "Piminov M.A.", group: "333gr", initials: "PM" },
-  { name: "Parshikov R.E.", group: "333gr", initials: "PR" },
-  { name: "Ostrkov V.A.", group: "333gr", initials: "OV" },
+  { name: "Пиминов М.А.", group: "333gr", initials: "ПМ" },
+  { name: "Паршиков Р.Е.", group: "333gr", initials: "ПР" },
+  { name: "Остриков В.А.", group: "333gr", initials: "ОВ" },
 ] as const
 
 export const AUTHORS_LINE = AUTHORS.map((a) => `${a.name} ${a.group}`).join(" & ")

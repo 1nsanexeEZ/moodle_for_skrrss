@@ -5,7 +5,7 @@ from typing import Final
 
 APP_NAME: Final = "Heimdall"
 APP_VERSION: Final = "0.1.0"
-AUTHORS: Final = ("Piminov M.A. 333gr", "Parshikov R.E. 333gr", "Ostrikov V.A. 333gr")
+AUTHORS: Final = ("Пиминов М.А. 333gr", "Паршиков Р.Е. 333gr", "Остриков В.А. 333gr")
 
 DEFAULT_SERVER_PORT: Final = 80  # сервер в Docker; лаунчер на 8000 находит автопоиск
 LAB_ROUTER_URL: Final = os.environ.get("HEIMDALL_LAB_ROUTER_URL", "http://127.0.0.1:8765").rstrip(

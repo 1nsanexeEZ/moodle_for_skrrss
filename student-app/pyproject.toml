@@ -1,12 +1,12 @@
 [project]
 name = "heimdall-student"
 version = "0.1.0"
-description = "Heimdall — приложение студента (Piminov M.A. 333gr, Parshikov R.E. 333gr, Ostrikov V.A. 333gr)"
+description = "Heimdall — приложение студента (Пиминов М.А. 333gr, Паршиков Р.Е. 333gr, Остриков В.А. 333gr)"
 readme = "README.md"
 authors = [
-    { name = "Piminov M.A. 333gr" },
-    { name = "Parshikov R.E. 333gr" },
-    { name = "Ostrikov V.A. 333gr" },
+    { name = "Пиминов М.А. 333gr" },
+    { name = "Паршиков Р.Е. 333gr" },
+    { name = "Остриков В.А. 333gr" },
 ]
 requires-python = ">=3.12"
 dependencies = [

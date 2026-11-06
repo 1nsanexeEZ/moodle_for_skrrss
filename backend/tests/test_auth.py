@@ -12,9 +12,9 @@ async def test_health_contains_authors(client: AsyncClient) -> None:
     response = await client.get("/api/health")
     assert response.status_code == 200
     assert response.json()["authors"] == [
-        "Piminov M.A. 333gr",
-        "Parshikov R.E. 333gr",
-        "Ostrikov V.A. 333gr",
+        "Пиминов М.А. 333gr",
+        "Паршиков Р.Е. 333gr",
+        "Остриков В.А. 333gr",
     ]
 
 

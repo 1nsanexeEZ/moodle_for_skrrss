@@ -17,7 +17,7 @@ LOGO_SVG = b"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
   <circle cx="17" cy="10.5" r="2.1" fill="#fff"/>
 </svg>"""
 
-AUTHORS_LINE = "Piminov M.A. 333gr, Parshikov R.E. 333gr, Ostrikov V.A. 333gr"
+AUTHORS_LINE = "Пиминов М.А. 333gr, Паршиков Р.Е. 333gr, Остриков В.А. 333gr"
 
 
 def logo_pixmap(size: int, device_pixel_ratio: float = 1.0) -> QPixmap:

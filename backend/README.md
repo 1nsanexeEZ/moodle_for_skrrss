@@ -1,6 +1,6 @@
 # Heimdall — сервер
 
-FastAPI + PostgreSQL. Авторы: Piminov M.A. 333gr, Parshikov R.E. 333gr.
+FastAPI + PostgreSQL. Авторы: Пиминов М.А. 333gr, Паршиков Р.Е. 333gr.
 
 ## Программа преподавателя (лаунчер)
 
