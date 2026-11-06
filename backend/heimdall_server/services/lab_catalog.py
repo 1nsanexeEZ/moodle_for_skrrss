@@ -1,6 +1,7 @@
-"""Каталог лабораторных: что можно запустить, для какой дисциплины и как устроена пара.
+"""Каталог практических занятий (РМ): что можно запустить, для какой дисциплины и как устроена пара.
 
-Всё, что различается между лабораторными, задаётся здесь, а не в API и не в кабинете.
+Всё, что различается между занятиями, задаётся здесь, а не в API и не в кабинете. В кабинете
+раздел называется «Практические занятия», в коде и API — по-прежнему labs.
 """
 
 from typing import Final
@@ -59,6 +60,21 @@ R448TN_C_BAND_LAB: Final = LabCatalogItem(
     topology="r448tn",
 )
 
+RM2_LAB: Final = LabCatalogItem(
+    key="rm2",
+    discipline="skrrss",
+    title="РМ № 2",
+    description=(
+        "Заготовка второго практического занятия: задание, оборудование и автопроверка "
+        "появятся позже. Тест-допуск «РМ № 2: входной контроль» уже есть в разделе «Тесты»."
+    ),
+    equipment="Уточняется",
+    integration_status="planned",
+    team_size=2,
+    command_action="configure_modem",
+    setup="modems",
+)
+
 # Первая версия UHP-лабораторной: модем опрашивало приложение студента. В каталоге её больше
 # нет, но старые запуски и клиенты продолжают работать.
 LEGACY_UHP_LAB: Final = LabCatalogItem(
@@ -75,30 +91,29 @@ LEGACY_UHP_LAB: Final = LabCatalogItem(
     command_action="collect_observation",
 )
 
-# Порядок — как в кабинете: лабораторная РМ № 1 первая.
-LAB_CATALOG: Final[tuple[LabCatalogItem, ...]] = (
-    R448TN_C_BAND_LAB,
-    UHP_DAMA_LAB,
-    UHP_SCPC_LAB,
-    LabCatalogItem(
-        key="radio-net-basic",
-        discipline="skrs",
-        title="Радиосвязь на одной частоте (заготовка)",
-        description=(
-            "Две станции эмулятора в приложении студента: питание, частота, режим и передача. "
-            "Сервер видит состояние станций пары и зафиксированные передачи. "
-            "Это заготовка для проверки цепочки, учебный сценарий будет позже."
-        ),
-        equipment="Программный эмулятор радиостанции (приложение студента)",
-        integration_status="simulator",
-        team_size=2,
-        command_action="operate_station",
+RADIO_LAB: Final = LabCatalogItem(
+    key="radio-net-basic",
+    discipline="skrs",
+    title="Радиосвязь на одной частоте (заготовка)",
+    description=(
+        "Две станции эмулятора в приложении студента: питание, частота, режим и передача. "
+        "Сервер видит состояние станций пары и зафиксированные передачи. "
+        "Это заготовка для проверки цепочки, учебный сценарий будет позже."
     ),
+    equipment="Программный эмулятор радиостанции (приложение студента)",
+    integration_status="simulator",
+    team_size=2,
+    command_action="operate_station",
 )
+
+# Порядок — как в кабинете. Остальные занятия (DAMA, SCPC, радиосвязь) из каталога убраны:
+# новые запуски не создаются, но старые запуски и их оценки продолжают работать.
+LAB_CATALOG: Final[tuple[LabCatalogItem, ...]] = (R448TN_C_BAND_LAB, RM2_LAB)
 
 # Ключ из первой версии каталога: запуски, созданные под ним, продолжают работать.
 LABS_BY_KEY: Final[dict[str, LabCatalogItem]] = {
     **{lab.key: lab for lab in LAB_CATALOG},
+    **{lab.key: lab for lab in (UHP_DAMA_LAB, UHP_SCPC_LAB, RADIO_LAB)},
     LEGACY_UHP_LAB.key: LEGACY_UHP_LAB,
     "uhp-200-link-setup": LEGACY_UHP_LAB,
 }

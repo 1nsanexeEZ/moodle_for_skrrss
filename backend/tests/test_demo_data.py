@@ -16,7 +16,10 @@ from heimdall_server.models import TestSession as QuizSession
 
 DEMO_CREDENTIALS = {"login": "demo", "password": "demo-pass-123"}
 DEMO_TEST_TITLE = "Основы радиосвязи"
-ENTRY_TEST_TITLE = "СКРРСС: входной контроль"
+ENTRY_TEST_TITLE = "РМ № 1: входной контроль"
+# Так тест назывался до миграции 0019, которая сделала его допуском к РМ № 1.
+OLD_ENTRY_TEST_TITLE = "СКРРСС: входной контроль"
+RM2_TEST_TITLE = "РМ № 2: входной контроль"
 
 
 async def _migrate(database_url: str, action: str, revision: str) -> None:
@@ -44,8 +47,9 @@ async def test_demo_data_migration_seeds_once_and_rolls_back(
 ) -> None:
     await _migrate(database_url, "downgrade", "0006")
     await _migrate(database_url, "upgrade", "head")
-    # Демо-тест (0007) и входной тест СКРРСС (0017).
-    assert await _counts(app) == (1, 2, 22, 2)
+    # Демо-аккаунт (0007) и тестовый профиль (0018); группы 332 и 333 (0018) вместо демо;
+    # демо-тест (0007), допуск к РМ № 1 (0017) и черновик допуска к РМ № 2 (0019).
+    assert await _counts(app) == (2, 2, 18, 3)
     async with app.state.sessionmaker() as db:
         # Демо-тест не модемный, значит относится к СКРС (бэкфилл миграции 0008).
         demo = await db.scalar(select(QuizTest).where(QuizTest.title == DEMO_TEST_TITLE))
@@ -54,7 +58,17 @@ async def test_demo_data_migration_seeds_once_and_rolls_back(
     login = await client.post("/api/auth/login", json=DEMO_CREDENTIALS)
     assert login.status_code == 200, login.text
     groups = await client.get("/api/groups")
-    assert sorted(group["name"] for group in groups.json()) == ["333", "334"]
+    assert sorted(group["name"] for group in groups.json()) == ["332", "333"]
+    async with app.state.sessionmaker() as db:
+        teacher = await db.scalar(select(Teacher).where(Teacher.login == "2026"))
+        assert teacher is not None and not teacher.is_admin
+        assert teacher.full_name == "Вдовин Александр Владимирович"
+        roster = await db.scalars(
+            select(Student).join(Group).where(Group.name == "333").order_by(Student.last_name)
+        )
+        names = [student.full_name for student in roster]
+        assert len(names) == 18 and names[0] == "Ахмяров Самат Рифатович"
+        assert "Алексеев Дмитрий Сергеевич" not in names
 
     await _migrate(database_url, "downgrade", "0006")
     assert await _counts(app) == (0, 0, 0, 0)
@@ -64,15 +78,44 @@ async def test_demo_data_migration_seeds_once_and_rolls_back(
         db.add(Group(name="333"))
         await db.commit()
     await _migrate(database_url, "upgrade", "head")
-    assert await _counts(app) == (1, 2, 8, 2)
+    assert await _counts(app) == (2, 2, 18, 3)
+
+
+async def test_real_groups_migration_keeps_added_students(app: FastAPI, database_url: str) -> None:
+    await _migrate(database_url, "downgrade", "0006")
+    await _migrate(database_url, "upgrade", "0017")
+    # Курсанты, добавленные вручную, не теряются: демо-группа 334 с ними остаётся как есть.
+    async with app.state.sessionmaker() as db:
+        demo_334 = await db.scalar(select(Group).where(Group.name == "334"))
+        group_333 = await db.scalar(select(Group).where(Group.name == "333"))
+        assert demo_334 is not None and group_333 is not None
+        db.add(Student(group_id=demo_334.id, last_name="Новый", first_name="Курсант", code="1111"))
+        db.add(Student(group_id=group_333.id, last_name="Свой", first_name="Курсант", code="1112"))
+        await db.commit()
+    await _migrate(database_url, "upgrade", "head")
+    async with app.state.sessionmaker() as db:
+        assert sorted(await db.scalars(select(Group.name))) == ["332", "333", "334"]
+        count_333 = await db.scalar(
+            select(func.count()).select_from(Student).join(Group).where(Group.name == "333")
+        )
+        assert count_333 == 18 + 1
+    assert await _counts(app) == (2, 3, 19 + 9, 3)
+    # Откат убирает тестовый профиль и пустую группу 332; повторный подъём ничего не дублирует.
+    await _migrate(database_url, "downgrade", "0017")
+    assert await _counts(app) == (1, 2, 19 + 9, 2)
+    await _migrate(database_url, "upgrade", "head")
+    assert await _counts(app) == (2, 3, 19 + 9, 3)
 
 
 async def test_skrrss_entry_test_migration(app: FastAPI, database_url: str) -> None:
     await _migrate(database_url, "downgrade", "0016")
     await _migrate(database_url, "upgrade", "head")
-    assert await _test_titles(app) == [ENTRY_TEST_TITLE]
+    assert await _test_titles(app) == [ENTRY_TEST_TITLE, RM2_TEST_TITLE]
 
     async with app.state.sessionmaker() as db:
+        rm2 = await db.scalar(select(QuizTest).where(QuizTest.title == RM2_TEST_TITLE))
+        assert rm2 is not None
+        assert (rm2.lab_key, rm2.status, rm2.discipline) == ("rm2", "draft", "skrrss")
         test = await db.scalar(
             select(QuizTest)
             .where(QuizTest.title == ENTRY_TEST_TITLE)
@@ -80,6 +123,7 @@ async def test_skrrss_entry_test_migration(app: FastAPI, database_url: str) -> N
         )
         assert test is not None
         assert (test.discipline, test.status) == ("skrrss", "published")
+        assert test.lab_key == "r448tn-c-band"
         assert (test.time_limit_sec, test.questions_per_attempt) == (300, None)
         assert test.shuffle_questions and test.shuffle_options and test.show_result_to_student
         assert test.pass_thresholds == {"5": 90, "4": 75, "3": 60}
@@ -99,16 +143,16 @@ async def test_skrrss_entry_test_migration(app: FastAPI, database_url: str) -> N
         assert len(president.options) == 4
 
         # Тест уже запускали для группы — откат его не удаляет, повторный подъём не дублирует.
-        group = Group(name="333")
+        group = Group(name="entry-test-group")
         db.add(group)
         await db.flush()
         db.add(QuizSession(test_id=test.id, group_id=group.id, starts_at=datetime.now(UTC)))
         await db.commit()
 
     await _migrate(database_url, "downgrade", "0016")
-    assert await _test_titles(app) == [ENTRY_TEST_TITLE]
+    assert await _test_titles(app) == [OLD_ENTRY_TEST_TITLE]
     await _migrate(database_url, "upgrade", "head")
-    assert await _test_titles(app) == [ENTRY_TEST_TITLE]
+    assert await _test_titles(app) == [ENTRY_TEST_TITLE, RM2_TEST_TITLE]
 
     # Не запущенный тест откат удаляет вместе с вопросами.
     async with app.state.sessionmaker() as db:

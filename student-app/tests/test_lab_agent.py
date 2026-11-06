@@ -76,7 +76,7 @@ def test_agent_collects_and_reports_simulated_router_observation(qapp):
         "router_observation",
         {"device": "Heimdall-lab-simulator", "sample_sequence": 3},
     )
-    assert statuses[-1] == "Лабораторные данные отправлены преподавателю."
+    assert statuses[-1] == "Данные отправлены преподавателю."
     agent.stop()
 
 

@@ -38,6 +38,9 @@ export const questionSchema = z
     }
   })
 
+/** «Обычный тест, не допуск»: у Select не бывает пустого значения. */
+export const NO_LAB = "none"
+
 export const testSchema = z.object({
   title: z.string().trim().min(1, "Введите название теста").max(200),
   description: z.string().trim().max(5000),
@@ -48,6 +51,8 @@ export const testSchema = z.object({
   five: z.number().int().min(1).max(100),
   four: z.number().int().min(1).max(100),
   three: z.number().int().min(1).max(100),
+  /** Тест-допуск к практическому занятию: ключ занятия или "none". */
+  lab_key: z.string(),
   questions: z.array(questionSchema).min(1, "Добавьте хотя бы один вопрос"),
 })
 
@@ -84,6 +89,7 @@ export function defaultValues(): TestFormValues {
     five: 90,
     four: 75,
     three: 60,
+    lab_key: NO_LAB,
     questions: [emptyQuestion()],
   }
 }
@@ -100,6 +106,7 @@ export function fromTest(test: TestOut): TestFormValues {
     five: test.thresholds?.five ?? 90,
     four: test.thresholds?.four ?? 75,
     three: test.thresholds?.three ?? 60,
+    lab_key: test.lab_key ?? NO_LAB,
     questions: test.questions.map((q) => ({
       type: q.type,
       text: q.text,
@@ -155,6 +162,7 @@ export function toPayload(values: TestFormValues): TestCreateBody {
     shuffle_options: values.shuffle_options,
     show_result_to_student: values.show_result_to_student,
     thresholds: { five: values.five, four: values.four, three: values.three },
+    lab_key: values.lab_key === NO_LAB ? null : (values.lab_key as TestOut["lab_key"]),
     questions: values.questions.map(toQuestionIn),
   }
 }

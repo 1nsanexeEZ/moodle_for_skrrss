@@ -32,10 +32,10 @@ export function LabMonitorPage() {
   const closeLab = useCloseLab()
   const [confirmClose, setConfirmClose] = useState(false)
 
-  if (!validId) return <p className="text-sm text-destructive">Некорректный запуск лабораторной.</p>
+  if (!validId) return <p className="text-sm text-destructive">Некорректный запуск занятия.</p>
   if (isPending) return <InlineLoader />
   if (isError || !data) {
-    return <p className="text-sm text-destructive">Не удалось загрузить запуск лабораторной.</p>
+    return <p className="text-sm text-destructive">Не удалось загрузить запуск занятия.</p>
   }
 
   const active = data.status === "active"
@@ -46,7 +46,7 @@ export function LabMonitorPage() {
   return (
     <>
       <PageHeader
-        back={{ to: "/labs", label: "К лабораторным" }}
+        back={{ to: "/labs", label: "К практическим занятиям" }}
         title={data.lab_title}
         tag={<DisciplineTag discipline={data.discipline} />}
         description={`Группа ${data.group_name} · запущена ${formatDateTime(data.started_at)}`}
@@ -54,7 +54,7 @@ export function LabMonitorPage() {
           active && (
             <Button variant="destructive" onClick={() => setConfirmClose(true)}>
               <Square />
-              Завершить лабораторную
+              Завершить занятие
             </Button>
           )
         }
@@ -80,7 +80,7 @@ export function LabMonitorPage() {
 
           <div className="mb-4 flex items-center justify-between gap-3">
             <div>
-              <h2 className="font-semibold">Ход лабораторной по парам</h2>
+              <h2 className="font-semibold">Ход занятия по парам</h2>
               <p className="mt-1 text-xs text-muted-foreground">
                 {active
                   ? "Статусы обновляются автоматически каждые 2 секунды."
@@ -188,7 +188,7 @@ export function LabMonitorPage() {
       <ConfirmDialog
         open={confirmClose}
         onOpenChange={setConfirmClose}
-        title="Завершить лабораторную?"
+        title="Завершить занятие?"
         description="Клиенты перестанут получать задания, а backend перестанет принимать новые наблюдения для этого запуска."
         confirmLabel="Завершить"
         destructive
@@ -196,7 +196,7 @@ export function LabMonitorPage() {
         onConfirm={() =>
           closeLab.mutate(launchId, {
             onSuccess: () => {
-              toast.success("Лабораторная завершена")
+              toast.success("Занятие завершено")
               setConfirmClose(false)
             },
             onError: (error) => toast.error(errorText(error)),

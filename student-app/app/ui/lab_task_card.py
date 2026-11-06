@@ -98,7 +98,7 @@ class LabTaskCard(QFrame):
         self.progress.setValue(mine)
         if command.get("pair_status") == "completed":
             self.stage.setText(
-                "Пара выполнила лабораторную. Можно показать результат преподавателю."
+                "Пара выполнила задание. Можно показать результат преподавателю."
             )
         elif stage := command.get("stage_title"):
             self.stage.setText(f"Следующий этап: {stage}")

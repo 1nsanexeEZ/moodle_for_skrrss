@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { LoaderCircle, Plus, RefreshCw, Rocket, Save } from "lucide-react"
-import { useFieldArray, useForm, useWatch } from "react-hook-form"
+import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form"
 import { useNavigate, useParams } from "react-router"
 import { toast } from "sonner"
 
@@ -12,13 +12,22 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
+import { useLabCatalog } from "@/features/labs/api"
 import { errorText } from "@/lib/api/client"
 
 import { useCreateTest, useTest, useUpdateTest } from "./api"
 import {
   defaultValues,
   emptyQuestion,
+  NO_LAB,
   fromTest,
   testSchema,
   toPayload,
@@ -39,6 +48,7 @@ function EditorForm({ testId, initial }: { testId?: number; initial: TestFormVal
   const questions = useFieldArray({ control: form.control, name: "questions" })
   const { errors } = form.formState
   const behavior = useWatch({ control: form.control })
+  const { data: labs } = useLabCatalog()
 
   const submit = (publish: boolean) =>
     form.handleSubmit(
@@ -148,6 +158,33 @@ function EditorForm({ testId, initial }: { testId?: number; initial: TestFormVal
                 max={1440}
                 {...form.register("time_limit_min", { valueAsNumber: true })}
               />
+            </FormField>
+            <FormField label="Тест-допуск к практическому занятию" htmlFor="test-lab">
+              <Controller
+                control={form.control}
+                name="lab_key"
+                render={({ field }) => (
+                  <Select value={field.value} onValueChange={field.onChange}>
+                    <SelectTrigger id="test-lab" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NO_LAB}>Нет — обычный тест</SelectItem>
+                      {labs?.map((lab) => (
+                        <SelectItem key={lab.key} value={lab.key}>
+                          {lab.title}
+                        </SelectItem>
+                      ))}
+                      {field.value !== NO_LAB && !labs?.some((lab) => lab.key === field.value) && (
+                        <SelectItem value={field.value}>{field.value}</SelectItem>
+                      )}
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+              <p className="text-xs text-muted-foreground">
+                Без оценки 3 и выше за этот тест студента не назначить на занятие.
+              </p>
             </FormField>
           </div>
 

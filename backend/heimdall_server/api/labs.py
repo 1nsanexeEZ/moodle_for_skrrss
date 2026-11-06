@@ -20,6 +20,8 @@ from heimdall_server.models import (
     Student,
 )
 from heimdall_server.schemas.labs import (
+    AdmissionTestOut,
+    LabCatalogEntryOut,
     LabCatalogItem,
     LabGradesIn,
     LabLaunchCreate,
@@ -36,6 +38,7 @@ from heimdall_server.schemas.labs import (
     RadioTransmission,
     UhpDeviceStatus,
 )
+from heimdall_server.services.admission import admission_tests, admitted_students
 from heimdall_server.services.lab_catalog import LAB_CATALOG, LABS_BY_KEY
 from heimdall_server.services.lab_progress import (
     MODEM_LAB_KEYS,
@@ -63,19 +66,65 @@ def _link_out(link: Link) -> LabLinkSettings:
     return LabLinkSettings(medium=link.medium, translation_khz=link.translation_khz)
 
 
-@router.get("/catalog", response_model=list[LabCatalogItem])
-async def list_labs(discipline: Discipline | None = None) -> list[LabCatalogItem]:
-    return [lab for lab in LAB_CATALOG if discipline is None or lab.discipline == discipline]
+@router.get("/catalog", response_model=list[LabCatalogEntryOut])
+async def list_labs(
+    db: DbSession, discipline: Discipline | None = None
+) -> list[LabCatalogEntryOut]:
+    entries = []
+    for lab in LAB_CATALOG:
+        if discipline is not None and lab.discipline != discipline:
+            continue
+        tests = [
+            AdmissionTestOut(id=test.id, title=test.title, status=test.status)  # type: ignore[arg-type]
+            for test in await admission_tests(db, lab.key)
+        ]
+        entries.append(LabCatalogEntryOut(**lab.model_dump(), admission_tests=tests))
+    return entries
 
 
 @router.get("/groups/{group_id}/students", response_model=list[LabStudentOut])
-async def list_group_students(group_id: int, db: DbSession) -> list[LabStudentOut]:
+async def list_group_students(
+    group_id: int, db: DbSession, lab_key: str | None = None
+) -> list[LabStudentOut]:
+    """Студенты группы; с `lab_key` — ещё и сдан ли каждым тест-допуск к занятию."""
     if await db.get(Group, group_id) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Группа не найдена")
-    students = await db.scalars(
-        select(Student).where(Student.group_id == group_id).order_by(*by_full_name())
+    students = list(
+        await db.scalars(
+            select(Student).where(Student.group_id == group_id).order_by(*by_full_name())
+        )
     )
-    return [LabStudentOut(id=student.id, full_name=student.full_name) for student in students]
+    admitted: set[int] | None = None
+    if lab_key is not None and await admission_tests(db, lab_key):
+        admitted = await admitted_students(db, lab_key, (student.id for student in students))
+    return [
+        LabStudentOut(
+            id=student.id,
+            full_name=student.full_name,
+            admitted=None if admitted is None else student.id in admitted,
+        )
+        for student in students
+    ]
+
+
+async def _check_admission(db: DbSession, lab: LabCatalogItem, student_ids: list[int]) -> None:
+    """На занятие назначают только студентов, сдавших тест-допуск (если он есть)."""
+    tests = await admission_tests(db, lab.key)
+    if not tests:
+        return
+    missing = set(student_ids) - await admitted_students(db, lab.key, student_ids)
+    if not missing:
+        return
+    names = sorted(
+        student.short_name
+        for student in await db.scalars(select(Student).where(Student.id.in_(missing)))
+    )
+    titles = ", ".join(f"«{test.title}»" for test in tests)
+    raise HTTPException(
+        status.HTTP_409_CONFLICT,
+        f"Не сдан тест-допуск {titles}: {', '.join(names)}. "
+        "К занятию допускаются студенты с оценкой 3 и выше.",
+    )
 
 
 def _pair_modems(pair: LabPair, settings: Settings, now: datetime) -> list[LabPairModemOut]:
@@ -400,6 +449,8 @@ async def start_lab(body: LabLaunchCreate, db: DbSession, settings: AppSettings)
     lab = LABS_BY_KEY.get(body.lab_key)
     if lab is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Лабораторная не найдена")
+    if lab.integration_status == "planned":
+        raise HTTPException(status.HTTP_409_CONFLICT, f"{lab.title}: занятие пока в разработке")
     group = await db.get(Group, body.group_id)
     if group is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Группа не найдена")
@@ -412,6 +463,7 @@ async def start_lab(body: LabLaunchCreate, db: DbSession, settings: AppSettings)
         pairs = _student_pairs(body, lab.team_size)
         student_ids = [student_id for pair in body.pairs for student_id in pair.student_ids]
     await _check_students(db, group, student_ids)
+    await _check_admission(db, lab, student_ids)
 
     now = datetime.now(UTC)
     if with_modems:

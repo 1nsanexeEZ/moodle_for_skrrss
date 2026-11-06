@@ -29,7 +29,7 @@ class DisciplineScreen(QWidget):
         heading.addWidget(QLabel("Выбор дисциплины", objectName="pageTitle"))
         heading.addWidget(
             QLabel(
-                "Тесты и лабораторные работы будут относиться к выбранной дисциплине",
+                "Тесты и практические занятия будут относиться к выбранной дисциплине",
                 objectName="subtitle",
             )
         )

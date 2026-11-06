@@ -7,7 +7,12 @@ import { cn } from "@/lib/utils"
 import { RoleBadge } from "./RoleBadge"
 import type { ModemRole } from "./wiring"
 
-export type StudentNodeData = { name: string; seat?: string }
+export type StudentNodeData = {
+  name: string
+  seat?: string
+  /** Сдан ли тест-допуск к занятию; null — допуск не требуется. */
+  admitted?: boolean | null
+}
 export type StudentNodeType = Node<StudentNodeData, "student">
 
 export type ModemNodeData = {
@@ -29,6 +34,7 @@ export function StudentNode({ data, selected }: NodeProps<StudentNodeType>) {
       className={cn(
         "flex w-56 items-center gap-2.5 rounded-xl border bg-card px-3 py-2 shadow-xs",
         data.seat && "border-primary/40",
+        data.admitted === false && "border-destructive/50",
         selected && "ring-2 ring-ring",
       )}
     >
@@ -45,6 +51,11 @@ export function StudentNode({ data, selected }: NodeProps<StudentNodeType>) {
         <span className="block truncate text-[11px] text-muted-foreground">
           {data.seat ? `за модемом «${data.seat}»` : "не за модемом"}
         </span>
+        {data.admitted === false && (
+          <span className="block truncate text-[11px] font-medium text-destructive">
+            не сдан тест-допуск
+          </span>
+        )}
       </span>
       <Handle id="out" type="source" position={Position.Right} className={HANDLE} />
     </div>

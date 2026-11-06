@@ -1,4 +1,4 @@
-import { Activity, FlaskConical, Play, Radio, Users } from "lucide-react"
+import { Activity, ClipboardCheck, FlaskConical, Hourglass, Play, Radio, Users } from "lucide-react"
 import { useState } from "react"
 import { Link, useNavigate } from "react-router"
 
@@ -26,23 +26,23 @@ export function LabsPage() {
   return (
     <>
       <PageHeader
-        title="Лабораторные работы"
+        title="Практические занятия"
         tag={<DisciplineTag discipline={discipline} />}
-        description="Запускайте практические занятия для выбранных пар и следите за подключением клиентов."
+        description="К занятию допускаются студенты, сдавшие его тест-допуск на 3 и выше. Запускайте занятия для пар и следите за ходом работы."
       />
 
       <section className="mb-10">
         <div className="mb-4 flex items-center gap-2">
           <FlaskConical className="size-4 text-primary" />
-          <h2 className="font-semibold">Каталог лабораторных</h2>
+          <h2 className="font-semibold">Каталог практических занятий</h2>
         </div>
         {catalogPending ? (
           <InlineLoader />
         ) : !catalog?.length ? (
           <EmptyState
             icon={FlaskConical}
-            title="Лабораторных пока нет"
-            description="Каталог лабораторных появится здесь."
+            title="Практических занятий пока нет"
+            description="Каталог практических занятий появится здесь."
           />
         ) : (
           <div className="grid gap-4 md:grid-cols-2">
@@ -70,19 +70,53 @@ export function LabsPage() {
                       <Radio className="size-3.5" />
                       Оборудование: {lab.equipment}
                     </p>
+                    <p
+                      className={cn(
+                        "mt-1.5 flex items-center gap-2 text-xs",
+                        lab.admission_tests.length ? "text-muted-foreground" : "text-warning",
+                      )}
+                    >
+                      <ClipboardCheck className="size-3.5 shrink-0" />
+                      {lab.admission_tests.length ? (
+                        <span>
+                          Тест-допуск:{" "}
+                          {lab.admission_tests.map((test, index) => (
+                            <span key={test.id}>
+                              {index > 0 && ", "}
+                              <Link
+                                to={`/tests/${test.id}`}
+                                className="underline-offset-2 hover:underline"
+                              >
+                                «{test.title}»
+                              </Link>
+                              {test.status !== "published" && " (не опубликован)"}
+                            </span>
+                          ))}
+                        </span>
+                      ) : (
+                        "Тест-допуск не назначен — к занятию допускаются все"
+                      )}
+                    </p>
                   </div>
                 </div>
                 <div className="flex justify-end border-t bg-muted/20 px-5 py-3">
-                  <Button
-                    onClick={() =>
-                      lab.setup === "modems"
-                        ? navigate(`/labs/setup/${lab.key}`)
-                        : setSelectedLab(lab)
-                    }
-                  >
-                    <Play />
-                    Настроить запуск
-                  </Button>
+                  {lab.integration_status === "planned" ? (
+                    <Button variant="outline" disabled>
+                      <Hourglass />
+                      Скоро
+                    </Button>
+                  ) : (
+                    <Button
+                      onClick={() =>
+                        lab.setup === "modems"
+                          ? navigate(`/labs/setup/${lab.key}`)
+                          : setSelectedLab(lab)
+                      }
+                    >
+                      <Play />
+                      Настроить запуск
+                    </Button>
+                  )}
                 </div>
               </article>
             ))}
@@ -102,7 +136,7 @@ export function LabsPage() {
           <EmptyState
             icon={Users}
             title="Запусков пока нет"
-            description="После формирования пар запустите лабораторную — её состояние появится здесь."
+            description="После формирования пар запустите занятие — его состояние появится здесь."
           />
         ) : (
           <div className="space-y-2">

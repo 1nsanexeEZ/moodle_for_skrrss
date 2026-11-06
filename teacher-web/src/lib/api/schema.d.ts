@@ -811,7 +811,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Group Students */
+        /**
+         * List Group Students
+         * @description Студенты группы; с `lab_key` — ещё и сдан ли каждым тест-допуск к занятию.
+         */
         get: operations["list_group_students_api_labs_groups__group_id__students_get"];
         put?: never;
         post?: never;
@@ -1003,6 +1006,21 @@ export interface components {
         AdminUpdate: {
             /** Is Admin */
             is_admin: boolean;
+        };
+        /**
+         * AdmissionTestOut
+         * @description Тест-допуск к практическому занятию.
+         */
+        AdmissionTestOut: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "published" | "archived";
         };
         /** AnswerIn */
         AnswerIn: {
@@ -1256,13 +1274,13 @@ export interface components {
             /** Authors */
             authors: string[];
         };
-        /** LabCatalogItem */
-        LabCatalogItem: {
+        /** LabCatalogEntryOut */
+        LabCatalogEntryOut: {
             /**
              * Key
              * @enum {string}
              */
-            key: "uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic";
+            key: "uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic" | "rm2";
             /**
              * Discipline
              * @enum {string}
@@ -1278,7 +1296,7 @@ export interface components {
              * Integration Status
              * @enum {string}
              */
-            integration_status: "simulator" | "read_only" | "server_polling";
+            integration_status: "simulator" | "read_only" | "server_polling" | "planned";
             /** Team Size */
             team_size: number;
             /**
@@ -1294,6 +1312,8 @@ export interface components {
             setup: "students" | "modems";
             /** Topology */
             topology?: ("scpc" | "dama" | "r448tn") | null;
+            /** Admission Tests */
+            admission_tests: components["schemas"]["AdmissionTestOut"][];
         };
         /**
          * LabCommandModemOut
@@ -1319,7 +1339,7 @@ export interface components {
              * Lab Key
              * @enum {string}
              */
-            lab_key: "uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic";
+            lab_key: "uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic" | "rm2";
             /** Lab Title */
             lab_title: string;
             /**
@@ -1387,7 +1407,7 @@ export interface components {
              * Lab Key
              * @enum {string}
              */
-            lab_key: "uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic";
+            lab_key: "uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic" | "rm2";
             /** Group Id */
             group_id: number;
             /**
@@ -1416,7 +1436,7 @@ export interface components {
              * Lab Key
              * @enum {string}
              */
-            lab_key: "uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic";
+            lab_key: "uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic" | "rm2";
             /** Lab Title */
             lab_title: string;
             /**
@@ -1681,6 +1701,8 @@ export interface components {
             id: number;
             /** Full Name */
             full_name: string;
+            /** Admitted */
+            admitted?: boolean | null;
         };
         /**
          * LabTaskOut
@@ -2168,6 +2190,8 @@ export interface components {
              */
             show_result_to_student: boolean;
             thresholds?: components["schemas"]["Thresholds"];
+            /** Lab Key */
+            lab_key?: ("uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic" | "rm2") | null;
             /** Questions */
             questions?: components["schemas"]["QuestionIn"][];
         };
@@ -2187,6 +2211,8 @@ export interface components {
              * @enum {string}
              */
             discipline: "skrrss" | "skrs";
+            /** Lab Key */
+            lab_key: ("uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic" | "rm2") | null;
             /** Question Count */
             question_count: number;
             /** Time Limit Sec */
@@ -2232,6 +2258,8 @@ export interface components {
              */
             show_result_to_student: boolean;
             thresholds?: components["schemas"]["Thresholds"];
+            /** Lab Key */
+            lab_key?: ("uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic" | "rm2") | null;
             /** Id */
             id: number;
             /**
@@ -2359,6 +2387,8 @@ export interface components {
              */
             show_result_to_student: boolean;
             thresholds?: components["schemas"]["Thresholds"];
+            /** Lab Key */
+            lab_key?: ("uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic" | "rm2") | null;
             /** Questions */
             questions?: components["schemas"]["QuestionIn"][];
             /** Status */
@@ -4538,7 +4568,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LabCatalogItem"][];
+                    "application/json": components["schemas"]["LabCatalogEntryOut"][];
                 };
             };
             /** @description Validation Error */
@@ -4554,7 +4584,9 @@ export interface operations {
     };
     list_group_students_api_labs_groups__group_id__students_get: {
         parameters: {
-            query?: never;
+            query?: {
+                lab_key?: string | null;
+            };
             header?: never;
             path: {
                 group_id: number;

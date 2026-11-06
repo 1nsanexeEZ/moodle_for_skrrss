@@ -25,7 +25,7 @@ def describe_modem_task(command: dict) -> str:
         return name(modem) + (f" — {url}" if url else "")
 
     yours = [modem for modem in modems if modem.get("is_yours")]
-    parts = [f"Идёт лабораторная «{command.get('lab_title', '')}»."]
+    parts = [f"Идёт практическое занятие «{command.get('lab_title', '')}»."]
     if len(yours) == 1:
         parts.append(f"Ваш модем {where(yours[0])}.")
     elif yours:
@@ -75,7 +75,7 @@ class LabAgent(QObject):
         if self._running:
             return
         self._running = True
-        self.status_changed.emit("Лабораторный клиент запущен; ожидаем задание преподавателя.")
+        self.status_changed.emit("Клиент практических занятий запущен; ожидаем задание преподавателя.")
         self._poll()
 
     def stop(self) -> None:
@@ -83,7 +83,7 @@ class LabAgent(QObject):
         self._generation += 1
         self._timer.stop()
         self._request_inflight = False
-        self.status_changed.emit("Лабораторный клиент остановлен.")
+        self.status_changed.emit("Клиент практических занятий остановлен.")
 
     def _poll(self) -> None:
         if not self._running or self._request_inflight:
@@ -96,13 +96,13 @@ class LabAgent(QObject):
         if generation != self._generation or not self._running:
             return
         if error:
-            self.status_changed.emit(f"Связь с лабораторным сервером потеряна: {error}")
+            self.status_changed.emit(f"Связь с сервером потеряна: {error}")
             self._finish_cycle()
             return
         if data is None:
             self._poll_interval_ms = LAB_POLL_INTERVAL_MS
             self.task_changed.emit(None)
-            self.status_changed.emit("Ожидаем, пока преподаватель запустит лабораторную.")
+            self.status_changed.emit("Ожидаем, пока преподаватель запустит практическое занятие.")
             self._finish_cycle()
             return
         if isinstance(data, dict) and data.get("action") == "configure_modem":
@@ -114,7 +114,7 @@ class LabAgent(QObject):
             return
         self.task_changed.emit(None)
         if not isinstance(data, dict) or data.get("action") != "collect_observation":
-            self.status_changed.emit("Сервер прислал неизвестную лабораторную команду.")
+            self.status_changed.emit("Сервер прислал неизвестную команду занятия.")
             self._finish_cycle()
             return
 
@@ -122,11 +122,11 @@ class LabAgent(QObject):
             launch_id = int(data["launch_id"])
             poll_seconds = int(data.get("next_poll_after_seconds", 3))
         except (KeyError, TypeError, ValueError):
-            self.status_changed.emit("Сервер прислал неполное лабораторное задание.")
+            self.status_changed.emit("Сервер прислал неполное задание.")
             self._finish_cycle()
             return
         if launch_id <= 0:
-            self.status_changed.emit("Сервер прислал некорректный запуск лабораторной.")
+            self.status_changed.emit("Сервер прислал некорректный запуск занятия.")
             self._finish_cycle()
             return
 
@@ -177,11 +177,11 @@ class LabAgent(QObject):
         if generation != self._generation or not self._running:
             return
         if error:
-            self.status_changed.emit(f"Не удалось передать лабораторный отчёт: {error}")
+            self.status_changed.emit(f"Не удалось передать отчёт: {error}")
         elif event_type == "router_unreachable":
             self.status_changed.emit("Отчёт об ошибке устройства передан преподавателю.")
         else:
-            self.status_changed.emit("Лабораторные данные отправлены преподавателю.")
+            self.status_changed.emit("Данные отправлены преподавателю.")
         self._finish_cycle()
 
     def _finish_cycle(self) -> None:
