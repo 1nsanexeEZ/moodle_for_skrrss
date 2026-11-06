@@ -1,6 +1,6 @@
 # Heimdall — кабинет преподавателя
 
-React 19 + TypeScript + Vite, Tailwind CSS 4, компоненты в стиле shadcn/ui (Radix), TanStack Query, React Router. Авторы: Пиминов М.А. 333gr, Паршиков Р.Е. 333gr, Остриков В.А. 333gr.
+React 19 + TypeScript + Vite, Tailwind CSS 4, компоненты в стиле shadcn/ui (Radix), TanStack Query, React Router. Авторы: Пиминов М.А. 333 гр, Паршиков Р.Е. 333 гр, Остриков В.А. 333 гр.
 
 ## Разработка
 
