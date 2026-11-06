@@ -137,6 +137,8 @@ class LabLaunchCreate(BaseModel):
     # Для лабораторных с setup="modems".
     modem_pairs: Annotated[list[LabModemPairIn], Field(max_length=100)] = []
     link: LabLinkSettings = LabLinkSettings()
+    # Преподаватель осознанно допускает к занятию студентов без сданного теста-допуска.
+    allow_without_admission: bool = False
 
     @model_validator(mode="after")
     def _students_are_unique(self) -> "LabLaunchCreate":

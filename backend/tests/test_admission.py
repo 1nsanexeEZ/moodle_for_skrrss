@@ -130,3 +130,27 @@ async def test_planned_lab_cannot_be_launched(app: FastAPI, teacher_client: Asyn
     )
     assert response.status_code == 409
     assert "в разработке" in response.json()["detail"]
+
+
+async def test_teacher_can_launch_without_admission_on_purpose(
+    app: FastAPI,
+    teacher_client: AsyncClient,
+    air: Air,  # noqa: F811
+) -> None:
+    group_id, students = await _make_group(app)
+    modem_ids = await register_modems(teacher_client, air)
+    await app.state.modem_poller.poll_due()
+    created = await teacher_client.post(
+        "/api/tests",
+        json={**TEST_BODY, "title": "Допуск к РМ № 1", "discipline": "skrrss", "lab_key": RM1},
+    )
+    assert created.status_code == 201, created.text
+
+    body = _launch_body(group_id, modem_ids, students)
+    refused = await teacher_client.post("/api/labs/launches", json=body)
+    assert refused.status_code == 409
+    # Преподаватель видит предупреждение и всё равно начинает занятие.
+    launched = await teacher_client.post(
+        "/api/labs/launches", json={**body, "allow_without_admission": True}
+    )
+    assert launched.status_code == 201, launched.text

@@ -1427,6 +1427,11 @@ export interface components {
              *     }
              */
             link: components["schemas"]["LabLinkSettings"];
+            /**
+             * Allow Without Admission
+             * @default false
+             */
+            allow_without_admission: boolean;
         };
         /** LabLaunchOut */
         LabLaunchOut: {

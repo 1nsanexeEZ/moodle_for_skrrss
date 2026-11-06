@@ -24,7 +24,7 @@ from heimdall_server.services.lab_progress import launch_link
 from heimdall_server.services.lab_tasks import TaskModem, build_task
 from heimdall_server.services.modem_poller import modem_base_url
 
-router = APIRouter(prefix="/student/labs", tags=["Приложение студента: лабораторные"])
+router = APIRouter(prefix="/student/labs", tags=["Приложение студента: практические занятия"])
 
 # Задание в лабораторной с модемами за пару не меняется, но опрос держит студента «на связи»:
 # свежим считается контакт не старше 15 секунд.
@@ -102,10 +102,12 @@ async def _participant_for_launch(
         .where(LabPair.launch_id == launch_id, LabParticipant.student_id == student_id)
     )
     if participant is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Вы не назначены на эту лабораторную")
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, "Вы не назначены на это практическое занятие"
+        )
     launch = await db.get(LabLaunch, launch_id)
     if launch is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Запуск лабораторной не найден")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Запуск практического занятия не найден")
     return launch, participant
 
 
@@ -128,10 +130,12 @@ async def next_command(session: CurrentStudentSession, db: DbSession) -> LabComm
         return Response(status_code=status.HTTP_204_NO_CONTENT)
     launch = await db.get(LabLaunch, participant.pair.launch_id)
     if launch is None:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Запуск лабораторной не найден")
+        raise HTTPException(status.HTTP_409_CONFLICT, "Запуск практического занятия не найден")
     lab = LABS_BY_KEY.get(launch.lab_key)
     if lab is None:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Лабораторная больше не поддерживается")
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Практическое занятие больше не поддерживается"
+        )
     if lab.setup == "modems":
         # Модемы опрашивает сервер, а студент настраивает свой модем в браузере: в задании —
         # модемы пары, что настроить и процент. Выполненная пара видит задание до конца
@@ -171,9 +175,9 @@ async def report_observation(
 ) -> dict[str, str]:
     launch, participant = await _participant_for_launch(db, launch_id, session.student_id)
     if launch.status != "active":
-        raise HTTPException(status.HTTP_409_CONFLICT, "Лабораторная уже завершена")
+        raise HTTPException(status.HTTP_409_CONFLICT, "Практическое занятие уже завершено")
     if participant.pair.status == "completed":
-        raise HTTPException(status.HTTP_409_CONFLICT, "Пара уже завершила лабораторную")
+        raise HTTPException(status.HTTP_409_CONFLICT, "Пара уже завершила занятие")
 
     now = datetime.now(UTC)
     db.add(
