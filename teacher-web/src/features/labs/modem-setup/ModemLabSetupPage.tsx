@@ -356,6 +356,14 @@ export function ModemLabSetupPage() {
   const shiftInvalid = !Number.isInteger(translation) || translation < 0 || translation > 20_000_000
   // Модемы пар, которые не сбросили после прошлой группы: начать можно, но только осознанно.
   const configured = modemList.filter((modem) => linkOf(wiring, modem.id) && isConfigured(modem))
+  // Студенты пар без сданного теста-допуска: начать можно, но только осознанно.
+  const assignedIds = new Set(
+    summary.pairs.flatMap((pair) => pair.modems.map((slot) => slot.student_id)),
+  )
+  const notAdmitted = studentList.filter(
+    (student) => student.admitted === false && assignedIds.has(student.id),
+  )
+  const notAdmittedNames = notAdmitted.map((student) => student.full_name).join(", ")
 
   function start() {
     if (!lab || groupId === undefined) return
@@ -366,6 +374,7 @@ export function ModemLabSetupPage() {
         pairs: [],
         modem_pairs: summary.pairs,
         link: { medium: mode.medium, translation_khz: translation },
+        allow_without_admission: notAdmitted.length > 0,
       },
       {
         onSuccess: (launch) => {
@@ -609,6 +618,23 @@ export function ModemLabSetupPage() {
               </ul>
             )}
 
+            {notAdmitted.length > 0 && (
+              <div
+                role="status"
+                className="flex gap-2.5 rounded-xl border border-warning/40 bg-warning/12 px-3 py-2.5 text-xs text-foreground"
+              >
+                <TriangleAlert className="mt-px size-4 shrink-0 text-warning" />
+                <div className="space-y-1">
+                  <p className="font-semibold">
+                    Не сдан тест-допуск ({notAdmitted.length}): {notAdmittedNames}
+                  </p>
+                  <p className="text-muted-foreground">
+                    Начать занятие можно — они будут допущены без теста.
+                  </p>
+                </div>
+              </div>
+            )}
+
             <Button
               className="w-full"
               size="lg"
@@ -619,7 +645,9 @@ export function ModemLabSetupPage() {
                 shiftInvalid ||
                 startLab.isPending
               }
-              onClick={() => (configured.length ? setConfirmStart(true) : start())}
+              onClick={() =>
+                configured.length || notAdmitted.length ? setConfirmStart(true) : start()
+              }
             >
               {startLab.isPending ? <LoaderCircle className="animate-spin" /> : <Play />}
               Начать занятие
@@ -631,13 +659,23 @@ export function ModemLabSetupPage() {
       <ConfirmDialog
         open={confirmStart}
         onOpenChange={setConfirmStart}
-        title="Модемы не сброшены"
+        title={configured.length ? "Модемы не сброшены" : "Не сдан тест-допуск"}
         description={
-          <>
-            {configured.map((modem) => `«${modem.title}»`).join(", ")} остались настроенными после
-            прошлой группы: пара получит процент без работы. Сбросьте их (Save/load → Load Factory
-            default) или начните всё равно — процент на старте будет виден на дашборде.
-          </>
+          <div className="space-y-2">
+            {configured.length > 0 && (
+              <p>
+                {configured.map((modem) => `«${modem.title}»`).join(", ")} остались настроенными
+                после прошлой группы: пара получит процент без работы. Сбросьте их (Save/load → Load
+                Factory default) или начните всё равно — процент на старте будет виден на дашборде.
+              </p>
+            )}
+            {notAdmitted.length > 0 && (
+              <p>
+                {notAdmittedNames} не сдали тест-допуск к этому занятию. Начать всё равно — они
+                будут допущены без теста.
+              </p>
+            )}
+          </div>
         }
         confirmLabel="Начать всё равно"
         onConfirm={() => {
