@@ -1,4 +1,6 @@
-"""Нормализованное состояние модема UHP-20X: то, что Heimdall читает с его страниц.
+"""Нормализованное состояние модема UHP: то, что Heimdall читает с его страниц.
+
+Модели общие для всех вариантов веб-интерфейса (`variants.py`): чего у прошивки нет, то None.
 
 Частоты — в кГц, как в веб-интерфейсе модема, уровни — в dBm, скорости — в кСимв/с.
 «RF»-частоты профиля — это частоты на входе LNB и выходе BUC; «IF» (ПЧ L-диапазона) —
@@ -9,6 +11,8 @@ from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel
+
+from heimdall_server.uhp.variants import DEFAULT_VARIANT
 
 
 class UhpInterface(BaseModel):
@@ -24,8 +28,11 @@ class UhpOverview(BaseModel):
     """Страница Overview (`/ss40`)."""
 
     serial_number: str
-    model: str  # UHP-20X
-    software_version: str
+    model: str  # UHP-20X, CEL-20X, «UHP ACM S2 SCPC/Hub SW3»
+    software_version: str  # 3.5.0.43, 3.0.28-D2
+    # Вариант веб-интерфейса (variants.py) — по нему проверки называют поля так, как на модеме.
+    # В снимках до вариантов поля нет: это были UHP-20X / CEL-20X.
+    variant: str = DEFAULT_VARIANT.key
     cpu_load_percent: int | None
     temperature_c: int | None
     profile_state: str | None  # UP, если профиль запущен
@@ -54,7 +61,7 @@ class UhpDemodulatorStatus(BaseModel):
     lo_khz: int
     if_frequency_khz: int
     symbol_rate_ksps: int
-    input: str  # RX-1 / RX-2
+    input: str | None  # RX-1 / RX-2; None — у прошивки один вход (3.0)
     spectral_inversion: bool
     input_level_dbm: float | None
     modcod: str | None
@@ -97,8 +104,8 @@ class UhpSiteSetup(BaseModel):
     site_name: str
     latitude: str  # «55°45' N»: в «точке-точке» не используется, храним для справки
     longitude: str
-    rx1: UhpRfInterface
-    rx2: UhpRfInterface
+    rx1: UhpRfInterface  # у прошивки 3.0 единственный вход приёма — строка «Receive»
+    rx2: UhpRfInterface | None = None  # None — второго входа у прошивки нет (3.0)
     transmit: UhpRfInterface
     carrier_search_bw_khz: int
 
@@ -117,7 +124,7 @@ class UhpProfileSlot(BaseModel):
 
 class UhpProfileRx(BaseModel):
     demodulator1_enabled: bool
-    input: str
+    input: str | None  # RX-1 / RX-2; None — выбора входа у прошивки нет (3.0)
     frequency_khz: int
     symbol_rate_ksps: int
     lnb_voltage: Literal[13, 18] | None
@@ -126,8 +133,9 @@ class UhpProfileRx(BaseModel):
 class UhpProfileTx(BaseModel):
     frequency_khz: int
     symbol_rate_ksps: int
+    # Как у 3.5: «SF QPSK 5/6» (кадр, модуляция, кодовая скорость); 3.0 приводится к нему же.
     modcod: str | None
-    pilots: bool
+    pilots: bool | None  # None — у прошивки нет такой настройки (3.0)
     rolloff_percent: int | None
 
 

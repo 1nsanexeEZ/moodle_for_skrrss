@@ -1,7 +1,10 @@
-"""Асинхронное чтение состояния модема UHP-20X по его веб-интерфейсу.
+"""Асинхронное чтение состояния модема UHP по его веб-интерфейсу.
 
 Запросы к одному модему идут строго по очереди: встроенный веб-сервер модема слабый
 (HTTP/1.0, в захвате загрузка CPU доходила до 93 %), параллельные запросы ему вредят.
+
+Вариант веб-интерфейса (`variants.py`) клиент узнаёт по Overview (`/ss40`) и запоминает: поллер
+читает состояние и настройки одним клиентом, поэтому Overview дважды не открывается.
 """
 
 from collections.abc import Awaitable, Callable
@@ -29,6 +32,7 @@ from heimdall_server.uhp.pages import (
     STATUS_PAGES,
     profile_pages,
 )
+from heimdall_server.uhp.variants import UhpVariant, variant_by_key
 
 DEFAULT_TIMEOUT_S = 15.0
 # Ответа на отдельные страницы (например, /cc3) живой модем иногда ждёт секунды, а вот
@@ -68,6 +72,7 @@ class UhpClient:
         self.base_url = base_url.rstrip("/")
         self._http = http
         self._timeout = httpx.Timeout(timeout_s, connect=min(timeout_s, CONNECT_TIMEOUT_S))
+        self.variant: UhpVariant | None = None
 
     async def _get(self, http: httpx.AsyncClient, path: str) -> str:
         if path not in READ_ONLY_PATHS:
@@ -98,10 +103,18 @@ class UhpClient:
         async with httpx.AsyncClient(**HTTP_OPTIONS) as http:
             return await action(http)
 
+    async def _variant(self, http: httpx.AsyncClient) -> UhpVariant:
+        if self.variant is None:
+            overview = await self._get(http, STATUS_PAGES["overview"])
+            self.variant = parser.overview_variant(overview)
+        return self.variant
+
     async def _status(self, http: httpx.AsyncClient) -> UhpStatus:
         pages = {name: await self._get(http, path) for name, path in STATUS_PAGES.items()}
+        overview = parser.parse_overview(pages["overview"])
+        self.variant = variant_by_key(overview.variant)
         return UhpStatus(
-            overview=parser.parse_overview(pages["overview"]),
+            overview=overview,
             unit=parser.parse_unit_state(pages["unit"]),
             demodulator=parser.parse_demodulator_status(pages["demodulator"]),
             modulator=parser.parse_modulator_status(pages["modulator"]),
@@ -109,6 +122,7 @@ class UhpClient:
 
     async def _profile(self, http: httpx.AsyncClient, number: int) -> UhpProfileConfig:
         """Basic, а за ней только вкладки, которые есть у профиля в его режиме."""
+        variant = await self._variant(http)
         paths = profile_pages(number)
         basic = await self._get(http, paths["basic"])
         mode = parser.parse_profile_mode(basic)
@@ -125,14 +139,16 @@ class UhpClient:
             [pages[tab] for tab in ("return_channel_1", "return_channel_2") if tab in pages],
             tlc_html=optional.get("tlc"),
             acm_html=optional.get("acm"),
+            variant=variant,
         )
 
     async def _config(self, http: httpx.AsyncClient) -> UhpConfig:
+        variant = await self._variant(http)
         pages = {name: await self._get(http, path) for name, path in CONFIG_PAGES.items()}
         profiles = parser.parse_profiles(pages["profiles"])
         number = active_profile_number(profiles)
         return UhpConfig(
-            site=parser.parse_site_setup(pages["site"]),
+            site=parser.parse_site_setup(pages["site"], variant),
             profiles=profiles,
             active_profile=await self._profile(http, number) if number else None,
             routes=parser.parse_routes(pages["routes"]),

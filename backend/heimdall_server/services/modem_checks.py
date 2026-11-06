@@ -20,6 +20,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from heimdall_server.uhp.models import UhpConfig, UhpProfileConfig, UhpRfInterface, UhpStatus
+from heimdall_server.uhp.variants import UhpVariant, variant_by_key
 
 IF_MIN_KHZ = 950_000
 IF_MAX_KHZ = 2_150_000
@@ -88,6 +89,11 @@ class ModemView:
         return self.online and self.status is not None and self.config is not None
 
     @property
+    def variant(self) -> UhpVariant:
+        """Вариант веб-интерфейса модема: как подписаны поля и что у прошивки есть."""
+        return variant_by_key(self.status.overview.variant if self.status else None)
+
+    @property
     def profile(self) -> UhpProfileConfig | None:
         return self.config.active_profile if self.config else None
 
@@ -119,9 +125,13 @@ def bandwidth_khz(symbol_rate_ksps: int, rolloff_percent: int | None) -> int:
 
 
 def rx_interface(m: ModemView) -> UhpRfInterface:
+    """Тракт Site setup, с которого принимает профиль. Без выбора входа (прошивка 3.0: один вход
+    Receive, input None) и без Rx2 в Site setup — Rx1."""
     assert m.config is not None and m.profile is not None
     site = m.config.site
-    return site.rx2 if m.profile.rx.input == "RX-2" else site.rx1
+    if m.profile.rx.input == "RX-2" and site.rx2 is not None:
+        return site.rx2
+    return site.rx1
 
 
 def transmit_point(m: ModemView, frequency_khz: int, link: Link) -> int:

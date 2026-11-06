@@ -2463,7 +2463,7 @@ export interface components {
             /** Symbol Rate Ksps */
             symbol_rate_ksps: number;
             /** Input */
-            input: string;
+            input: string | null;
             /** Spectral Inversion */
             spectral_inversion: boolean;
             /** Input Level Dbm */
@@ -2561,6 +2561,11 @@ export interface components {
             model: string;
             /** Software Version */
             software_version: string;
+            /**
+             * Variant
+             * @default uhp20x
+             */
+            variant: string;
             /** Cpu Load Percent */
             cpu_load_percent: number | null;
             /** Temperature C */
@@ -2616,7 +2621,7 @@ export interface components {
             /** Demodulator1 Enabled */
             demodulator1_enabled: boolean;
             /** Input */
-            input: string;
+            input: string | null;
             /** Frequency Khz */
             frequency_khz: number;
             /** Symbol Rate Ksps */
@@ -2653,7 +2658,7 @@ export interface components {
             /** Modcod */
             modcod: string | null;
             /** Pilots */
-            pilots: boolean;
+            pilots: boolean | null;
             /** Rolloff Percent */
             rolloff_percent: number | null;
         };
@@ -2734,7 +2739,7 @@ export interface components {
             /** Longitude */
             longitude: string;
             rx1: components["schemas"]["UhpRfInterface"];
-            rx2: components["schemas"]["UhpRfInterface"];
+            rx2?: components["schemas"]["UhpRfInterface"] | null;
             transmit: components["schemas"]["UhpRfInterface"];
             /** Carrier Search Bw Khz */
             carrier_search_bw_khz: number;
