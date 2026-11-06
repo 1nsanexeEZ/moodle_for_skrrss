@@ -2,11 +2,13 @@
 
 from datetime import UTC, datetime
 
+import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient
 
 from heimdall_server.models import Attempt
 from heimdall_server.models import TestSession as QuizSession
+from heimdall_server.services.lab_catalog import LABS_BY_KEY
 from heimdall_server.uhp.emulator import Air
 from tests.test_labs import _make_group
 from tests.test_modem_lab import air, register_modems  # noqa: F401
@@ -118,7 +120,11 @@ async def test_lab_needs_passed_admission_test(
     assert cleared.json()["lab_key"] is None
 
 
-async def test_planned_lab_cannot_be_launched(app: FastAPI, teacher_client: AsyncClient) -> None:
+async def test_planned_lab_cannot_be_launched(
+    app: FastAPI, teacher_client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    planned = LABS_BY_KEY["rm2"].model_copy(update={"integration_status": "planned"})
+    monkeypatch.setitem(LABS_BY_KEY, "rm2", planned)
     group_id, students = await _make_group(app)
     response = await teacher_client.post(
         "/api/labs/launches",

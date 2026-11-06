@@ -2,17 +2,19 @@ import type { Schemas } from "@/lib/api/client"
 
 /**
  * Схема лабораторной с модемами: какой студент работает на каком модеме и какие модемы
- * соединены в пару «точка-точка». На модеме не больше одного студента, модем — не больше чем
- * в одной паре, поэтому в подгруппе максимум два человека.
+ * соединены в пару «точка-точка» или в группу (РМ № 2). На модеме не больше одного студента,
+ * модем — не больше чем в одной паре или группе. На РМ № 2 студент ведёт сразу два модема: связь
+ * тянется к любому из них, второй подтягивается сам (`seatMates`).
  */
 export type Wiring = {
   /** studentId → modemId */
   assignments: Record<number, number>
   /**
-   * Пары модемов в порядке создания: [модем A, модем B]. В DAMA A — центр, B — станция;
-   * в Р-448ТН A — станция № 1, B — станция № 2.
+   * Пары и группы модемов в порядке создания. Место в списке — это роль: в DAMA первый — центр,
+   * второй — станция; в Р-448ТН первый — станция № 1, второй — станция № 2; в группе РМ № 2 роли
+   * идут по порядку `modem_roles` из каталога.
    */
-  links: [number, number][]
+  links: number[][]
 }
 
 export type ModemRole = NonNullable<Schemas["LabModemSlotIn"]["role"]>
@@ -24,23 +26,55 @@ export const ROLE_TITLES: Record<ModemRole, string> = {
   station: "Станция",
   station1: "Станция № 1",
   station2: "Станция № 2",
+  rm2_hub: "Центр",
+  rm2_inroute: "Inroute",
+  rm2_station1: "Станция 1",
+  rm2_station2: "Станция 2",
 }
-
-export type PairRoles = readonly [ModemRole, ModemRole]
 
 /**
- * Роли модемов пары по топологии лабораторной: первый модем пары получает первую роль.
- * У scpc модемы равны — ролей нет.
+ * Роли модемов по местам в паре или группе: первый модем получает первую роль. Приходят из каталога
+ * (`modem_roles`), длина списка — размер группы. У scpc модемы равны — ролей нет.
  */
-export const PAIR_ROLES: Partial<Record<LabTopology, PairRoles>> = {
-  dama: ["hub", "station"],
-  r448tn: ["station1", "station2"],
+export type PairRoles = readonly ModemRole[]
+
+/** Сколько модемов в паре или группе занятия. */
+export function groupSize(roles?: PairRoles): number {
+  return roles?.length ?? 2
 }
 
-/** Роли, с которыми модем встаёт в паре первым. */
+/** Роли, с которыми модем встаёт в паре первым, если у занятия другие роли. */
 const FIRST_ROLES = new Set<ModemRole>(["hub", "station1"])
 
 export const EMPTY_WIRING: Wiring = { assignments: {}, links: [] }
+
+/** РМ № 2: места в группе, которые ведёт один студент: центр и inroute, обе станции. */
+const GROUP_SEATS: readonly (readonly ModemRole[])[] = [
+  ["rm2_hub", "rm2_inroute"],
+  ["rm2_station1", "rm2_station2"],
+]
+
+/** Модемы, которые ведёт тот же студент, что и `modemId`, включая его самого. */
+export function seatMates(wiring: Wiring, modemId: number, roles?: PairRoles): number[] {
+  const group = linkOf(wiring, modemId)
+  const role = group && roles?.[group.indexOf(modemId)]
+  const seat = role && GROUP_SEATS.find((places) => places.includes(role))
+  if (!group || !roles || !seat) return [modemId]
+  return group.filter((_, place) => seat.includes(roles[place]))
+}
+
+/** Студент за модемом: свой или, на РМ № 2, тот, кто ведёт второй модем этой стороны. */
+export function seatedStudent(
+  wiring: Wiring,
+  modemId: number,
+  roles?: PairRoles,
+): number | undefined {
+  for (const modem of seatMates(wiring, modemId, roles)) {
+    const student = studentOf(wiring, modem)
+    if (student !== undefined) return student
+  }
+  return undefined
+}
 
 export type ModemPairDraft = Schemas["LabModemPairIn"]
 
@@ -49,15 +83,21 @@ export function studentOf(wiring: Wiring, modemId: number): number | undefined {
   return entry ? Number(entry[0]) : undefined
 }
 
-export function linkOf(wiring: Wiring, modemId: number): [number, number] | undefined {
-  return wiring.links.find(([a, b]) => a === modemId || b === modemId)
+export function linkOf(wiring: Wiring, modemId: number): number[] | undefined {
+  return wiring.links.find((group) => group.includes(modemId))
 }
 
-/** Посадить студента за модем. Прежний студент этого модема освобождается. */
-export function assign(wiring: Wiring, studentId: number, modemId: number): Wiring {
+/** Посадить студента за модем. Прежний студент этого модема (и его стороны на РМ № 2) встаёт. */
+export function assign(
+  wiring: Wiring,
+  studentId: number,
+  modemId: number,
+  roles?: PairRoles,
+): Wiring {
+  const mates = seatMates(wiring, modemId, roles)
   const assignments = Object.fromEntries(
     Object.entries(wiring.assignments).filter(
-      ([student, modem]) => modem !== modemId && Number(student) !== studentId,
+      ([student, modem]) => !mates.includes(modem) && Number(student) !== studentId,
     ),
   ) as Record<number, number>
   assignments[studentId] = modemId
@@ -70,52 +110,98 @@ export function unassign(wiring: Wiring, studentId: number): Wiring {
   return { ...wiring, assignments }
 }
 
-/** Соединить два модема в пару. Их прежние пары распадаются. */
-export function link(wiring: Wiring, a: number, b: number): Wiring {
-  if (a === b) return wiring
-  const links = wiring.links.filter(([x, y]) => ![a, b].includes(x) && ![a, b].includes(y))
-  return { ...wiring, links: [...links, [a, b]] }
+/** Убрать из схемы пары и группы, где есть эти модемы, и добавить новую из них. */
+function addGroup(wiring: Wiring, modems: number[]): Wiring {
+  const links = wiring.links.filter((group) => !group.some((modem) => modems.includes(modem)))
+  return { ...wiring, links: [...links, modems] }
 }
 
-/** Роль модема по его месту в паре: в DAMA первый — центр, в Р-448ТН — станция № 1. */
+/**
+ * Соединить два модема. В паре (size = 2) их прежние пары распадаются. В группе модем встаёт на
+ * свободное место в группе второго, а если мест нет, они начинают новую группу.
+ */
+export function link(wiring: Wiring, a: number, b: number, size = 2): Wiring {
+  if (a === b) return wiring
+  if (size === 2) return addGroup(wiring, [a, b])
+  const together = wiring.links.find((group) => group.includes(a) && group.includes(b))
+  if (together) return wiring
+  const target = wiring.links.find(
+    (group) => group.length < size && (group.includes(a) || group.includes(b)),
+  )
+  if (!target) return addGroup(wiring, [a, b])
+  const joining = target.includes(a) ? b : a
+  return {
+    ...wiring,
+    links: wiring.links
+      .map((group) =>
+        group === target ? [...group, joining] : group.filter((modem) => modem !== joining),
+      )
+      .filter((group) => group.length >= 2),
+  }
+}
+
+/** Роль модема по его месту в паре или группе. */
 export function roleOf(wiring: Wiring, modemId: number, roles: PairRoles): ModemRole | undefined {
-  const pair = linkOf(wiring, modemId)
-  if (!pair) return undefined
-  return pair[0] === modemId ? roles[0] : roles[1]
+  const group = linkOf(wiring, modemId)
+  return group ? roles[group.indexOf(modemId)] : undefined
 }
 
 /** Поменять роли в паре местами: центр и станцию DAMA, станции № 1 и № 2 Р-448ТН. */
 export function swapRoles(wiring: Wiring, modemId: number): Wiring {
   return {
     ...wiring,
-    links: wiring.links.map(([a, b]) => (a === modemId || b === modemId ? [b, a] : [a, b])),
+    links: wiring.links.map((group) => (group.includes(modemId) ? [...group].reverse() : group)),
   }
 }
 
+/** Поставить модем на другое место в его группе: прежний модем этого места встаёт на его место. */
+export function moveToPlace(wiring: Wiring, modemId: number, place: number): Wiring {
+  return {
+    ...wiring,
+    links: wiring.links.map((group) => {
+      const from = group.indexOf(modemId)
+      if (from < 0 || place >= group.length) return group
+      const next = [...group]
+      next[from] = next[place]
+      next[place] = modemId
+      return next
+    }),
+  }
+}
+
+/** Разорвать связь: второй модем выходит из группы, от пары не остаётся ничего. */
 export function unlink(wiring: Wiring, a: number, b: number): Wiring {
   return {
     ...wiring,
-    links: wiring.links.filter(([x, y]) => !((x === a && y === b) || (x === b && y === a))),
+    links: wiring.links
+      .map((group) =>
+        group.includes(a) && group.includes(b) ? group.filter((modem) => modem !== b) : group,
+      )
+      .filter((group) => group.length >= 2),
   }
 }
 
-/** Модемы по порядку попарно: 1↔2, 3↔4, … (среди свободных модемов). */
-export function linkInOrder(wiring: Wiring, modemIds: number[]): Wiring {
+/** Модемы по порядку: попарно 1↔2, 3↔4, … или группами по `size` (среди свободных модемов). */
+export function linkInOrder(wiring: Wiring, modemIds: number[], size = 2): Wiring {
   const free = modemIds.filter((id) => !linkOf(wiring, id))
   let next = wiring
-  for (let index = 0; index + 1 < free.length; index += 2) {
-    next = link(next, free[index], free[index + 1])
+  for (let index = 0; index + size <= free.length; index += size) {
+    next = addGroup(next, free.slice(index, index + size))
   }
   return next
 }
 
 /** Свободных студентов по алфавиту — за свободные модемы в парах, по порядку пар. */
-export function seatInOrder(wiring: Wiring, studentIds: number[]): Wiring {
+export function seatInOrder(wiring: Wiring, studentIds: number[], roles?: PairRoles): Wiring {
   const freeStudents = studentIds.filter((id) => wiring.assignments[id] === undefined)
-  const freeModems = wiring.links.flat().filter((modem) => studentOf(wiring, modem) === undefined)
+  // На РМ № 2 студент получает сразу два модема, поэтому от стороны считается только первый.
+  const freeModems = wiring.links
+    .flat()
+    .filter((modem) => seatedStudent(wiring, modem, roles) === undefined)
+    .filter((modem) => seatMates(wiring, modem, roles)[0] === modem)
   let next = wiring
   freeModems.forEach((modem, index) => {
-    if (index < freeStudents.length) next = assign(next, freeStudents[index], modem)
+    if (index < freeStudents.length) next = assign(next, freeStudents[index], modem, roles)
   })
   return next
 }
@@ -131,7 +217,8 @@ type Named = { id: number; title: string }
 
 /**
  * Пары для запуска и то, что мешает его начать (error) или стоит проверить (warning).
- * `roles` — роли пары (DAMA, Р-448ТН): каждому модему передаётся роль по его месту в паре.
+ * `roles` — роли пары или группы: каждому модему передаётся роль по его месту, а длина списка —
+ * размер группы. Неполная группа в запуск не идёт.
  */
 export function summarize(
   wiring: Wiring,
@@ -142,13 +229,38 @@ export function summarize(
   const title = (id: number) => modems.find((modem) => modem.id === id)?.title ?? `модем ${id}`
   const issues: WiringIssue[] = []
   const pairs: ModemPairDraft[] = []
+  const size = groupSize(roles)
+  const word = size > 2 ? "Группа" : "Пара"
+  const member = size > 2 ? "в группе" : "в паре"
 
-  wiring.links.forEach(([a, b], index) => {
-    const slots = [a, b].map((modem) => ({ modem_id: modem, student_id: studentOf(wiring, modem) }))
+  wiring.links.forEach((group, index) => {
+    const names = group.map(title).join(" ↔ ")
+    if (group.length !== size) {
+      issues.push({
+        level: "error",
+        text: `${word} ${index + 1} (${names}): нужно модемов — ${size}, соединено ${group.length}`,
+      })
+      return
+    }
+    const slots = group.map((modem) => ({
+      modem_id: modem,
+      student_id: seatedStudent(wiring, modem, roles),
+    }))
+    const seatConflict = group.some((modem) => {
+      const seated = seatMates(wiring, modem, roles).map((mate) => studentOf(wiring, mate))
+      return new Set(seated.filter((student) => student !== undefined)).size > 1
+    })
+    if (seatConflict) {
+      issues.push({
+        level: "error",
+        text: `${word} ${index + 1} (${names}): центр с inroute и обе станции ведёт один студент`,
+      })
+      return
+    }
     if (slots.every((slot) => slot.student_id === undefined)) {
       issues.push({
         level: "error",
-        text: `Пара ${index + 1} (${title(a)} ↔ ${title(b)}): посадите за модемы хотя бы одного студента`,
+        text: `${word} ${index + 1} (${names}): посадите за модемы хотя бы одного студента`,
       })
       return
     }
@@ -166,7 +278,7 @@ export function summarize(
       const student = students.find((item) => item.id === Number(studentId))
       issues.push({
         level: "error",
-        text: `${title(modemId)} (${student?.full_name ?? "студент"}) не в паре — соедините модем с другим`,
+        text: `${title(modemId)} (${student?.full_name ?? "студент"}) не ${member} — соедините модем с другим`,
       })
     }
   }
@@ -180,28 +292,33 @@ export function summarize(
   if (!wiring.links.length) {
     issues.push({
       level: "error",
-      text: "Соедините модемы в пары: потяните от точки справа у модема к другому модему",
+      text: `Соедините модемы ${size > 2 ? "в группы" : "в пары"}: потяните от точки справа у модема к другому модему`,
     })
   }
   return { pairs, issues }
 }
 
 /**
- * Схема из прошлого запуска: только те модемы и студенты, что есть сейчас. Если в прошлый раз
- * были роли, первым в паре встаёт центр DAMA или станция № 1 Р-448ТН.
+ * Схема из прошлого запуска: только те модемы и студенты, что есть сейчас. Модемы встают на места
+ * своих ролей. Если роли в прошлый раз были от другого занятия, первым в паре встаёт центр DAMA
+ * или станция № 1 Р-448ТН.
  */
 export function fromLayout(
   layout: Schemas["LabModemLayoutOut"],
   modemIds: number[],
   studentIds: number[],
+  roles?: PairRoles,
 ): Wiring {
+  const rank = (role: ModemRole | null | undefined) =>
+    role && roles?.includes(role) ? roles.indexOf(role) : isFirst(role) ? 0 : 1
   let wiring = EMPTY_WIRING
   for (const pair of layout.pairs) {
-    const [a, b] = [...pair.modems].sort(
-      (x, y) => Number(isFirst(y.role)) - Number(isFirst(x.role)),
+    const ordered = [...pair.modems].sort((x, y) => rank(x.role) - rank(y.role))
+    if (ordered.length < 2 || !ordered.every((slot) => modemIds.includes(slot.modem_id))) continue
+    wiring = addGroup(
+      wiring,
+      ordered.map((slot) => slot.modem_id),
     )
-    if (!a || !b || !modemIds.includes(a.modem_id) || !modemIds.includes(b.modem_id)) continue
-    wiring = link(wiring, a.modem_id, b.modem_id)
     for (const slot of pair.modems) {
       if (slot.student_id != null && studentIds.includes(slot.student_id)) {
         wiring = assign(wiring, slot.student_id, slot.modem_id)

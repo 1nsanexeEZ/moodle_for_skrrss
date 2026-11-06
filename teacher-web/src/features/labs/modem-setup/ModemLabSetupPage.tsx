@@ -71,16 +71,33 @@ import {
 import { ModemNode, StudentNode, type ModemNodeType, type StudentNodeType } from "./nodes"
 import { RoleBadge } from "./RoleBadge"
 import {
+  RM2_FIELD_TITLES,
+  RM2_ROLE_FIELDS,
+  RM2_ROLE_TITLES,
+  RM2_ROLES,
+  isRm2FieldValid,
+  rm2Issues,
+  setRm2Field,
+  toRm2Assignment,
+  toRm2Form,
+  type Rm2Field,
+  type Rm2Form,
+  type Rm2Role,
+} from "./rm2Assignment"
+import {
   EMPTY_WIRING,
-  PAIR_ROLES,
+  ROLE_TITLES,
   assign,
   fromLayout,
+  groupSize,
   link,
   linkInOrder,
   linkOf,
+  moveToPlace,
   roleOf,
   seatInOrder,
-  studentOf,
+  seatMates,
+  seatedStudent,
   summarize,
   swapRoles,
   unassign,
@@ -127,6 +144,7 @@ const ROLES_HINT: Partial<Record<LabTopology, string>> = {
   dama: " В каждой паре выберите центр (DAMA hub) и станцию (DAMA station) справа в «Парах».",
   r448tn:
     " В каждой паре выберите станцию № 1 и станцию № 2 справа в «Парах» — по номеру станции студент берёт частоты и адреса из задания.",
+  p2mp: " Соединяйте модемы группы по одному от любого её модема. Роль каждого модема выбирается справа в «Группах».",
 }
 
 const STUDENT_X = 0
@@ -143,7 +161,7 @@ function parseNodeId(id: string): { kind: "student" | "modem"; id: number } {
 }
 
 // Режимы профиля, которые студенты настраивают в лабораторных СКРРСС (Р-448ТН — тоже SCPC modem).
-const LAB_MODES = new Set(["SCPC modem", "DAMA hub", "DAMA station"])
+const LAB_MODES = new Set(["SCPC modem", "DAMA hub", "DAMA inroute", "DAMA station"])
 
 /**
  * Модем не сброшен после прошлой группы: запущен профиль SCPC или DAMA, заведены маршруты SVLAN
@@ -235,23 +253,86 @@ function FrequencyPlanPicker({
   )
 }
 
+/** План группы РМ № 2: выбор плана подставляет значения, их можно поправить руками. */
+function Rm2PlanPicker({
+  planNumbers,
+  value,
+  form,
+  groupNumber,
+  onPlanChange,
+  onFieldChange,
+}: {
+  planNumbers: number[]
+  value: number
+  form: Rm2Form
+  groupNumber: number
+  onPlanChange: (plan: number) => void
+  onFieldChange: (role: Rm2Role, field: Rm2Field, value: string) => void
+}) {
+  return (
+    <span className="mt-1.5 block rounded-lg bg-card/70 px-2 py-1.5">
+      <label className="flex items-center justify-between gap-2">
+        <span className="font-medium">Частотный план и адреса</span>
+        <select
+          aria-label={`План группы ${groupNumber}`}
+          value={value}
+          onChange={(event) => onPlanChange(Number(event.target.value))}
+          className="h-7 rounded-md border bg-background px-1.5 text-xs font-semibold"
+        >
+          {planNumbers.map((number) => (
+            <option key={number} value={number}>
+              № {number}
+            </option>
+          ))}
+        </select>
+      </label>
+      {RM2_ROLES.map((role) => (
+        <span key={role} className="mt-1.5 block">
+          <span className="block text-[11px] font-medium">{RM2_ROLE_TITLES[role]}</span>
+          <span className="mt-0.5 grid grid-cols-2 gap-x-1.5 gap-y-1 text-[11px] text-muted-foreground">
+            {RM2_ROLE_FIELDS[role].map((field) => (
+              <label key={field} className="block min-w-0">
+                <span className="block">{RM2_FIELD_TITLES[field]}</span>
+                <input
+                  aria-label={`Группа ${groupNumber}, ${RM2_ROLE_TITLES[role]}, ${RM2_FIELD_TITLES[field]}`}
+                  aria-invalid={!isRm2FieldValid(field, form[role][field])}
+                  inputMode={field === "ip_address" ? "decimal" : "numeric"}
+                  value={form[role][field] ?? ""}
+                  onChange={(event) => onFieldChange(role, field, event.target.value)}
+                  className="h-6 w-full min-w-0 rounded border bg-background px-1 text-[11px] text-foreground tabular-nums outline-none focus-visible:ring-1 focus-visible:ring-ring aria-invalid:border-destructive aria-invalid:text-destructive"
+                />
+              </label>
+            ))}
+          </span>
+        </span>
+      ))}
+    </span>
+  )
+}
+
 export function ModemLabSetupPage() {
   const { labKey } = useParams()
   const navigate = useNavigate()
   const { resolvedTheme } = useTheme()
   const { data: catalog, isPending: catalogPending } = useLabCatalog()
   const lab = catalog?.find((item) => item.key === labKey)
-  // Роли по месту в паре: DAMA — центр (DAMA hub) и станция (DAMA station),
-  // Р-448ТН — станции № 1 и № 2. У scpc ролей нет.
-  const roles = lab?.topology ? PAIR_ROLES[lab.topology] : undefined
+  // Роли по месту в паре или группе — из каталога: DAMA — центр (DAMA hub) и станция (DAMA station),
+  // Р-448ТН — станции № 1 и № 2, РМ № 2 — четыре роли группы. У scpc ролей нет.
+  const roles = lab?.modem_roles.length ? lab.modem_roles : undefined
+  // РМ № 2: не пара, а группа из нескольких модемов.
+  const size = groupSize(roles)
+  const isGroup = size > 2
+  const pairWord = isGroup ? "Группа" : "Пара"
   const isDama = lab?.topology === "dama"
   // Р-448ТН: частоты и адреса станций заданы заданием, среду связи выбирать не нужно.
   const fixedPlan = lab?.topology === "r448tn"
+  // Занятие-заготовка: схему собрать можно, запустить нельзя.
+  const planned = lab?.integration_status === "planned"
   const { data: groups } = useGroups()
   const [groupId, setGroupId] = useState<number>()
   const { data: students } = useLabGroupStudents(groupId, labKey)
   const { data: modems, isPending: modemsPending } = useModems()
-  const layout = useModemLayout(groupId)
+  const layout = useModemLayout(groupId, labKey)
   const startLab = useStartLab()
   const queryClient = useQueryClient()
 
@@ -263,15 +344,25 @@ export function ModemLabSetupPage() {
   const [plans, setPlans] = useState<Record<string, number>>({})
   // РМ № 1: значения пары, если преподаватель их менял; иначе — из пула по плану.
   const [forms, setForms] = useState<Record<string, AssignmentForm>>({})
+  // РМ № 2: то же для группы, значения у неё свои.
+  const [rm2Forms, setRm2Forms] = useState<Record<string, Rm2Form>>({})
   const frequencyPlans = useMemo(() => lab?.frequency_plans ?? [], [lab])
+  const rm2Plans = useMemo(() => lab?.rm2_plans ?? [], [lab])
   const planOf = (index: number, a: number, b: number) =>
-    plans[pairKey(a, b)] ?? (index % Math.max(frequencyPlans.length, 1)) + 1
+    plans[pairKey(a, b)] ?? (index % Math.max(frequencyPlans.length, rm2Plans.length, 1)) + 1
   const formOf = (index: number, a: number, b: number): AssignmentForm | undefined => {
     const saved = forms[pairKey(a, b)]
     if (saved) return saved
     const plan = planOf(index, a, b)
     const pool = frequencyPlans.find((item) => item.number === plan) ?? frequencyPlans[0]
     return pool && toForm(pool)
+  }
+  const rm2FormOf = (index: number, a: number, b: number): Rm2Form | undefined => {
+    const saved = rm2Forms[pairKey(a, b)]
+    if (saved) return saved
+    const plan = planOf(index, a, b)
+    const pool = rm2Plans.find((item) => item.number === plan) ?? rm2Plans[0]
+    return pool && toRm2Form(pool)
   }
   const [nodes, setNodes, onNodesChange] = useNodesState<AppNode>([])
   const [flow, setFlow] = useState<ReactFlowInstance<AppNode, Edge>>()
@@ -285,18 +376,21 @@ export function ModemLabSetupPage() {
   const studentIds = useMemo(() => studentList.map((student) => student.id), [studentList])
 
   function applyLayout(data: ModemLayout, rosterIds: number[]) {
-    setWiring(fromLayout(data, modemIds, rosterIds))
+    setWiring(fromLayout(data, modemIds, rosterIds, roles))
     const saved: Record<string, number> = {}
     const savedForms: Record<string, AssignmentForm> = {}
+    const savedRm2Forms: Record<string, Rm2Form> = {}
     for (const pair of data.pairs) {
       const [a, b] = pair.modems
       if (!a || !b) continue
       const key = pairKey(a.modem_id, b.modem_id)
       if (pair.frequency_plan) saved[key] = pair.frequency_plan
       if (pair.assignment) savedForms[key] = toForm(pair.assignment)
+      if (pair.rm2_assignment) savedRm2Forms[key] = toRm2Form(pair.rm2_assignment)
     }
     setPlans(saved)
     setForms(savedForms)
+    setRm2Forms(savedRm2Forms)
     // Спутник со своим сдвигом подходит под «свой сдвиг»: у него translation не задан.
     const mode =
       LINK_MODES.find(
@@ -315,10 +409,11 @@ export function ModemLabSetupPage() {
     setWiring(EMPTY_WIRING)
     setPlans({})
     setForms({})
+    setRm2Forms({})
     if (id === undefined) return
     try {
       const [data, roster] = await Promise.all([
-        queryClient.fetchQuery(modemLayoutQuery(id)),
+        queryClient.fetchQuery(modemLayoutQuery(id, labKey)),
         queryClient.fetchQuery(groupStudentsQuery(id, labKey)),
       ])
       if (data.pairs.length)
@@ -333,12 +428,11 @@ export function ModemLabSetupPage() {
 
   const pairLabels = useMemo(() => {
     const labels = new Map<number, string>()
-    wiring.links.forEach(([a, b], index) => {
-      labels.set(a, `Пара ${index + 1}`)
-      labels.set(b, `Пара ${index + 1}`)
+    wiring.links.forEach((group, index) => {
+      for (const modem of group) labels.set(modem, `${pairWord} ${index + 1}`)
     })
     return labels
-  }, [wiring.links])
+  }, [wiring.links, pairWord])
 
   // Узлы: данные пересобираются, позиции после перетаскивания сохраняются.
   useEffect(() => {
@@ -354,7 +448,12 @@ export function ModemLabSetupPage() {
           data: {
             name: student.full_name,
             admitted: student.admitted,
-            seat: seat !== undefined ? modemList.find((m) => m.id === seat)?.title : undefined,
+            seat:
+              seat !== undefined
+                ? seatMates(wiring, seat, roles)
+                    .map((id) => modemList.find((m) => m.id === id)?.title)
+                    .join("», «")
+                : undefined,
           },
         }
       })
@@ -389,22 +488,25 @@ export function ModemLabSetupPage() {
       style: { stroke: "var(--primary)", strokeWidth: 2 },
       markerEnd: { type: MarkerType.ArrowClosed, color: "var(--primary)" },
     }))
-    const pairs: Edge[] = wiring.links.map(([a, b], index) => ({
-      id: `l-${a}-${b}`,
-      source: `m-${a}`,
-      sourceHandle: "link",
-      target: `m-${b}`,
-      targetHandle: "link",
-      type: "smoothstep",
-      animated: true,
-      label: `Пара ${index + 1}`,
-      labelBgPadding: [6, 3],
-      labelBgBorderRadius: 6,
-      labelStyle: { fontSize: 11, fontWeight: 600 },
-      style: { stroke: "var(--success)", strokeWidth: 2.5 },
-    }))
+    // В группе связи идут звездой от первого модема, подпись одна на группу.
+    const pairs: Edge[] = wiring.links.flatMap(([first, ...others], index) =>
+      others.map((other, position) => ({
+        id: `l-${first}-${other}`,
+        source: `m-${first}`,
+        sourceHandle: "link",
+        target: `m-${other}`,
+        targetHandle: "link",
+        type: "smoothstep",
+        animated: true,
+        label: position === 0 ? `${pairWord} ${index + 1}` : undefined,
+        labelBgPadding: [6, 3] as [number, number],
+        labelBgBorderRadius: 6,
+        labelStyle: { fontSize: 11, fontWeight: 600 },
+        style: { stroke: "var(--success)", strokeWidth: 2.5 },
+      })),
+    )
     return [...seats, ...pairs]
-  }, [wiring])
+  }, [wiring, pairWord])
 
   const isValidConnection = useCallback<IsValidConnection>((connection) => {
     if (!connection.source || !connection.target || connection.source === connection.target) {
@@ -414,17 +516,20 @@ export function ModemLabSetupPage() {
     return kinds.includes("modem") // студент со студентом не соединяется
   }, [])
 
-  const onConnect = useCallback((connection: Connection) => {
-    const source = parseNodeId(connection.source)
-    const target = parseNodeId(connection.target)
-    if (source.kind === "modem" && target.kind === "modem") {
-      setWiring((current) => link(current, source.id, target.id))
-    } else if (source.kind !== target.kind) {
-      const student = source.kind === "student" ? source : target
-      const modem = source.kind === "modem" ? source : target
-      setWiring((current) => assign(current, student.id, modem.id))
-    }
-  }, [])
+  const onConnect = useCallback(
+    (connection: Connection) => {
+      const source = parseNodeId(connection.source)
+      const target = parseNodeId(connection.target)
+      if (source.kind === "modem" && target.kind === "modem") {
+        setWiring((current) => link(current, source.id, target.id, size))
+      } else if (source.kind !== target.kind) {
+        const student = source.kind === "student" ? source : target
+        const modem = source.kind === "modem" ? source : target
+        setWiring((current) => assign(current, student.id, modem.id, roles))
+      }
+    },
+    [size, roles],
+  )
 
   const removeEdge = useCallback((id: string) => {
     const [kind, first, second] = id.split("-")
@@ -456,10 +561,11 @@ export function ModemLabSetupPage() {
       ),
     [wiring, modemList, studentList, roles],
   )
-  // Р-448ТН: отправляем настройки связи по умолчанию — проверки идут по частотам задания.
-  const mode = fixedPlan
-    ? LINK_MODES[0]
-    : (LINK_MODES.find((item) => item.value === linkMode) ?? LINK_MODES[0])
+  // Р-448ТН и РМ № 2: отправляем настройки связи по умолчанию — проверки идут по значениям задания.
+  const mode =
+    fixedPlan || isGroup
+      ? LINK_MODES[0]
+      : (LINK_MODES.find((item) => item.value === linkMode) ?? LINK_MODES[0])
   const translation = mode.value === "custom" ? Number(customShift) : (mode.translation ?? 0)
   const shiftInvalid = !Number.isInteger(translation) || translation < 0 || translation > 20_000_000
   // Модемы пар, которые не сбросили после прошлой группы: начать можно, но только осознанно.
@@ -483,7 +589,18 @@ export function ModemLabSetupPage() {
         firstPlan.station1.tx_khz + firstPlan.station2.rx_khz,
       )
     : []
-  const issues = [...summary.issues, ...planIssues]
+  // РМ № 2: то же для групп.
+  const firstRm2Plan = rm2Plans[0]
+  const rm2PlanIssues = firstRm2Plan
+    ? rm2Issues(
+        wiring.links.flatMap(([a, b], index) => {
+          const form = rm2FormOf(index, a, b)
+          return form ? [{ group: index + 1, form }] : []
+        }),
+        firstRm2Plan.hub.tx_khz + firstRm2Plan.station1.rx_khz,
+      )
+    : []
+  const issues = [...summary.issues, ...planIssues, ...rm2PlanIssues]
   const errors = issues.filter((issue) => issue.level === "error")
 
   function start() {
@@ -497,10 +614,12 @@ export function ModemLabSetupPage() {
         modem_pairs: summary.pairs.map((pair, index) => {
           const [a, b] = wiring.links[index] ?? [0, 0]
           const form = formOf(index, a, b)
+          const rm2Form = rm2FormOf(index, a, b)
           return {
             ...pair,
-            frequency_plan: frequencyPlans.length ? planOf(index, a, b) : null,
+            frequency_plan: frequencyPlans.length || rm2Plans.length ? planOf(index, a, b) : null,
             assignment: form ? toAssignment(form) : null,
+            rm2_assignment: rm2Form ? toRm2Assignment(rm2Form) : null,
           }
         }),
         link: { medium: mode.medium, translation_khz: translation },
@@ -523,9 +642,9 @@ export function ModemLabSetupPage() {
     <>
       <PageHeader
         back={{ to: "/labs", label: "К практическим занятиям" }}
-        title="Схема пары"
+        title={isGroup ? "Схема группы" : "Схема пары"}
         tag={<DisciplineTag discipline={lab.discipline} />}
-        description={`${lab.title}. Протяните связь от студента к модему, за которым он сидит, а затем соедините модемы в пары — точкой справа у модема.${ROLES_HINT[lab.topology ?? "scpc"] ?? ""}`}
+        description={`${lab.title}. Протяните связь от студента к модему, за которым он сидит, а затем соедините модемы ${isGroup ? `в группу из ${size}` : "в пары"} — точкой справа у модема.${ROLES_HINT[lab.topology ?? "scpc"] ?? ""}`}
       />
 
       {!modemList.length ? (
@@ -569,16 +688,16 @@ export function ModemLabSetupPage() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => setWiring((current) => linkInOrder(current, modemIds))}
+                onClick={() => setWiring((current) => linkInOrder(current, modemIds, size))}
               >
                 <Link2 />
-                Модемы попарно
+                {isGroup ? `Модемы группами по ${size}` : "Модемы попарно"}
               </Button>
               <Button
                 variant="outline"
                 size="sm"
                 disabled={!studentList.length || !wiring.links.length}
-                onClick={() => setWiring((current) => seatInOrder(current, studentIds))}
+                onClick={() => setWiring((current) => seatInOrder(current, studentIds, roles))}
               >
                 <Users />
                 Рассадить по списку
@@ -628,13 +747,19 @@ export function ModemLabSetupPage() {
                   поправить в паре справа. Среду связи выбирать не нужно: сервер сверяет настройки
                   модема с заданием для его номера станции.
                 </p>
+              ) : isGroup ? (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Частоты, адреса и SVLAN подставляются из плана, их можно поправить в группе
+                  справа. Среду связи выбирать не нужно: сервер сверяет настройки модема с заданием
+                  для его роли. Один курсант ведёт центр и inroute, другой — обе станции.
+                </p>
               ) : (
                 <p className="mt-1 text-xs text-muted-foreground">
                   От этого зависит, как сравниваются частоты передачи одного модема и приёма
                   другого.
                 </p>
               )}
-              {!fixedPlan && (
+              {!fixedPlan && !isGroup && (
                 <div className="mt-3 space-y-2">
                   {LINK_MODES.map((mode) => (
                     <label key={mode.value} className="flex items-start gap-2 text-sm">
@@ -668,22 +793,32 @@ export function ModemLabSetupPage() {
 
             <section className="rounded-2xl bg-card p-4 shadow-card">
               <h2 className="text-sm font-semibold">
-                Пары {summary.pairs.length ? `· ${summary.pairs.length}` : ""}
+                {isGroup ? "Группы" : "Пары"}{" "}
+                {summary.pairs.length ? `· ${summary.pairs.length}` : ""}
               </h2>
               {summary.pairs.length ? (
                 <ol className="mt-3 space-y-2">
-                  {wiring.links.map(([a, b], index) => {
-                    const seats = [a, b].map((modemId) => ({
+                  {wiring.links.map((group, index) => {
+                    const [a, b] = group
+                    const seats = group.map((modemId) => ({
                       modem: modemList.find((item) => item.id === modemId),
-                      student: studentList.find((item) => item.id === studentOf(wiring, modemId)),
+                      student: studentList.find(
+                        (item) => item.id === seatedStudent(wiring, modemId, roles),
+                      ),
                     }))
-                    if (seats.every((seat) => !seat.student)) return null
+                    if (group.length !== size || seats.every((seat) => !seat.student)) return null
                     const form = formOf(index, a, b)
+                    const rm2Form = rm2FormOf(index, a, b)
                     return (
-                      <li key={`${a}-${b}`} className="rounded-xl bg-muted/40 px-3 py-2 text-xs">
+                      <li
+                        key={group.join("-")}
+                        className="rounded-xl bg-muted/40 px-3 py-2 text-xs"
+                      >
                         <span className="flex items-center justify-between gap-2">
-                          <span className="font-semibold">Пара {index + 1}</span>
-                          {roles && (
+                          <span className="font-semibold">
+                            {pairWord} {index + 1}
+                          </span>
+                          {roles && !isGroup && (
                             <Button
                               variant="ghost"
                               size="sm"
@@ -715,15 +850,53 @@ export function ModemLabSetupPage() {
                             }
                           />
                         )}
+                        {rm2Form && (
+                          <Rm2PlanPicker
+                            planNumbers={rm2Plans.map((item) => item.number)}
+                            value={planOf(index, a, b)}
+                            form={rm2Form}
+                            groupNumber={index + 1}
+                            onPlanChange={(plan) => {
+                              const key = pairKey(a, b)
+                              setPlans((current) => ({ ...current, [key]: plan }))
+                              // Новый план подставляет свои значения вместо прежних правок.
+                              setRm2Forms(({ [key]: _dropped, ...rest }) => rest)
+                            }}
+                            onFieldChange={(role, field, value) =>
+                              setRm2Forms((current) => ({
+                                ...current,
+                                [pairKey(a, b)]: setRm2Field(rm2Form, role, field, value),
+                              }))
+                            }
+                          />
+                        )}
                         {seats.map(({ modem, student }, position) => (
                           // Название модема — целиком, студент — строкой ниже: так ничего не обрезается.
                           <span key={modem?.id} className="mt-1.5 flex items-start gap-2">
-                            {roles && (
-                              <RoleBadge
-                                role={roles[position]}
-                                className="min-w-16 shrink-0 text-center"
-                              />
-                            )}
+                            {roles &&
+                              (isGroup && modem ? (
+                                <select
+                                  aria-label={`Роль модема «${modem.title}»`}
+                                  value={position}
+                                  onChange={(event) => {
+                                    // Читаем сразу: к обновлению состояния React вернёт старое значение.
+                                    const place = Number(event.target.value)
+                                    setWiring((current) => moveToPlace(current, modem.id, place))
+                                  }}
+                                  className="h-6 shrink-0 rounded-md border bg-background px-1 text-[11px] font-semibold"
+                                >
+                                  {roles.map((role, place) => (
+                                    <option key={role} value={place}>
+                                      {ROLE_TITLES[role]}
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : (
+                                <RoleBadge
+                                  role={roles[position]}
+                                  className="min-w-16 shrink-0 text-center"
+                                />
+                              ))}
                             <span className="min-w-0 flex-1">
                               <span className="block font-medium break-words">{modem?.title}</span>
                               <span className="block break-words text-muted-foreground">
@@ -745,7 +918,9 @@ export function ModemLabSetupPage() {
                   })}
                 </ol>
               ) : (
-                <p className="mt-2 text-xs text-muted-foreground">Пока ни одной готовой пары.</p>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {isGroup ? "Пока ни одной готовой группы." : "Пока ни одной готовой пары."}
+                </p>
               )}
             </section>
 
@@ -789,10 +964,20 @@ export function ModemLabSetupPage() {
               </div>
             )}
 
+            {planned && (
+              <p
+                role="status"
+                className="rounded-xl border border-warning/40 bg-warning/12 px-3 py-2.5 text-xs text-foreground"
+              >
+                Занятие в разработке: схему можно собрать, но запустить его пока нельзя.
+              </p>
+            )}
+
             <Button
               className="w-full"
               size="lg"
               disabled={
+                planned ||
                 groupId === undefined ||
                 !summary.pairs.length ||
                 errors.length > 0 ||

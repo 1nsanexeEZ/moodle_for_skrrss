@@ -82,7 +82,7 @@ class LabPairModem(CreatedAtMixin, Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     pair_id: Mapped[int] = mapped_column(ForeignKey("lab_pairs.id", ondelete="CASCADE"), index=True)
-    position: Mapped[int]  # 1 или 2: модем A и модем B
+    position: Mapped[int]  # 1 или 2: модем A и модем B; в группе РМ № 2 — места 1–4
     # Модем могут удалить из справочника — история запуска остаётся с названием.
     modem_id: Mapped[int | None] = mapped_column(
         ForeignKey("lab_modems.id", ondelete="SET NULL"), index=True
@@ -91,7 +91,7 @@ class LabPairModem(CreatedAtMixin, Base):
     student_id: Mapped[int | None] = mapped_column(
         ForeignKey("students.id", ondelete="SET NULL"), index=True
     )
-    # DAMA: hub — центр, station — станция; у SCPC роли нет.
+    # Значение schemas.labs.ModemRole; у SCPC роли нет.
     role: Mapped[str | None] = mapped_column(String(20))
     # Номер сохранённой конфигурации на момент запуска: Save config после старта его увеличит.
     baseline_sequence: Mapped[int | None]

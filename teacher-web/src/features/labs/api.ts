@@ -20,7 +20,8 @@ export const labKeys = {
   monitor: (id: number) => ["labs", "launches", "detail", id] as const,
   students: (groupId: number | undefined, labKey?: string) =>
     ["labs", "groups", groupId, "students", labKey ?? null] as const,
-  modemLayout: (groupId: number | undefined) => ["labs", "modem-layout", groupId] as const,
+  modemLayout: (groupId: number | undefined, labKey?: string) =>
+    ["labs", "modem-layout", groupId, labKey ?? null] as const,
 }
 
 export function useLabCatalog() {
@@ -119,16 +120,23 @@ export function useGradeLab(launchId: number) {
   })
 }
 
-/** Схема прошлого запуска с модемами: пары модемов и (для той же группы) студенты. */
-export function modemLayoutQuery(groupId: number) {
+/**
+ * Схема прошлого запуска с модемами: пары модемов и (для той же группы) студенты. С labKey — только
+ * от занятий с таким же размером пары: группа РМ № 2 не подходит для РМ № 1, и наоборот.
+ */
+export function modemLayoutQuery(groupId: number, labKey?: string) {
   return {
-    queryKey: labKeys.modemLayout(groupId),
+    queryKey: labKeys.modemLayout(groupId, labKey),
     queryFn: () =>
-      unwrap(api.GET("/api/labs/modem-layout", { params: { query: { group_id: groupId } } })),
+      unwrap(
+        api.GET("/api/labs/modem-layout", {
+          params: { query: { group_id: groupId, lab_key: labKey } },
+        }),
+      ),
     staleTime: 0,
   }
 }
 
-export function useModemLayout(groupId: number | undefined) {
-  return useQuery({ ...modemLayoutQuery(groupId ?? 0), enabled: groupId !== undefined })
+export function useModemLayout(groupId: number | undefined, labKey?: string) {
+  return useQuery({ ...modemLayoutQuery(groupId ?? 0, labKey), enabled: groupId !== undefined })
 }

@@ -4,7 +4,14 @@ from app.api_client import ApiClient
 from app.config import LAB_POLL_INTERVAL_MS
 from app.labs.router_client import RouterClient
 
-ROLE_TITLES = {"hub": "центр, DAMA hub", "station": "станция, DAMA station"}
+ROLE_TITLES = {
+    "hub": "центр, DAMA hub",
+    "station": "станция, DAMA station",
+    "rm2_hub": "центр, DAMA hub",
+    "rm2_inroute": "inroute, DAMA inroute",
+    "rm2_station1": "станция № 1, DAMA station",
+    "rm2_station2": "станция № 2, DAMA station",
+}
 
 
 def describe_modem_task(command: dict) -> str:

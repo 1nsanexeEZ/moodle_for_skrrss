@@ -12,7 +12,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-ROLE_TITLES = {"hub": "центр, DAMA hub", "station": "станция, DAMA station"}
+ROLE_TITLES = {
+    "hub": "центр, DAMA hub",
+    "station": "станция, DAMA station",
+    "rm2_hub": "центр, DAMA hub",
+    "rm2_inroute": "inroute, DAMA inroute",
+    "rm2_station1": "станция № 1, DAMA station",
+    "rm2_station2": "станция № 2, DAMA station",
+}
 
 PROGRESS_STYLE = """
 QProgressBar { background: #e8edf3; border: none; border-radius: 4px; max-height: 8px; }

@@ -17,9 +17,9 @@ export type StudentNodeType = Node<StudentNodeData, "student">
 
 export type ModemNodeData = {
   modem: Modem
-  /** Подпись пары, если модем уже в паре: «Пара 1». */
+  /** Подпись пары или группы, если модем уже в ней: «Пара 1». */
   pair?: string
-  /** Роль в своей паре: центр или станция DAMA, станция № 1 или № 2 Р-448ТН. */
+  /** Роль в своей паре или группе. */
   role?: ModemRole
   warning?: string
 }

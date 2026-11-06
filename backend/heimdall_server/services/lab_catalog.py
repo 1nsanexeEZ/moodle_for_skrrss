@@ -1,5 +1,7 @@
 """Каталог практических занятий (РМ): что можно запустить, для какой дисциплины и как устроена пара.
 
+У занятий с модемами team_size — сколько модемов в паре (у РМ № 2 — в группе).
+
 Всё, что различается между занятиями, задаётся здесь, а не в API и не в кабинете. В кабинете
 раздел называется «Практические занятия», в коде и API — по-прежнему labs.
 """
@@ -7,6 +9,8 @@
 from typing import Final
 
 from heimdall_server.schemas.labs import LabCatalogItem
+from heimdall_server.services.rm2_progress import ROLES as RM2_ROLES
+from heimdall_server.services.rm2_progress import TOPOLOGY as RM2_TOPOLOGY
 
 UHP_DAMA_LAB: Final = LabCatalogItem(
     key="uhp-dama-link",
@@ -60,19 +64,21 @@ R448TN_C_BAND_LAB: Final = LabCatalogItem(
     topology="r448tn",
 )
 
+# Значения задания, роли и правила проверки — в services/rm2_progress.
 RM2_LAB: Final = LabCatalogItem(
     key="rm2",
     discipline="skrrss",
-    title="РМ № 2",
+    title="РМ № 2. Точка-многоточка",
     description=(
-        "Заготовка второго практического занятия: задание, оборудование и автопроверка "
-        "появятся позже. Тест-допуск «РМ № 2: входной контроль» уже есть в разделе «Тесты»."
+        "Группа из 4 модемов: центр (DAMA hub), inroute (DAMA inroute) и две станции. Сервер сам "
+        "опрашивает модемы и считает процент выполнения по этапам."
     ),
-    equipment="Уточняется",
-    integration_status="planned",
-    team_size=2,
+    equipment="Группа из 4 модемов раздела «Модемы»",
+    integration_status="server_polling",
+    team_size=len(RM2_ROLES),
     command_action="configure_modem",
     setup="modems",
+    topology=RM2_TOPOLOGY,
 )
 
 # Первая версия UHP-лабораторной: модем опрашивало приложение студента. В каталоге её больше

@@ -8,6 +8,7 @@ from heimdall_server.disciplines import Discipline
 from heimdall_server.schemas.modems import ModemState
 from heimdall_server.schemas.students import GradeValue
 from heimdall_server.services.r448tn_progress import PairAssignment
+from heimdall_server.services.rm2_progress import Rm2Assignment
 from heimdall_server.services.scpc_progress import LinkMedium, PairProgress
 from heimdall_server.uhp.models import UhpStatus
 
@@ -22,9 +23,19 @@ LabKey = Literal[
 ]
 # Как устроена пара модемов: scpc — два равных модема «точка-точка»; dama — центр (DAMA hub)
 # и станция (DAMA station), роли выбирает преподаватель; r448tn — станции № 1 и № 2 Р-448ТН с
-# заданными в задании частотами и адресами, номер станции тоже выбирает преподаватель.
-LabTopology = Literal["scpc", "dama", "r448tn"]
-ModemRole = Literal["hub", "station", "station1", "station2"]
+# заданными в задании частотами и адресами, номер станции тоже выбирает преподаватель; p2mp — РМ № 2
+# «точка-многоточка», группа из 4 модемов (состав — services/rm2_progress.ROLES).
+LabTopology = Literal["scpc", "dama", "r448tn", "p2mp"]
+ModemRole = Literal[
+    "hub",
+    "station",
+    "station1",
+    "station2",
+    "rm2_hub",
+    "rm2_inroute",
+    "rm2_station1",
+    "rm2_station2",
+]
 # collect_observation — клиент читает устройство и шлёт отчёт; operate_station — эмулятор
 # радиостанции; configure_modem — студент настраивает модем сам, сервер опрашивает его.
 CommandAction = Literal["collect_observation", "operate_station", "configure_modem"]
@@ -64,12 +75,22 @@ class FrequencyPlanOut(PairAssignment):
     number: int
 
 
+class Rm2PlanOut(Rm2Assignment):
+    """План РМ № 2: значения из пула, которые подставляются в задание группы."""
+
+    number: int
+
+
 class LabCatalogEntryOut(LabCatalogItem):
     # Тесты-допуски: студент приступает к занятию, только сдав один из них на 3 и выше.
     # Пустой список — допуск не требуется.
     admission_tests: list[AdmissionTestOut]
     # Частотные планы на выбор (РМ № 1); у остальных занятий пусто.
     frequency_plans: list[FrequencyPlanOut]
+    # Планы РМ № 2; у остальных занятий пусто.
+    rm2_plans: list[Rm2PlanOut]
+    # Роли модемов по местам в паре или группе; пусто — модемы равны (SCPC).
+    modem_roles: list[ModemRole]
 
 
 class LabStudentOut(BaseModel):
@@ -89,25 +110,28 @@ class LabModemSlotIn(BaseModel):
 
     modem_id: int
     student_id: int | None = None
-    # Только для DAMA: центр или станция.
+    # Для занятий с ролями: центр или станция DAMA, станция Р-448ТН, роль в группе РМ № 2.
     role: ModemRole | None = None
 
 
 class LabModemPairIn(BaseModel):
-    """Подгруппа «точка-точка»: два модема, на них один или два студента."""
+    """Подгруппа: два модема «точка-точка» или группа РМ № 2, на модемах хотя бы один студент."""
 
-    modems: Annotated[list[LabModemSlotIn], Field(min_length=2, max_length=2)]
+    # Точный размер проверяет сервер по каталогу (team_size), как и у LabPairIn.
+    modems: Annotated[list[LabModemSlotIn], Field(min_length=2, max_length=8)]
     # РМ № 1: частотный план пары; None — по номеру пары. Верхнюю границу проверяет сервер.
     frequency_plan: Annotated[int, Field(ge=1)] | None = None
     # РМ № 1: частоты и адреса пары; None — значения её частотного плана из пула.
     assignment: PairAssignment | None = None
+    # РМ № 2: частоты и адреса группы; None — значения её плана из пула.
+    rm2_assignment: Rm2Assignment | None = None
 
     @model_validator(mode="after")
     def _valid_pair(self) -> "LabModemPairIn":
-        first, second = self.modems
-        if first.modem_id == second.modem_id:
-            raise ValueError("В паре должны быть два разных модема")
-        if first.student_id is None and second.student_id is None:
+        modem_ids = [slot.modem_id for slot in self.modems]
+        if len(modem_ids) != len(set(modem_ids)):
+            raise ValueError("В паре должны быть разные модемы")
+        if all(slot.student_id is None for slot in self.modems):
             raise ValueError("На модемах пары должен работать хотя бы один студент")
         return self
 
@@ -218,7 +242,7 @@ class LabMemberOut(BaseModel):
 class LabPairModemOut(BaseModel):
     """Модем пары на дашборде: кто на нём работает и его текущее состояние."""
 
-    position: int  # 1 — модем A, 2 — модем B
+    position: int  # 1 — модем A, 2 — модем B; в группе РМ № 2 — места 1–4
     modem_id: int | None  # None — модем удалён из справочника
     title: str
     address: str | None
@@ -241,6 +265,7 @@ class LabPairOut(BaseModel):
     # РМ № 1: частотный план пары, её частоты и адреса; plan_edited — преподаватель менял значения.
     frequency_plan: int | None = None
     assignment: PairAssignment | None = None
+    rm2_assignment: Rm2Assignment | None = None
     plan_edited: bool = False
     # Только для лабораторных с модемами.
     modems: list[LabPairModemOut] = []
@@ -304,7 +329,7 @@ class LabCommandModemOut(BaseModel):
     web_url: str | None  # None — модем удалили из справочника
     student_name: StudentName | None
     is_yours: bool  # за этим модемом сидит сам студент (или модем ведёт он один)
-    role: ModemRole | None = None  # DAMA: центр или станция
+    role: ModemRole | None = None  # роль модема, если у занятия они есть
 
 
 class LabTaskParam(BaseModel):
@@ -370,6 +395,7 @@ class LabLayoutPairOut(BaseModel):
     modems: list[LabModemSlotIn]
     frequency_plan: int | None = None
     assignment: PairAssignment | None = None
+    rm2_assignment: Rm2Assignment | None = None
 
 
 class LabModemLayoutOut(BaseModel):

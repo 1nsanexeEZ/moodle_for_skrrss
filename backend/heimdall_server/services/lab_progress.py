@@ -2,9 +2,9 @@
 
 Вызывается после каждого круга опроса модемов и при запуске лабораторной. Снимки модемов
 берутся из справочника (их уже прочитал services/modem_poller), правила этапов — из
-services/scpc_progress, dama_progress и r448tn_progress. У пары хранится текущий процент,
-лучший за запуск, время первого 100 % и время, когда каждый этап впервые оказался выполнен
-целиком.
+services/scpc_progress, dama_progress, r448tn_progress и rm2_progress. У пары хранится текущий
+процент, лучший за запуск, время первого 100 % и время, когда каждый этап впервые оказался
+выполнен целиком.
 
 На общей среде (шина ПЧ, спутник) модемы слышат друг друга, поэтому в расчёт идут несущие всех
 модемов справочника, а не только модемов пары.
@@ -31,6 +31,13 @@ from heimdall_server.services.r448tn_progress import (
     evaluate_r448tn,
     pair_assignment,
 )
+from heimdall_server.services.rm2_progress import TOPOLOGY as RM2_TOPOLOGY
+from heimdall_server.services.rm2_progress import (
+    evaluate_rm2,
+    group_assignment,
+    modems_in_group,
+)
+from heimdall_server.services.rm2_progress import roles_of as rm2_roles_of
 from heimdall_server.services.scpc_progress import (
     Carrier,
     Link,
@@ -128,8 +135,11 @@ R448TN_SIDES = {"station1": "a", "station2": "b"}
 
 
 def slot_roles(slots: Sequence[LabPairModem], topology: str | None) -> dict[int, str]:
-    """Роль модема пары по позиции: a/b у SCPC и Р-448ТН, hub/station у DAMA (как владельцы
-    проверок)."""
+    """Роль модема пары по позиции: a/b у SCPC и Р-448ТН, hub/station у DAMA, роли группы у РМ № 2
+    (как владельцы проверок)."""
+    if topology == RM2_TOPOLOGY:
+        roles = rm2_roles_of([slot.role for slot in slots])
+        return {slot.position: role.key for slot, role in zip(slots, roles, strict=True)}
     if topology == "dama":
         # Центр — модем с ролью hub; если роли нет (старый запуск) — первый в паре.
         hub = next((slot for slot in slots if slot.role == "hub"), slots[0])
@@ -175,10 +185,15 @@ def update_pair(
     topology: str | None = "scpc",
 ) -> None:
     slots = sorted(pair.modems, key=lambda slot: slot.position)
-    if len(slots) != 2:
+    if len(slots) != modems_in_group(topology):
         return
     roles = slot_roles(slots, topology)
-    if topology == "dama":
+    if topology == RM2_TOPOLOGY:
+        progress = evaluate_rm2(
+            {roles[slot.position]: _slot_view(slot, settings, now) for slot in slots},
+            group_assignment(pair.frequency_plan, pair.assignment),
+        )
+    elif topology == "dama":
         hub = next(slot for slot in slots if roles[slot.position] == "hub")
         station = next(slot for slot in slots if slot is not hub)
         progress = evaluate_dama(
@@ -201,7 +216,8 @@ def update_pair(
     pair.stage = progress.stage
     pair.last_report_at = now
     for member in pair.members:
-        # Модем без студента ведёт напарник: в такой паре студент один, модем — его.
+        # Модем без студента ведёт напарник: в паре студент один, модем — его; в группе РМ № 2
+        # такой модем идёт в зачёт каждому её студенту.
         own = {roles[s.position] for s in slots if s.student_id in (member.student_id, None)}
         member.progress_percent = member_percent(progress, own)
         member.best_percent = max(member.best_percent or 0, member.progress_percent)
