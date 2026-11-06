@@ -31,6 +31,7 @@ from heimdall_server.schemas.labs import (
     LabLinkSettings,
     LabMemberOut,
     LabModemLayoutOut,
+    LabModemPairIn,
     LabModemSlotIn,
     LabPairModemOut,
     LabPairOut,
@@ -58,8 +59,10 @@ from heimdall_server.services.lab_stages import (
 from heimdall_server.services.modem_poller import modem_base_url, modem_state
 from heimdall_server.services.r448tn_progress import (
     FREQUENCY_PLANS,
+    PairAssignment,
     default_frequency_plan,
-    station_plan,
+    pair_assignment,
+    pool_assignment,
 )
 from heimdall_server.services.scpc_progress import Link, PairProgress
 from heimdall_server.services.students import by_full_name
@@ -73,19 +76,17 @@ def _link_out(link: Link) -> LabLinkSettings:
 
 
 def _frequency_plans() -> list[FrequencyPlanOut]:
-    plans = []
-    for number in range(1, FREQUENCY_PLANS + 1):
-        one, two = station_plan(1, number), station_plan(2, number)
-        plans.append(
-            FrequencyPlanOut(
-                number=number,
-                station1_rx_khz=one.rx_khz,
-                station1_tx_khz=one.tx_khz,
-                station2_rx_khz=two.rx_khz,
-                station2_tx_khz=two.tx_khz,
-            )
-        )
-    return plans
+    return [
+        FrequencyPlanOut(number=number, **pool_assignment(number).model_dump())
+        for number in range(1, FREQUENCY_PLANS + 1)
+    ]
+
+
+def _pair_assignment(pair: LabPair) -> PairAssignment | None:
+    """Задание пары РМ № 1; у остальных занятий плана нет."""
+    if pair.frequency_plan is None:
+        return None
+    return pair_assignment(pair.frequency_plan, pair.assignment)
 
 
 @router.get("/catalog", response_model=list[LabCatalogEntryOut])
@@ -322,6 +323,11 @@ async def _load_launch(db: DbSession, launch_id: int, settings: Settings) -> Lab
                 last_report_at=pair.last_report_at,
                 observation_count=observations.get(pair.id, 0),
                 frequency_plan=pair.frequency_plan,
+                assignment=_pair_assignment(pair),
+                plan_edited=(
+                    pair.frequency_plan is not None
+                    and _pair_assignment(pair) != pool_assignment(pair.frequency_plan)
+                ),
                 members=[
                     LabMemberOut(
                         student_id=member.student_id,
@@ -453,10 +459,18 @@ async def _modem_pairs(db: DbSession, body: LabLaunchCreate, lab: LabCatalogItem
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, f"Частотный план — от 1 до {FREQUENCY_PLANS}"
         )
+
+    def plan_of(position: int, pair: LabModemPairIn) -> int:
+        return pair.frequency_plan or default_frequency_plan(position)
+
     return [
         LabPair(
             position=position,
-            frequency_plan=(pair.frequency_plan or default_frequency_plan(position))
+            frequency_plan=plan_of(position, pair) if with_plans else None,
+            # Хранится целиком: задание запуска не меняется, даже если потом поменяется пул.
+            assignment=(pair.assignment or pool_assignment(plan_of(position, pair))).model_dump(
+                mode="json"
+            )
             if with_plans
             else None,
             status="waiting",
@@ -560,7 +574,13 @@ async def last_modem_layout(group_id: int, db: DbSession) -> LabModemLayoutOut:
             if slot.modem_id is not None
         ]
         if len(slots) == 2 and slots[0].modem_id != slots[1].modem_id:
-            pairs.append(LabLayoutPairOut(modems=slots, frequency_plan=pair.frequency_plan))
+            pairs.append(
+                LabLayoutPairOut(
+                    modems=slots,
+                    frequency_plan=pair.frequency_plan,
+                    assignment=_pair_assignment(pair),
+                )
+            )
     return LabModemLayoutOut(
         source_launch_id=launch.id,
         same_group=same_group,

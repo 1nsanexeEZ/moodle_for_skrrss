@@ -27,7 +27,7 @@ import {
   Users,
 } from "lucide-react"
 import { useQueryClient } from "@tanstack/react-query"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router"
 import { toast } from "sonner"
 
@@ -54,6 +54,20 @@ import {
   useStartLab,
   type ModemLayout,
 } from "../api"
+import {
+  FIELD_ORDER,
+  FIELD_TITLES,
+  STATION_KEYS,
+  STATION_TITLES,
+  assignmentIssues,
+  isFieldValid,
+  setField,
+  toAssignment,
+  toForm,
+  type AssignmentForm,
+  type StationField,
+  type StationKey,
+} from "./assignment"
 import { ModemNode, StudentNode, type ModemNodeType, type StudentNodeType } from "./nodes"
 import { RoleBadge } from "./RoleBadge"
 import {
@@ -162,23 +176,22 @@ type FrequencyPlan = NonNullable<
   ReturnType<typeof useLabCatalog>["data"]
 >[number]["frequency_plans"][number]
 
-function mhz(khz: number) {
-  return (khz / 1000).toLocaleString("ru-RU", { minimumFractionDigits: 3 })
-}
-
-/** Выбор частотного плана пары РМ № 1 и частоты станций по нему. */
+/** Частотный план пары РМ № 1: выбор плана подставляет значения, их можно поправить руками. */
 function FrequencyPlanPicker({
   plans,
   value,
+  form,
   pairNumber,
-  onChange,
+  onPlanChange,
+  onFieldChange,
 }: {
   plans: FrequencyPlan[]
   value: number
+  form: AssignmentForm
   pairNumber: number
-  onChange: (plan: number) => void
+  onPlanChange: (plan: number) => void
+  onFieldChange: (station: StationKey, field: StationField, value: string) => void
 }) {
-  const plan = plans.find((item) => item.number === value) ?? plans[0]
   return (
     <span className="mt-1.5 block rounded-lg bg-card/70 px-2 py-1.5">
       <label className="flex items-center justify-between gap-2">
@@ -186,7 +199,7 @@ function FrequencyPlanPicker({
         <select
           aria-label={`Частотный план пары ${pairNumber}`}
           value={value}
-          onChange={(event) => onChange(Number(event.target.value))}
+          onChange={(event) => onPlanChange(Number(event.target.value))}
           className="h-7 rounded-md border bg-background px-1.5 text-xs font-semibold"
         >
           {plans.map((item) => (
@@ -196,19 +209,28 @@ function FrequencyPlanPicker({
           ))}
         </select>
       </label>
-      {plan && (
-        <span className="mt-1 grid grid-cols-[auto_1fr_1fr] gap-x-2 text-[11px] text-muted-foreground tabular-nums">
-          <span />
-          <span>TX, МГц</span>
-          <span>RX, МГц</span>
-          <span>Ст. 1</span>
-          <span>{mhz(plan.station1_tx_khz)}</span>
-          <span>{mhz(plan.station1_rx_khz)}</span>
-          <span>Ст. 2</span>
-          <span>{mhz(plan.station2_tx_khz)}</span>
-          <span>{mhz(plan.station2_rx_khz)}</span>
-        </span>
-      )}
+      <span className="mt-1 grid grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-1.5 gap-y-1 text-[11px] text-muted-foreground">
+        <span />
+        {STATION_KEYS.map((station) => (
+          <span key={station}>{STATION_TITLES[station]}</span>
+        ))}
+        {FIELD_ORDER.map((field) => (
+          <Fragment key={field}>
+            <span className="whitespace-nowrap">{FIELD_TITLES[field]}</span>
+            {STATION_KEYS.map((station) => (
+              <input
+                key={station}
+                aria-label={`Пара ${pairNumber}, ${STATION_TITLES[station]}, ${FIELD_TITLES[field]}`}
+                aria-invalid={!isFieldValid(field, form[station][field])}
+                inputMode={field.endsWith("address") ? "decimal" : "numeric"}
+                value={form[station][field]}
+                onChange={(event) => onFieldChange(station, field, event.target.value)}
+                className="h-6 w-full min-w-0 rounded border bg-background px-1 text-[11px] text-foreground tabular-nums outline-none focus-visible:ring-1 focus-visible:ring-ring aria-invalid:border-destructive aria-invalid:text-destructive"
+              />
+            ))}
+          </Fragment>
+        ))}
+      </span>
     </span>
   )
 }
@@ -239,9 +261,18 @@ export function ModemLabSetupPage() {
   const [confirmStart, setConfirmStart] = useState(false)
   // РМ № 1: частотный план пары, если преподаватель выбрал не план по умолчанию.
   const [plans, setPlans] = useState<Record<string, number>>({})
+  // РМ № 1: значения пары, если преподаватель их менял; иначе — из пула по плану.
+  const [forms, setForms] = useState<Record<string, AssignmentForm>>({})
   const frequencyPlans = useMemo(() => lab?.frequency_plans ?? [], [lab])
   const planOf = (index: number, a: number, b: number) =>
     plans[pairKey(a, b)] ?? (index % Math.max(frequencyPlans.length, 1)) + 1
+  const formOf = (index: number, a: number, b: number): AssignmentForm | undefined => {
+    const saved = forms[pairKey(a, b)]
+    if (saved) return saved
+    const plan = planOf(index, a, b)
+    const pool = frequencyPlans.find((item) => item.number === plan) ?? frequencyPlans[0]
+    return pool && toForm(pool)
+  }
   const [nodes, setNodes, onNodesChange] = useNodesState<AppNode>([])
   const [flow, setFlow] = useState<ReactFlowInstance<AppNode, Edge>>()
 
@@ -256,12 +287,16 @@ export function ModemLabSetupPage() {
   function applyLayout(data: ModemLayout, rosterIds: number[]) {
     setWiring(fromLayout(data, modemIds, rosterIds))
     const saved: Record<string, number> = {}
+    const savedForms: Record<string, AssignmentForm> = {}
     for (const pair of data.pairs) {
       const [a, b] = pair.modems
-      if (a && b && pair.frequency_plan)
-        saved[pairKey(a.modem_id, b.modem_id)] = pair.frequency_plan
+      if (!a || !b) continue
+      const key = pairKey(a.modem_id, b.modem_id)
+      if (pair.frequency_plan) saved[key] = pair.frequency_plan
+      if (pair.assignment) savedForms[key] = toForm(pair.assignment)
     }
     setPlans(saved)
+    setForms(savedForms)
     // Спутник со своим сдвигом подходит под «свой сдвиг»: у него translation не задан.
     const mode =
       LINK_MODES.find(
@@ -279,6 +314,7 @@ export function ModemLabSetupPage() {
     setGroupId(id)
     setWiring(EMPTY_WIRING)
     setPlans({})
+    setForms({})
     if (id === undefined) return
     try {
       const [data, roster] = await Promise.all([
@@ -420,7 +456,6 @@ export function ModemLabSetupPage() {
       ),
     [wiring, modemList, studentList, roles],
   )
-  const errors = summary.issues.filter((issue) => issue.level === "error")
   // Р-448ТН: отправляем настройки связи по умолчанию — проверки идут по частотам задания.
   const mode = fixedPlan
     ? LINK_MODES[0]
@@ -437,22 +472,19 @@ export function ModemLabSetupPage() {
     (student) => student.admitted === false && assignedIds.has(student.id),
   )
   const notAdmittedNames = notAdmitted.map((student) => student.full_name).join(", ")
-  // Пары на одном частотном плане на общем сумматоре мешают друг другу.
-  const planIssues = frequencyPlans.length
-    ? Object.entries(
-        wiring.links.reduce<Record<number, number[]>>((byPlan, [a, b], index) => {
-          const plan = planOf(index, a, b)
-          byPlan[plan] = [...(byPlan[plan] ?? []), index + 1]
-          return byPlan
-        }, {}),
+  // РМ № 1: ошибки ввода, несущие пары, которые не сходятся, и пары, мешающие друг другу.
+  const firstPlan = frequencyPlans[0]
+  const planIssues = firstPlan
+    ? assignmentIssues(
+        wiring.links.flatMap(([a, b], index) => {
+          const form = formOf(index, a, b)
+          return form ? [{ pair: index + 1, form }] : []
+        }),
+        firstPlan.station1.tx_khz + firstPlan.station2.rx_khz,
       )
-        .filter(([, pairs]) => pairs.length > 1)
-        .map(([plan, pairs]) => ({
-          level: "warning" as const,
-          text: `Пары ${pairs.join(", ")} на одном частотном плане № ${plan}: если они на общем сумматоре, несущие будут мешать друг другу`,
-        }))
     : []
   const issues = [...summary.issues, ...planIssues]
+  const errors = issues.filter((issue) => issue.level === "error")
 
   function start() {
     if (!lab || groupId === undefined) return
@@ -464,7 +496,12 @@ export function ModemLabSetupPage() {
         // Пары без ошибок идут в том же порядке, что и связи схемы: план — по связи.
         modem_pairs: summary.pairs.map((pair, index) => {
           const [a, b] = wiring.links[index] ?? [0, 0]
-          return { ...pair, frequency_plan: frequencyPlans.length ? planOf(index, a, b) : null }
+          const form = formOf(index, a, b)
+          return {
+            ...pair,
+            frequency_plan: frequencyPlans.length ? planOf(index, a, b) : null,
+            assignment: form ? toAssignment(form) : null,
+          }
         }),
         link: { medium: mode.medium, translation_khz: translation },
         allow_without_admission: notAdmitted.length > 0,
@@ -587,9 +624,9 @@ export function ModemLabSetupPage() {
               <h2 className="text-sm font-semibold">Как связаны модемы</h2>
               {fixedPlan ? (
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Частоты приёма и передачи, адреса и SVLAN каждой станции заданы заданием —
-                  выбирать среду связи не нужно. Сервер сверяет настройки модема с заданием для его
-                  номера станции.
+                  Частоты, адреса и SVLAN станций подставляются из частотного плана, их можно
+                  поправить в паре справа. Среду связи выбирать не нужно: сервер сверяет настройки
+                  модема с заданием для его номера станции.
                 </p>
               ) : (
                 <p className="mt-1 text-xs text-muted-foreground">
@@ -641,6 +678,7 @@ export function ModemLabSetupPage() {
                       student: studentList.find((item) => item.id === studentOf(wiring, modemId)),
                     }))
                     if (seats.every((seat) => !seat.student)) return null
+                    const form = formOf(index, a, b)
                     return (
                       <li key={`${a}-${b}`} className="rounded-xl bg-muted/40 px-3 py-2 text-xs">
                         <span className="flex items-center justify-between gap-2">
@@ -657,13 +695,23 @@ export function ModemLabSetupPage() {
                             </Button>
                           )}
                         </span>
-                        {frequencyPlans.length > 0 && (
+                        {form && (
                           <FrequencyPlanPicker
                             plans={frequencyPlans}
                             value={planOf(index, a, b)}
+                            form={form}
                             pairNumber={index + 1}
-                            onChange={(plan) =>
-                              setPlans((current) => ({ ...current, [pairKey(a, b)]: plan }))
+                            onPlanChange={(plan) => {
+                              const key = pairKey(a, b)
+                              setPlans((current) => ({ ...current, [key]: plan }))
+                              // Новый план подставляет свои значения вместо прежних правок.
+                              setForms(({ [key]: _dropped, ...rest }) => rest)
+                            }}
+                            onFieldChange={(station, field, value) =>
+                              setForms((current) => ({
+                                ...current,
+                                [pairKey(a, b)]: setField(form, station, field, value),
+                              }))
                             }
                           />
                         )}

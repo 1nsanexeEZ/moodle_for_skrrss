@@ -566,20 +566,34 @@ async def test_r448tn_frequency_plan_per_pair(
     assert [plan["number"] for plan in plans] == [1, 2, 3, 4, 5, 6]
     assert plans[0] == {
         "number": 1,
-        "station1_rx_khz": 3_789_366,
-        "station1_tx_khz": 6_111_762,
-        "station2_rx_khz": 3_788_238,
-        "station2_tx_khz": 6_110_634,
+        "station1": {
+            "rx_khz": 3_789_366,
+            "tx_khz": 6_111_762,
+            "ip_address": "192.168.29.1",
+            "svlan": 29,
+            "pc_address": "192.168.29.229",
+        },
+        "station2": {
+            "rx_khz": 3_788_238,
+            "tx_khz": 6_110_634,
+            "ip_address": "192.168.34.1",
+            "svlan": 34,
+            "pc_address": "192.168.34.234",
+        },
     }
-    assert plans[1]["station1_tx_khz"] == 6_114_762 and plans[1]["station2_rx_khz"] == 3_785_238
+    assert plans[1]["station1"]["tx_khz"] == 6_114_762
+    assert plans[1]["station2"]["rx_khz"] == 3_785_238
+    assert plans[1]["station1"]["ip_address"] == "192.168.7.1"
 
-    def body(plans: tuple[int | None, int | None]) -> dict:
+    def body(plans: tuple[int | None, int | None], assignment: dict | None = None) -> dict:
         return {
             "lab_key": "r448tn-c-band",
             "group_id": group_id,
             "modem_pairs": [
                 {
                     "frequency_plan": plan,
+                    # Правки преподавателя — у первой пары.
+                    "assignment": assignment if i == 0 else None,
                     "modems": [
                         {
                             "modem_id": modem_ids[2 * i],
@@ -600,10 +614,52 @@ async def test_r448tn_frequency_plan_per_pair(
     assert (
         await teacher_client.post("/api/labs/launches", json=body((7, None)))
     ).status_code == 400
-    response = await teacher_client.post("/api/labs/launches", json=body((3, None)))
+    # Ручной ввод проверяется: ПК не в сети своего модема.
+    bad = {key: value for key, value in plans[0].items() if key != "number"}
+    bad = {**bad, "station1": {**bad["station1"], "pc_address": "192.168.99.5"}}
+    assert (
+        await teacher_client.post("/api/labs/launches", json=body((3, None), bad))
+    ).status_code == 422
+
+    edited = {key: value for key, value in plans[2].items() if key != "number"}
+    edited = {
+        **edited,
+        "station1": {
+            **edited["station1"],
+            "tx_khz": 6_111_178,
+            "ip_address": "192.168.8.1",
+            "svlan": 8,
+            "pc_address": "192.168.8.208",
+        },
+    }
+    response = await teacher_client.post("/api/labs/launches", json=body((3, None), edited))
     assert response.status_code == 201, response.text
+    pairs = response.json()["pairs"]
     # Свой план у первой пары, вторая — по номеру.
-    assert [pair["frequency_plan"] for pair in response.json()["pairs"]] == [3, 2]
+    assert [pair["frequency_plan"] for pair in pairs] == [3, 2]
+    # Значения первой пары — как ввёл преподаватель, у второй подставлены из пула.
+    assert pairs[0]["assignment"]["station1"]["ip_address"] == "192.168.8.1"
+    assert pairs[0]["plan_edited"] is True
+    assert pairs[1]["assignment"]["station1"]["ip_address"] == "192.168.7.1"
+    assert pairs[1]["plan_edited"] is False
+    layout = (
+        await teacher_client.get("/api/labs/modem-layout", params={"group_id": group_id})
+    ).json()
+    assert layout["pairs"][0]["assignment"]["station1"]["tx_khz"] == 6_111_178
+
+    # Студент видит значения, заданные его паре, и проверка идёт по ним.
+    headers = await _student_headers(client, students[0])
+    command = (await client.get("/api/student/labs/command", headers=headers)).json()
+    assert "частотный план" not in command["task"]["goal"]
+    (section,) = command["task"]["sections"]
+    values = {p["name"]: p["value"] for p in section["params"]}
+    assert values["Частота передачи (TX)"] == "6 111 178 кГц"
+    assert values["IP address модема"] == "192.168.8.1 /24"
+    assert values["ПК курсанта"] == "192.168.8.208 /24, шлюз 192.168.8.1"
+    routing = next(s for s in pairs[0]["progress"]["stages"] if s["key"] == "routing")
+    titles = {item["key"]: item["title"] for item in routing["items"]}
+    assert "192.168.8.1" in titles["ip_a"]
+    assert "192.168.8.0" in titles["txmap_b"]
 
     headers = await _student_headers(client, students[3])
     command = (await client.get("/api/student/labs/command", headers=headers)).json()

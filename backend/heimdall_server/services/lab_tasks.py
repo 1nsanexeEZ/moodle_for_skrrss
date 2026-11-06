@@ -13,9 +13,9 @@
 Правила, по которым сервер засчитывает настройку, — services/scpc_progress и dama_progress:
 задание с ними согласовано (зазор между частотами пары больше Carrier search bw + полосы).
 
-У Р-448ТН (С-диапазон, без КА) частоты и адреса не зависят от пары: их задал преподаватель для
-станций № 1 и № 2 (services/r448tn_progress.STATIONS), названия полей — как на UHP-20X 3.5
-(tests/fixtures/r448tn_c_station*).
+У Р-448ТН (С-диапазон, без КА) частоты и адреса станций № 1 и № 2 берутся из задания пары: пул по
+частотному плану, значения правит преподаватель (services/r448tn_progress.PairAssignment), названия
+полей — как на UHP-20X 3.5 (tests/fixtures/r448tn_c_station*).
 """
 
 from collections.abc import Sequence
@@ -341,9 +341,11 @@ def station_numbers(modems: Sequence[TaskModem]) -> list[int]:
     return numbers if sorted(numbers) == [1, 2] else [1, 2]
 
 
-def _r448tn_section(modem: TaskModem, number: int, frequency_plan: int) -> LabTaskSection:
-    station = r448tn.station_plan(number, frequency_plan)
-    other = r448tn.station_plan(3 - number, frequency_plan)
+def _r448tn_section(
+    modem: TaskModem, number: int, assignment: r448tn.PairAssignment
+) -> LabTaskSection:
+    station = r448tn.station_plan(number, assignment)
+    other = r448tn.station_plan(3 - number, assignment)
     prefix = r448tn.PREFIX
     return LabTaskSection(
         title=f"Модем «{modem.title}» — станция № {number}",
@@ -452,6 +454,7 @@ def build_task(
     modems: Sequence[TaskModem],
     link: Link,
     frequency_plan: int | None = None,
+    assignment: r448tn.PairAssignment | None = None,
 ) -> LabTaskOut | None:
     """Задание для студента: разделы только по его модемам. `modems` — модемы пары по порядку."""
     if topology not in ("scpc", "dama", "r448tn") or len(modems) != 2:
@@ -460,17 +463,22 @@ def build_task(
         numbers = station_numbers(modems)
         by_number = dict(zip(numbers, modems, strict=True))
         plan_number = frequency_plan or 1
+        pool = r448tn.pool_assignment(plan_number)
+        assigned = assignment or pool
+        # Значения, исправленные преподавателем, уже не план № N — номер только запутает.
+        title = f"Пара {position}" + (
+            f", частотный план № {plan_number}" if assigned == pool else ""
+        )
         return LabTaskOut(
             goal=(
-                f"Пара {position}, частотный план № {plan_number}: настроить Р-448ТН в "
-                "С-диапазоне без КА — станции № 1 "
+                f"{title}: настроить Р-448ТН в С-диапазоне без КА — станции № 1 "
                 f"«{by_number[1].title}» и № 2 «{by_number[2].title}» соединены кабелем через "
                 "сумматор. Настройте модем своей станции: Site setup, профиль SCPC modem, IP "
                 "routing, затем подберите уровень передачи по C/N у корреспондента. Делайте "
                 "шаги по порядку, после каждого — Apply."
             ),
             sections=[
-                _r448tn_section(modem, number, plan_number)
+                _r448tn_section(modem, number, assigned)
                 for number, modem in sorted(by_number.items())
                 if modem.is_yours
             ],

@@ -23,9 +23,14 @@ from heimdall_server.services.modem_checks import (
     ProgressItem,
     member_percent,
 )
-from heimdall_server.services.r448tn_progress import STAGES, evaluate_r448tn
+from heimdall_server.services.r448tn_progress import (
+    STAGES,
+    PairAssignment,
+    evaluate_r448tn,
+    pool_assignment,
+)
 from heimdall_server.uhp.client import UhpClient
-from heimdall_server.uhp.models import UhpConfig, UhpStatus
+from heimdall_server.uhp.models import UhpConfig, UhpRoute, UhpStatus
 
 FIXTURES = Path(__file__).parent / "fixtures"
 AS_IS_FAILED = {"cn_a", "cn_b"}
@@ -305,17 +310,130 @@ def test_frequency_plans_shift_both_carriers() -> None:
         FREQUENCY_PLAN_STEP_KHZ,
         STATIONS,
         default_frequency_plan,
+        pool_assignment,
         station_plan,
     )
 
-    assert station_plan(1) == STATIONS[1] and station_plan(2, 1) == STATIONS[2]
-    two = station_plan(1, 2)
+    # План № 1 — исходное задание целиком, с адресами и SVLAN.
+    assert station_plan(1) == STATIONS[1]
+    assert station_plan(2, pool_assignment(1)) == STATIONS[2]
+    two = station_plan(1, pool_assignment(2))
     assert two.tx_khz == STATIONS[1].tx_khz + FREQUENCY_PLAN_STEP_KHZ
     assert two.rx_khz == STATIONS[1].rx_khz - FREQUENCY_PLAN_STEP_KHZ
-    assert two.ip_address == STATIONS[1].ip_address
-    # Передача станции № 1 и приём станции № 2 — одна и та же несущая на ПЧ в любом плане.
+    subnets = set()
     for plan in range(1, 7):
-        one, other = station_plan(1, plan), station_plan(2, plan)
+        pool = pool_assignment(plan)
+        one, other = station_plan(1, pool), station_plan(2, pool)
+        # Передача станции № 1 и приём станции № 2 — одна и та же несущая на ПЧ в любом плане.
         assert one.tx_khz - 4_750_000 == 5_150_000 - other.rx_khz
         assert other.tx_khz - 4_750_000 == 5_150_000 - one.rx_khz
+        # TX map станции ведёт в сеть корреспондента, его SVLAN станция принимает.
+        assert one.tx_map_network == other.ip_address.removesuffix(".1") + ".0"
+        assert other.tx_map_network == one.ip_address.removesuffix(".1") + ".0"
+        assert one.svlan_rx == other.tx_map_svlan and other.svlan_rx == one.tx_map_svlan
+        subnets |= {one.tx_map_network, other.tx_map_network}
+    # На общем коммутаторе у рабочих мест разные сети.
+    assert len(subnets) == 12
     assert [default_frequency_plan(n) for n in (1, 2, 6, 7)] == [1, 2, 6, 1]
+
+
+# Снимок модемов 10.215.17.101 и .102 от 2026-11-06: связь поднята, но не по плану № 1.
+LIVE_AS_SET = {
+    "a": ("192.168.8.1", "192.168.7.0", 8, 7, 3_789_650, 6_111_178),
+    "b": ("192.168.7.1", "192.168.8.0", 7, 8, 3_788_822, 6_110_350),
+}
+
+
+def _with_routes(
+    m: ModemView, ip: str, tx_map: str, tx_svlan: int, rx_svlan: int, rx_khz: int, tx_khz: int
+) -> ModemView:
+    """Как на живых модемах: заводские адреса не мешают, маска через пробел."""
+    assert m.config is not None
+    common = {"vlan": None, "title": "", "priority": None, "destination": None}
+    routes = [
+        UhpRoute(kind="ip_address", type_code="A", network=network, svlan=None, **common)
+        for network in ("192.168.222.222 /29", "10.0.0.185 /24", f"{ip} /24")
+    ]
+    routes += [
+        UhpRoute(kind="tx_map", type_code="M", network=f"{tx_map} /24", svlan=tx_svlan, **common),
+        UhpRoute(
+            kind="svlan_rx", type_code="V", network=f"Svlan-{rx_svlan}", svlan=rx_svlan, **common
+        ),
+    ]
+    view = _view(m.title, m.status, m.config.model_copy(update={"routes": routes}))
+    assert view.profile is not None and view.profile.tx is not None
+    rx = view.profile.rx.model_copy(update={"frequency_khz": rx_khz})
+    tx = view.profile.tx.model_copy(update={"frequency_khz": tx_khz})
+    return with_profile(view, rx=rx, tx=tx)
+
+
+def _assignment(*live: tuple) -> PairAssignment:
+    def station(ip: str, _map: str, svlan: int, _rx: int, rx_khz: int, tx_khz: int) -> dict:
+        return {
+            "rx_khz": rx_khz,
+            "tx_khz": tx_khz,
+            "ip_address": ip,
+            "svlan": svlan,
+            "pc_address": ip.removesuffix(".1") + ".200",
+        }
+
+    return PairAssignment(station1=station(*live[0]), station2=station(*live[1]))
+
+
+async def test_link_state_off_task_when_stations_agree_but_differ_from_assignment() -> None:
+    s1, s2 = await real_pair()
+    one, two = fixed(s1), fixed(s2)
+    one = _with_routes(one, *LIVE_AS_SET["a"])
+    two = _with_routes(two, *LIVE_AS_SET["b"])
+
+    progress = evaluate_r448tn(one, two)
+    assert progress.link_up
+    assert progress.link_state == "off_task"
+    assert all_items(progress)["ip_a"].ok is False
+
+    # Те же значения, заданные преподавателем для этой пары, — уже связь по заданию.
+    assigned = evaluate_r448tn(one, two, _assignment(LIVE_AS_SET["a"], LIVE_AS_SET["b"]))
+    assert assigned.link_state == "task"
+    assert all_items(assigned)["ip_a"].ok and all_items(assigned)["txmap_b"].ok
+    assert all_items(assigned)["svlanrx_a"].ok and all_items(assigned)["rx_b"].ok
+
+
+async def test_link_state_carrier_when_routing_does_not_meet() -> None:
+    s1, s2 = await real_pair()
+    wrong_svlan = (*LIVE_AS_SET["b"][:3], 99, *LIVE_AS_SET["b"][4:])
+    progress = evaluate_r448tn(
+        _with_routes(fixed(s1), *LIVE_AS_SET["a"]), _with_routes(fixed(s2), *wrong_svlan)
+    )
+    assert progress.link_up and progress.link_state == "carrier"
+
+
+async def test_link_state_none_without_link() -> None:
+    s1, s2 = await real_pair()
+    assert evaluate_r448tn(s1, s2).link_state == "task"
+    assert s2.status is not None
+    down = s2.status.demodulator.model_copy(update={"is_up": False})
+    silent = _view(s2.title, s2.status.model_copy(update={"demodulator": down}), s2.config)
+    progress = evaluate_r448tn(s1, silent)
+    assert not progress.link_up and progress.link_state is None
+
+
+@pytest.mark.parametrize(
+    ("patch", "message"),
+    [
+        ({"pc_address": "192.168.99.5"}, "не в сети модема"),
+        ({"pc_address": "192.168.29.1"}, "один адрес"),
+        ({"ip_address": "192.168.29.0"}, "адрес сети"),
+        ({"ip_address": "999.1.1.1"}, "Неверный IP"),
+    ],
+)
+def test_assignment_rejects_bad_addresses(patch: dict, message: str) -> None:
+    good = pool_assignment(1).model_dump()
+    with pytest.raises(ValueError, match=message):
+        PairAssignment(**{**good, "station1": {**good["station1"], **patch}})
+
+
+def test_assignment_rejects_one_network_for_both_stations() -> None:
+    good = pool_assignment(1).model_dump()
+    same = {**good["station2"], "ip_address": "192.168.29.2", "pc_address": "192.168.29.3"}
+    with pytest.raises(ValueError, match="одна сеть"):
+        PairAssignment(station1=good["station1"], station2=same)

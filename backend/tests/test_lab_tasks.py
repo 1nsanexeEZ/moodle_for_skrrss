@@ -113,7 +113,7 @@ def test_r448tn_station1_and_alone_without_roles():
     """Без ролей станции идут по порядку; один студент на оба модема получает обе секции."""
     a = TaskModem("A", None, is_yours=True, serial_number=None)
     b = TaskModem("B", None, is_yours=True, serial_number=None)
-    task = build_task("r448tn", 3, [a, b], BUS)
+    task = build_task("r448tn", 3, [a, b], BUS)  # без плана — значения плана № 1 из пула
     assert task is not None
     first, second = task.sections
     assert first.title == "Модем «A» — станция № 1"

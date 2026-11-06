@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator, model
 from heimdall_server.disciplines import Discipline
 from heimdall_server.schemas.modems import ModemState
 from heimdall_server.schemas.students import GradeValue
+from heimdall_server.services.r448tn_progress import PairAssignment
 from heimdall_server.services.scpc_progress import LinkMedium, PairProgress
 from heimdall_server.uhp.models import UhpStatus
 
@@ -57,14 +58,10 @@ class AdmissionTestOut(BaseModel):
     status: Literal["draft", "published", "archived"]
 
 
-class FrequencyPlanOut(BaseModel):
-    """Частотный план РМ № 1: частоты профиля обеих станций, кГц (RF)."""
+class FrequencyPlanOut(PairAssignment):
+    """Частотный план РМ № 1: значения из пула, которые подставляются в задание пары."""
 
     number: int
-    station1_rx_khz: int
-    station1_tx_khz: int
-    station2_rx_khz: int
-    station2_tx_khz: int
 
 
 class LabCatalogEntryOut(LabCatalogItem):
@@ -102,6 +99,8 @@ class LabModemPairIn(BaseModel):
     modems: Annotated[list[LabModemSlotIn], Field(min_length=2, max_length=2)]
     # РМ № 1: частотный план пары; None — по номеру пары. Верхнюю границу проверяет сервер.
     frequency_plan: Annotated[int, Field(ge=1)] | None = None
+    # РМ № 1: частоты и адреса пары; None — значения её частотного плана из пула.
+    assignment: PairAssignment | None = None
 
     @model_validator(mode="after")
     def _valid_pair(self) -> "LabModemPairIn":
@@ -239,8 +238,10 @@ class LabPairOut(BaseModel):
     last_report_at: datetime | None
     observation_count: int
     members: list[LabMemberOut]
-    # РМ № 1: частотный план пары.
+    # РМ № 1: частотный план пары, её частоты и адреса; plan_edited — преподаватель менял значения.
     frequency_plan: int | None = None
+    assignment: PairAssignment | None = None
+    plan_edited: bool = False
     # Только для лабораторных с модемами.
     modems: list[LabPairModemOut] = []
     progress_percent: int = 0
@@ -368,6 +369,7 @@ class LabLayoutPairOut(BaseModel):
     # Без проверки «хотя бы один студент»: для другой группы студентов в раскладке нет.
     modems: list[LabModemSlotIn]
     frequency_plan: int | None = None
+    assignment: PairAssignment | None = None
 
 
 class LabModemLayoutOut(BaseModel):

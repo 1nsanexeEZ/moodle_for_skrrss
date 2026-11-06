@@ -23,6 +23,7 @@ from heimdall_server.services.lab_catalog import LABS_BY_KEY
 from heimdall_server.services.lab_progress import launch_link
 from heimdall_server.services.lab_tasks import TaskModem, build_task
 from heimdall_server.services.modem_poller import modem_base_url
+from heimdall_server.services.r448tn_progress import pair_assignment
 
 router = APIRouter(prefix="/student/labs", tags=["Приложение студента: практические занятия"])
 
@@ -70,6 +71,7 @@ async def _modem_task(
         ],
         launch_link(launch),
         pair.frequency_plan,
+        pair_assignment(pair.frequency_plan, pair.assignment),
     )
     progress = pair.progress or {}
     return LabCommandOut(

@@ -12,7 +12,7 @@ import {
   TriangleAlert,
   Trophy,
 } from "lucide-react"
-import { useState } from "react"
+import { Fragment, useState } from "react"
 
 import { GradeBadge } from "@/components/GradeBadge"
 import { Badge } from "@/components/ui/badge"
@@ -27,6 +27,7 @@ import { RoleBadge } from "./modem-setup/RoleBadge"
 type Pair = LabLaunch["pairs"][number]
 type Stage = Schemas["ProgressStage"]
 type PairModem = Schemas["LabPairModemOut"]
+type PairAssignment = Schemas["PairAssignment"]
 
 const timeFormat = new Intl.DateTimeFormat("ru-RU", { hour: "2-digit", minute: "2-digit" })
 
@@ -71,6 +72,7 @@ export function ModemLabBoard({ launch }: { launch: LabLaunch }) {
     ? Math.round(pairs.reduce((sum, pair) => sum + pair.progress_percent, 0) / pairs.length)
     : 0
   const linked = pairs.filter((pair) => pair.progress?.link_up).length
+  const offTask = pairs.filter((pair) => pair.progress?.link_state === "off_task").length
   const completed = pairs.filter((pair) => pair.completed_at).length
   const modems = pairs.flatMap((pair) => pair.modems)
   const online = modems.filter((modem) => modem.state === "online").length
@@ -83,9 +85,9 @@ export function ModemLabBoard({ launch }: { launch: LabLaunch }) {
         <Tile icon={Gauge} label="Средний прогресс" value={`${average} %`} />
         <Tile
           icon={Radio}
-          label="Связь поднята"
+          label={offTask ? `Связь поднята · не по заданию: ${offTask}` : "Связь поднята"}
           value={`${linked} из ${pairs.length}`}
-          className="text-primary"
+          className={offTask ? "text-warning" : "text-primary"}
         />
         <Tile
           icon={Trophy}
@@ -130,10 +132,77 @@ export function ModemLabBoard({ launch }: { launch: LabLaunch }) {
   )
 }
 
+/** Связь пары РМ № 1 относительно задания: зелёная — по заданию, жёлтая — рабочая, но не по нему. */
+function LinkStateBadge({ state }: { state: Schemas["PairProgress"]["link_state"] }) {
+  if (state === "task") {
+    return (
+      <Badge
+        className="bg-success/12 text-success ring-1 ring-success/25 ring-inset"
+        variant="secondary"
+        title="Несущие приняты, частоты и IP routing совпадают с заданием пары"
+      >
+        <Radio />
+        Линк по заданию
+      </Badge>
+    )
+  }
+  if (state === "off_task") {
+    return (
+      <Badge
+        className="bg-warning/12 text-foreground ring-1 ring-warning/30 ring-inset"
+        variant="secondary"
+        title="Несущие приняты, IP routing станций сходится, но значения другие — см. «Что проверено»"
+      >
+        <Radio className="text-warning" />
+        Линк не по заданию
+      </Badge>
+    )
+  }
+  if (state === "carrier") {
+    return (
+      <Badge
+        variant="secondary"
+        title="Демодуляторы приняли несущие, но TX map и SVLAN станций между собой не сходятся"
+      >
+        <Radio />
+        Несущие приняты, IP не сходится
+      </Badge>
+    )
+  }
+  return null
+}
+
+/** Частоты и адреса, заданные паре: их сверяет сервер и видит курсант. */
+function AssignmentTable({ assignment }: { assignment: PairAssignment }) {
+  const stations = [assignment.station1, assignment.station2]
+  const rows: [string, (station: PairAssignment["station1"]) => string][] = [
+    ["TX, кГц", (station) => station.tx_khz.toLocaleString("ru-RU")],
+    ["RX, кГц", (station) => station.rx_khz.toLocaleString("ru-RU")],
+    ["IP модема", (station) => `${station.ip_address} /24`],
+    ["SVLAN", (station) => String(station.svlan)],
+  ]
+  return (
+    <dl className="mt-3 grid grid-cols-[auto_1fr_1fr] gap-x-3 gap-y-0.5 rounded-lg bg-muted/40 px-3 py-2 text-[11px] tabular-nums">
+      <span />
+      <span className="font-medium text-muted-foreground">Станция № 1</span>
+      <span className="font-medium text-muted-foreground">Станция № 2</span>
+      {rows.map(([title, value]) => (
+        <Fragment key={title}>
+          <dt className="whitespace-nowrap text-muted-foreground">{title}</dt>
+          {stations.map((station, index) => (
+            <dd key={index}>{value(station)}</dd>
+          ))}
+        </Fragment>
+      ))}
+    </dl>
+  )
+}
+
 function PairCard({ pair, startedAt }: { pair: Pair; startedAt: string }) {
   const [open, setOpen] = useState(false)
   const progress = pair.progress
   const percent = pair.progress_percent
+  const offTask = progress?.link_state === "off_task"
 
   return (
     <article className="flex flex-col rounded-2xl bg-card shadow-card">
@@ -145,10 +214,15 @@ function PairCard({ pair, startedAt }: { pair: Pair; startedAt: string }) {
                 Пара {pair.position}
                 {pair.frequency_plan != null && (
                   <span
-                    title="Частотный план пары: частоты станций в задании курсантов"
+                    title={
+                      pair.plan_edited
+                        ? "Значения плана изменены преподавателем для этой пары"
+                        : "Частотный план пары: частоты и адреса станций в задании курсантов"
+                    }
                     className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 align-middle text-[11px] font-semibold text-primary"
                   >
                     план № {pair.frequency_plan}
+                    {pair.plan_edited && ", изменён"}
                   </span>
                 )}
               </h3>
@@ -161,6 +235,7 @@ function PairCard({ pair, startedAt }: { pair: Pair; startedAt: string }) {
                   Выполнено за {sinceStart(startedAt, pair.completed_at)}
                 </Badge>
               )}
+              <LinkStateBadge state={progress?.link_state} />
               {isJammed(pair) && (
                 <Badge
                   className="bg-warning/12 text-foreground ring-1 ring-warning/30 ring-inset"
@@ -231,7 +306,7 @@ function PairCard({ pair, startedAt }: { pair: Pair; startedAt: string }) {
                 title={`${stage.title}: ${stage.passed} из ${stage.total}`}
                 className={cn(
                   "h-1.5 flex-1 rounded-full",
-                  stage.passed === stage.total
+                  stage.passed === stage.total && !(offTask && stage.key === "link")
                     ? "bg-success"
                     : stage.passed > 0
                       ? "bg-warning"
@@ -241,6 +316,8 @@ function PairCard({ pair, startedAt }: { pair: Pair; startedAt: string }) {
             ))}
           </ol>
         )}
+
+        {pair.assignment && <AssignmentTable assignment={pair.assignment} />}
       </div>
 
       <div className="grid grid-cols-2 gap-px border-t bg-border">
@@ -248,6 +325,7 @@ function PairCard({ pair, startedAt }: { pair: Pair; startedAt: string }) {
           <ModemTile
             key={modem.position}
             modem={modem}
+            offTask={offTask}
             grade={pair.members.find((member) => member.student_id === modem.student_id)?.grade}
           />
         ))}
@@ -267,7 +345,12 @@ function PairCard({ pair, startedAt }: { pair: Pair; startedAt: string }) {
           {open && (
             <div className="space-y-4 px-5 pb-5">
               {progress.stages.map((stage) => (
-                <StageDetails key={stage.key} stage={stage} startedAt={startedAt} />
+                <StageDetails
+                  key={stage.key}
+                  stage={stage}
+                  startedAt={startedAt}
+                  offTask={offTask && stage.key === "link"}
+                />
               ))}
             </div>
           )}
@@ -277,18 +360,36 @@ function PairCard({ pair, startedAt }: { pair: Pair; startedAt: string }) {
   )
 }
 
-function StageDetails({ stage, startedAt }: { stage: Stage; startedAt: string }) {
+function StageDetails({
+  stage,
+  startedAt,
+  offTask,
+}: {
+  stage: Stage
+  startedAt: string
+  offTask: boolean
+}) {
   const done = stage.passed === stage.total
   return (
     <section>
       <div className="flex items-baseline justify-between gap-2">
-        <h4 className={cn("text-sm font-medium", done && "text-success")}>{stage.title}</h4>
+        <h4
+          className={cn("text-sm font-medium", done && (offTask ? "text-warning" : "text-success"))}
+        >
+          {stage.title}
+        </h4>
         <span className="shrink-0 text-[11px] text-muted-foreground">
           {stage.reached_at
             ? `${done ? "" : "было "}выполнено через ${sinceStart(startedAt, stage.reached_at)} · ${timeFormat.format(new Date(stage.reached_at))}`
             : `${stage.weight} %`}
         </span>
       </div>
+      {offTask && (
+        <p className="mt-1 text-xs text-muted-foreground">
+          Связь работает, но значения не из задания пары: что отличается — в проверках профиля и IP
+          routing.
+        </p>
+      )}
       <ul className="mt-1.5 space-y-1">
         {stage.items.map((item) => {
           const Icon = item.ok
@@ -304,7 +405,9 @@ function StageDetails({ stage, startedAt }: { stage: Stage; startedAt: string })
                 className={cn(
                   "mt-px size-3.5 shrink-0",
                   item.ok
-                    ? "text-success"
+                    ? offTask
+                      ? "text-warning"
+                      : "text-success"
                     : item.ok === null
                       ? "text-muted-foreground"
                       : "text-warning",
@@ -324,7 +427,15 @@ function StageDetails({ stage, startedAt }: { stage: Stage; startedAt: string })
   )
 }
 
-function ModemTile({ modem, grade }: { modem: PairModem; grade?: number | null }) {
+function ModemTile({
+  modem,
+  grade,
+  offTask,
+}: {
+  modem: PairModem
+  grade?: number | null
+  offTask: boolean
+}) {
   const status = modem.status
   const online = modem.state === "online"
   return (
@@ -371,9 +482,10 @@ function ModemTile({ modem, grade }: { modem: PairModem; grade?: number | null }
       </div>
       {online && status ? (
         <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
-          <Lamp on={status.modulator.is_up} label="MOD" />
+          <Lamp on={status.modulator.is_up} offTask={offTask} label="MOD" />
           <Lamp
             on={status.demodulator.is_up}
+            offTask={offTask}
             label={
               status.demodulator.is_up && status.demodulator.cn_db != null
                 ? `DEM ${status.demodulator.cn_db.toFixed(1)} дБ`
@@ -390,12 +502,16 @@ function ModemTile({ modem, grade }: { modem: PairModem; grade?: number | null }
   )
 }
 
-function Lamp({ on, label }: { on: boolean; label: string }) {
+function Lamp({ on, label, offTask }: { on: boolean; label: string; offTask: boolean }) {
   return (
     <span
       className={cn(
         "rounded-md px-1.5 py-0.5 font-semibold tracking-wide",
-        on ? "bg-success/15 text-success" : "bg-muted text-muted-foreground",
+        on
+          ? offTask
+            ? "bg-warning/15 text-warning"
+            : "bg-success/15 text-success"
+          : "bg-muted text-muted-foreground",
       )}
     >
       {label.trim()}

@@ -1,8 +1,10 @@
 """Этапы лабораторной «РМ № 1. Настройка Р-448ТН: С-диапазон, без КА» и процент выполнения пары.
 
 Станции № 1 и № 2 соединены кабелем через сумматор, частоты, адреса и SVLAN каждой станции заданы
-заданием преподавателя (STATIONS), поэтому здесь не сравниваются частоты пары и не ищутся
-несущие в эфире, как у SCPC: каждое поле сверяется с заданием своей станции.
+заданием пары (PairAssignment: пул по частотному плану, значения правит преподаватель), поэтому
+здесь не сравниваются частоты пары и не ищутся несущие в эфире, как у SCPC: каждое поле сверяется
+с заданием своей станции. Состояние линка (link_state) показывает ещё, настроена ли рабочая связь
+по заданию или на других значениях.
 
 Ключ проверки кончается тем, чьих модемов она касается: _a — станция № 1, _b — станция № 2,
 _ab/_ba — направление связи, его настраивают оба (как scpc_owners). C/N сигнала станции
@@ -18,10 +20,15 @@ _ab/_ba — направление связи, его настраивают о�
 - самый слабый TX level у 3.0 — 36 (−dBm), у 3.5 — 46: от него зависит подсказка про C/N.
 """
 
+import ipaddress
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
-from typing import Final
+from typing import Annotated, Any, Final
+
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from heimdall_server.services.modem_checks import (
+    LinkState,
     ModemView,
     PairProgress,
     ProgressItem,
@@ -86,21 +93,121 @@ STATIONS: Final[dict[int, StationPlan]] = {
     ),
 }
 
-# Частотный план. В аудитории может быть несколько рабочих мест РМ № 1 на общем сумматоре,
-# поэтому у каждой пары свой план: обе несущие пары на ПЧ сдвигаются целиком на шаг плана
-# (передача выше, приём ниже — у приёма LO выше несущей). План № 1 — исходное задание (STATIONS).
-# Несущие пары на ПЧ: 1 361 762 (№ 1 → № 2) и 1 360 634 кГц (№ 2 → № 1), разнос 1 128 кГц при
-# полосе ~830 кГц (690 кСимв/с, rolloff 20 %); шаг 3 МГц оставляет между парами ~1,9 МГц —
-# больше полосы поиска несущей (±800 кГц), так что демодулятор чужую пару не захватит.
+# Частотный план — пул значений по умолчанию. В аудитории может быть несколько рабочих мест РМ № 1
+# на общем сумматоре и коммутаторе, поэтому у каждого плана свои частоты и свои подсети. Выбор плана
+# подставляет значения пары, а преподаватель может поправить их руками (PairAssignment).
+#
+# Частоты: обе несущие пары на ПЧ сдвигаются целиком на шаг плана (передача выше, приём ниже — у
+# приёма LO выше несущей). План № 1 — исходное задание (STATIONS). Несущие пары на ПЧ: 1 361 762
+# (№ 1 → № 2) и 1 360 634 кГц (№ 2 → № 1), разнос 1 128 кГц при полосе ~830 кГц (690 кСимв/с,
+# rolloff 20 %); шаг 3 МГц оставляет между парами ~1,9 МГц — больше полосы поиска несущей
+# (±800 кГц), так что демодулятор чужую пару не захватит.
 FREQUENCY_PLAN_STEP_KHZ: Final = 3_000
-FREQUENCY_PLANS: Final = 6
+# Адреса: третий октет сети станций № 1 и № 2 в каждом плане. От него по правилу исходного задания
+# идут адрес модема 192.168.N.1, свой SVLAN N и ПК 192.168.N.(200+N), поэтому N — не больше 54.
+PLAN_SUBNETS: Final[tuple[tuple[int, int], ...]] = (
+    (29, 34),
+    (7, 8),
+    (9, 10),
+    (11, 12),
+    (13, 14),
+    (15, 16),
+)
+FREQUENCY_PLANS: Final = len(PLAN_SUBNETS)
 
 
-def station_plan(number: int, frequency_plan: int = 1) -> StationPlan:
-    """Задание станции `number` (1 или 2) в частотном плане `frequency_plan` (1…FREQUENCY_PLANS)."""
-    base = STATIONS[number]
+def _ipv4(value: str) -> str:
+    try:
+        address = ipaddress.IPv4Address(value.strip())
+    except ValueError as error:
+        raise ValueError(f"Неверный IP-адрес: {value}") from error
+    if address.packed[-1] in (0, 255):
+        raise ValueError(f"Адрес {address} нельзя назначить узлу: это адрес сети или рассылки")
+    return str(address)
+
+
+def _network_of(address: str) -> ipaddress.IPv4Network:
+    return ipaddress.IPv4Network(f"{address}/{PREFIX}", strict=False)
+
+
+class StationAssignment(BaseModel):
+    """Что задано одной станции пары. Частоты — RF из профиля, кГц (в поле модема до 8 цифр)."""
+
+    rx_khz: Annotated[int, Field(ge=1, le=99_999_999)]
+    tx_khz: Annotated[int, Field(ge=1, le=99_999_999)]
+    ip_address: str  # адрес модема в сети станции, /24
+    svlan: Annotated[int, Field(ge=1, le=4094)]  # свой SVLAN: в него уходят данные корреспонденту
+    pc_address: str  # ПК курсанта, /24; шлюз — адрес модема
+
+    _valid_ip = field_validator("ip_address", "pc_address")(_ipv4)
+
+    @model_validator(mode="after")
+    def _pc_next_to_modem(self) -> "StationAssignment":
+        if ipaddress.IPv4Address(self.pc_address) not in _network_of(self.ip_address):
+            raise ValueError(f"ПК {self.pc_address} не в сети модема {self.ip_address}/{PREFIX}")
+        if self.pc_address == self.ip_address:
+            raise ValueError(f"У ПК и модема один адрес: {self.ip_address}")
+        return self
+
+
+class PairAssignment(BaseModel):
+    """Задание пары: значения из пула или введённые преподавателем. Сеть TX map и SVLAN RX станции
+    не задаются отдельно — это сеть и SVLAN корреспондента, поэтому задание всегда согласовано."""
+
+    station1: StationAssignment
+    station2: StationAssignment
+
+    @model_validator(mode="after")
+    def _different_networks(self) -> "PairAssignment":
+        one, two = self.station1.ip_address, self.station2.ip_address
+        if _network_of(one) == _network_of(two):
+            raise ValueError(f"У станций пары одна сеть: {one} и {two}")
+        return self
+
+
+def pool_assignment(frequency_plan: int = 1) -> PairAssignment:
+    """Значения плана `frequency_plan` (1…FREQUENCY_PLANS) из пула."""
     shift = (frequency_plan - 1) * FREQUENCY_PLAN_STEP_KHZ
-    return replace(base, rx_khz=base.rx_khz - shift, tx_khz=base.tx_khz + shift)
+
+    def station(number: int, subnet: int) -> StationAssignment:
+        base = STATIONS[number]
+        return StationAssignment(
+            rx_khz=base.rx_khz - shift,
+            tx_khz=base.tx_khz + shift,
+            ip_address=f"192.168.{subnet}.1",
+            svlan=subnet,
+            pc_address=f"192.168.{subnet}.{200 + subnet}",
+        )
+
+    first, second = PLAN_SUBNETS[frequency_plan - 1]
+    return PairAssignment(station1=station(1, first), station2=station(2, second))
+
+
+def pair_assignment(frequency_plan: int | None, stored: Mapping[str, Any] | None) -> PairAssignment:
+    """Задание пары из базы. Пары, запущенные до ручного ввода, идут по своему плану из пула."""
+    if stored:
+        return PairAssignment.model_validate(stored)
+    return pool_assignment(frequency_plan or 1)
+
+
+def station_plan(number: int, assignment: PairAssignment | None = None) -> StationPlan:
+    """Задание станции `number` (1 или 2) в задании пары; без него — план № 1."""
+    assigned = assignment or pool_assignment()
+    own, other = (
+        (assigned.station1, assigned.station2)
+        if number == 1
+        else (assigned.station2, assigned.station1)
+    )
+    return replace(
+        STATIONS[number],
+        rx_khz=own.rx_khz,
+        tx_khz=own.tx_khz,
+        ip_address=own.ip_address,
+        tx_map_network=str(_network_of(other.ip_address).network_address),
+        tx_map_svlan=own.svlan,
+        svlan_rx=other.svlan,
+        pc_address=own.pc_address,
+    )
 
 
 def default_frequency_plan(pair_position: int) -> int:
@@ -392,12 +499,51 @@ def _routing_items(m: ModemView, side: str, plan: StationPlan) -> list[ProgressI
     return [_item(key, title, hint) for (key, title), hint in zip(keys, hints, strict=True)]
 
 
+# --- состояние линка -------------------------------------------------------------------------
+
+
+def _tx_map_reaches(sender: ModemView, receiver: ModemView) -> bool:
+    """TX map `sender` ведёт в сеть `receiver`, и `receiver` принимает этот SVLAN."""
+    addresses = []
+    for route in _routes(receiver, "ip_address"):
+        try:
+            addresses.append(ipaddress.IPv4Interface(_network(route.network)).ip)
+        except ValueError:
+            continue
+    accepted = {route.svlan for route in _routes(receiver, "svlan_rx") if route.svlan}
+    for route in _routes(sender, "tx_map"):
+        try:
+            network = ipaddress.IPv4Network(_network(route.network), strict=False)
+        except ValueError:
+            continue
+        if route.svlan in accepted and any(address in network for address in addresses):
+            return True
+    return False
+
+
+def _link_state(
+    s1: ModemView, s2: ModemView, link_up: bool, items: dict[str, list[ProgressItem]]
+) -> LinkState | None:
+    """Линк сверяется не только с заданием, но и между самими станциями: пара может настроить
+    рабочую связь на других частотах и адресах, и преподаватель должен это видеть."""
+    if not link_up:
+        return None
+    radio = [item for item in items["profile"] if item.key.startswith(("rx_", "tx_"))]
+    if all(item.ok for item in [*radio, *items["routing"]]):
+        return "task"
+    if _tx_map_reaches(s1, s2) and _tx_map_reaches(s2, s1):
+        return "off_task"
+    return "carrier"
+
+
 # --- итог ------------------------------------------------------------------------------------
 
 
-def evaluate_r448tn(s1: ModemView, s2: ModemView, frequency_plan: int = 1) -> PairProgress:
+def evaluate_r448tn(
+    s1: ModemView, s2: ModemView, assignment: PairAssignment | None = None
+) -> PairProgress:
     """Разбор пары: `s1` — модем станции № 1 (роль a), `s2` — станции № 2 (роль b)."""
-    plan1, plan2 = station_plan(1, frequency_plan), station_plan(2, frequency_plan)
+    plan1, plan2 = station_plan(1, assignment), station_plan(2, assignment)
     items: dict[str, list[ProgressItem]] = {
         "site": [*_site_items(s1, "a"), *_site_items(s2, "b")],
         "profile": [*_profile_items(s1, "a", plan1), *_profile_items(s2, "b", plan2)],
@@ -405,4 +551,6 @@ def evaluate_r448tn(s1: ModemView, s2: ModemView, frequency_plan: int = 1) -> Pa
         "level": [_level_item(s1, s2, "cn_a"), _level_item(s2, s1, "cn_b")],
         "routing": [*_routing_items(s1, "a", plan1), *_routing_items(s2, "b", plan2)],
     }
-    return build_progress(STAGES, items, scpc_owners)
+    progress = build_progress(STAGES, items, scpc_owners)
+    progress.link_state = _link_state(s1, s2, progress.link_up, items)
+    return progress
