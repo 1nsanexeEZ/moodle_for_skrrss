@@ -93,10 +93,10 @@ import {
   link,
   linkInOrder,
   linkOf,
+  modemsOf,
   moveToPlace,
   roleOf,
   seatInOrder,
-  seatMates,
   seatedStudent,
   summarize,
   swapRoles,
@@ -434,33 +434,37 @@ export function ModemLabSetupPage() {
     return labels
   }, [wiring.links, pairWord])
 
-  // Узлы: данные пересобираются, позиции после перетаскивания сохраняются.
+  // Узлы: данные пересобираются, а положение, размер и выделение остаются. Без размера схема заново
+  // измеряет узел: при каждом опросе модемов (раз в 5 с) узлы и линии мигали, а точки пропадали.
   useEffect(() => {
     setNodes((previous) => {
-      const position = (id: string, fallback: { x: number; y: number }) =>
-        previous.find((node) => node.id === id)?.position ?? fallback
-      const studentNodes: StudentNodeType[] = studentList.map((student, index) => {
-        const seat = wiring.assignments[student.id]
+      const kept = (id: string, fallback: { x: number; y: number }) => {
+        const node = previous.find((item) => item.id === id)
         return {
+          position: node?.position ?? fallback,
+          measured: node?.measured,
+          selected: node?.selected,
+        }
+      }
+      const studentNodes: StudentNodeType[] = studentList.map((student, index) => {
+        const seated = modemsOf(wiring, student.id, roles)
+        return {
+          ...kept(`s-${student.id}`, { x: STUDENT_X, y: index * STUDENT_STEP }),
           id: `s-${student.id}`,
           type: "student",
-          position: position(`s-${student.id}`, { x: STUDENT_X, y: index * STUDENT_STEP }),
           data: {
             name: student.full_name,
             admitted: student.admitted,
-            seat:
-              seat !== undefined
-                ? seatMates(wiring, seat, roles)
-                    .map((id) => modemList.find((m) => m.id === id)?.title)
-                    .join("», «")
-                : undefined,
+            seat: seated.length
+              ? seated.map((id) => modemList.find((m) => m.id === id)?.title).join("», «")
+              : undefined,
           },
         }
       })
       const modemNodes: ModemNodeType[] = modemList.map((modem, index) => ({
+        ...kept(`m-${modem.id}`, { x: MODEM_X, y: index * MODEM_STEP }),
         id: `m-${modem.id}`,
         type: "modem",
-        position: position(`m-${modem.id}`, { x: MODEM_X, y: index * MODEM_STEP }),
         data: {
           modem,
           pair: pairLabels.get(modem.id),
@@ -478,16 +482,23 @@ export function ModemLabSetupPage() {
   }, [flow, studentList.length, modemList.length])
 
   const edges = useMemo<Edge[]>(() => {
-    const seats: Edge[] = Object.entries(wiring.assignments).map(([student, modem]) => ({
-      id: `a-${student}`,
-      source: `s-${student}`,
-      sourceHandle: "out",
-      target: `m-${modem}`,
-      targetHandle: "student",
-      type: "smoothstep",
-      style: { stroke: "var(--primary)", strokeWidth: 2 },
-      markerEnd: { type: MarkerType.ArrowClosed, color: "var(--primary)" },
-    }))
+    // На РМ № 2 видны оба модема студента; подтянувшийся без своей связи — пунктиром.
+    const seats: Edge[] = Object.entries(wiring.assignments).flatMap(([student, own]) =>
+      modemsOf(wiring, Number(student), roles).map((modem) => ({
+        id: `a-${student}-${modem}`,
+        source: `s-${student}`,
+        sourceHandle: "out",
+        target: `m-${modem}`,
+        targetHandle: "student",
+        type: "smoothstep",
+        style: {
+          stroke: "var(--primary)",
+          strokeWidth: 2,
+          strokeDasharray: own.includes(modem) ? undefined : "4 4",
+        },
+        markerEnd: { type: MarkerType.ArrowClosed, color: "var(--primary)" },
+      })),
+    )
     // В группе связи идут звездой от первого модема, подпись одна на группу.
     const pairs: Edge[] = wiring.links.flatMap(([first, ...others], index) =>
       others.map((other, position) => ({
@@ -506,7 +517,7 @@ export function ModemLabSetupPage() {
       })),
     )
     return [...seats, ...pairs]
-  }, [wiring, pairWord])
+  }, [wiring, pairWord, roles])
 
   const isValidConnection = useCallback<IsValidConnection>((connection) => {
     if (!connection.source || !connection.target || connection.source === connection.target) {
@@ -531,14 +542,17 @@ export function ModemLabSetupPage() {
     [size, roles],
   )
 
-  const removeEdge = useCallback((id: string) => {
-    const [kind, first, second] = id.split("-")
-    setWiring((current) =>
-      kind === "a"
-        ? unassign(current, Number(first))
-        : unlink(current, Number(first), Number(second)),
-    )
-  }, [])
+  const removeEdge = useCallback(
+    (id: string) => {
+      const [kind, first, second] = id.split("-")
+      setWiring((current) =>
+        kind === "a"
+          ? unassign(current, Number(first), Number(second), roles)
+          : unlink(current, Number(first), Number(second)),
+      )
+    },
+    [roles],
+  )
 
   const onEdgesChange = useCallback(
     (changes: EdgeChange[]) => {
