@@ -341,9 +341,9 @@ def station_numbers(modems: Sequence[TaskModem]) -> list[int]:
     return numbers if sorted(numbers) == [1, 2] else [1, 2]
 
 
-def _r448tn_section(modem: TaskModem, number: int) -> LabTaskSection:
-    station = r448tn.STATIONS[number]
-    other = r448tn.STATIONS[3 - number]
+def _r448tn_section(modem: TaskModem, number: int, frequency_plan: int) -> LabTaskSection:
+    station = r448tn.station_plan(number, frequency_plan)
+    other = r448tn.station_plan(3 - number, frequency_plan)
     prefix = r448tn.PREFIX
     return LabTaskSection(
         title=f"Модем «{modem.title}» — станция № {number}",
@@ -447,7 +447,11 @@ def _r448tn_section(modem: TaskModem, number: int) -> LabTaskSection:
 
 
 def build_task(
-    topology: str | None, position: int, modems: Sequence[TaskModem], link: Link
+    topology: str | None,
+    position: int,
+    modems: Sequence[TaskModem],
+    link: Link,
+    frequency_plan: int | None = None,
 ) -> LabTaskOut | None:
     """Задание для студента: разделы только по его модемам. `modems` — модемы пары по порядку."""
     if topology not in ("scpc", "dama", "r448tn") or len(modems) != 2:
@@ -455,16 +459,18 @@ def build_task(
     if topology == "r448tn":
         numbers = station_numbers(modems)
         by_number = dict(zip(numbers, modems, strict=True))
+        plan_number = frequency_plan or 1
         return LabTaskOut(
             goal=(
-                f"Пара {position}: настроить Р-448ТН в С-диапазоне без КА — станции № 1 "
+                f"Пара {position}, частотный план № {plan_number}: настроить Р-448ТН в "
+                "С-диапазоне без КА — станции № 1 "
                 f"«{by_number[1].title}» и № 2 «{by_number[2].title}» соединены кабелем через "
                 "сумматор. Настройте модем своей станции: Site setup, профиль SCPC modem, IP "
                 "routing, затем подберите уровень передачи по C/N у корреспондента. Делайте "
                 "шаги по порядку, после каждого — Apply."
             ),
             sections=[
-                _r448tn_section(modem, number)
+                _r448tn_section(modem, number, plan_number)
                 for number, modem in sorted(by_number.items())
                 if modem.is_yours
             ],

@@ -141,7 +141,17 @@ function PairCard({ pair, startedAt }: { pair: Pair; startedAt: string }) {
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="font-semibold">Пара {pair.position}</h3>
+              <h3 className="font-semibold">
+                Пара {pair.position}
+                {pair.frequency_plan != null && (
+                  <span
+                    title="Частотный план пары: частоты станций в задании курсантов"
+                    className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 align-middle text-[11px] font-semibold text-primary"
+                  >
+                    план № {pair.frequency_plan}
+                  </span>
+                )}
+              </h3>
               {pair.completed_at && (
                 <Badge
                   className="bg-success/12 text-success ring-1 ring-success/25 ring-inset"
@@ -319,10 +329,11 @@ function ModemTile({ modem, grade }: { modem: PairModem; grade?: number | null }
   const online = modem.state === "online"
   return (
     <div className="min-w-0 bg-card px-4 py-3">
-      <div className="flex items-center gap-1.5">
+      {/* Название модема — целиком (переносится), роль — отдельной строкой, чтобы не сжимать его. */}
+      <div className="flex items-start gap-1.5">
         <span
           className={cn(
-            "size-2 shrink-0 rounded-full",
+            "mt-1.5 size-2 shrink-0 rounded-full",
             online
               ? "bg-success"
               : modem.state === "unknown"
@@ -330,21 +341,27 @@ function ModemTile({ modem, grade }: { modem: PairModem; grade?: number | null }
                 : "bg-destructive",
           )}
         />
-        <span className="truncate text-sm font-medium">{modem.title}</span>
-        {modem.role && <RoleBadge role={modem.role} className="shrink-0" />}
+        <span className="min-w-0 flex-1 text-sm leading-5 font-medium break-words">
+          {modem.title}
+        </span>
         {modem.web_url && (
           <a
             href={modem.web_url}
             target="_blank"
             rel="noreferrer"
-            className="ml-auto text-muted-foreground hover:text-primary"
+            className="mt-0.5 shrink-0 text-muted-foreground hover:text-primary"
             aria-label={`Веб-интерфейс «${modem.title}»`}
           >
             <ExternalLink className="size-3.5" />
           </a>
         )}
       </div>
-      <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+      {modem.role && (
+        <div className="mt-1 flex">
+          <RoleBadge role={modem.role} />
+        </div>
+      )}
+      <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
         <span className="truncate">{modem.student_name ?? "ведёт напарник"}</span>
         {grade != null && (
           <span title="Оценка в журнале" className="shrink-0">

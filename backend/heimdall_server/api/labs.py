@@ -21,6 +21,7 @@ from heimdall_server.models import (
 )
 from heimdall_server.schemas.labs import (
     AdmissionTestOut,
+    FrequencyPlanOut,
     LabCatalogEntryOut,
     LabCatalogItem,
     LabGradesIn,
@@ -55,6 +56,11 @@ from heimdall_server.services.lab_stages import (
     pair_stage,
 )
 from heimdall_server.services.modem_poller import modem_base_url, modem_state
+from heimdall_server.services.r448tn_progress import (
+    FREQUENCY_PLANS,
+    default_frequency_plan,
+    station_plan,
+)
 from heimdall_server.services.scpc_progress import Link, PairProgress
 from heimdall_server.services.students import by_full_name
 from heimdall_server.uhp.models import UhpStatus
@@ -64,6 +70,22 @@ router = APIRouter(prefix="/labs", tags=["Практические заняти�
 
 def _link_out(link: Link) -> LabLinkSettings:
     return LabLinkSettings(medium=link.medium, translation_khz=link.translation_khz)
+
+
+def _frequency_plans() -> list[FrequencyPlanOut]:
+    plans = []
+    for number in range(1, FREQUENCY_PLANS + 1):
+        one, two = station_plan(1, number), station_plan(2, number)
+        plans.append(
+            FrequencyPlanOut(
+                number=number,
+                station1_rx_khz=one.rx_khz,
+                station1_tx_khz=one.tx_khz,
+                station2_rx_khz=two.rx_khz,
+                station2_tx_khz=two.tx_khz,
+            )
+        )
+    return plans
 
 
 @router.get("/catalog", response_model=list[LabCatalogEntryOut])
@@ -78,7 +100,10 @@ async def list_labs(
             AdmissionTestOut(id=test.id, title=test.title, status=test.status)  # type: ignore[arg-type]
             for test in await admission_tests(db, lab.key)
         ]
-        entries.append(LabCatalogEntryOut(**lab.model_dump(), admission_tests=tests))
+        plans = _frequency_plans() if lab.topology == "r448tn" else []
+        entries.append(
+            LabCatalogEntryOut(**lab.model_dump(), admission_tests=tests, frequency_plans=plans)
+        )
     return entries
 
 
@@ -296,6 +321,7 @@ async def _load_launch(db: DbSession, launch_id: int, settings: Settings) -> Lab
                 stage=pair.stage if with_modems else pair_stage(launch.discipline, pair, inputs),
                 last_report_at=pair.last_report_at,
                 observation_count=observations.get(pair.id, 0),
+                frequency_plan=pair.frequency_plan,
                 members=[
                     LabMemberOut(
                         student_id=member.student_id,
@@ -420,9 +446,19 @@ async def _modem_pairs(db: DbSession, body: LabLaunchCreate, lab: LabCatalogItem
         raise HTTPException(
             status.HTTP_409_CONFLICT, f"Модем «{busy}» уже занят в идущем практическом занятии"
         )
+    with_plans = lab.topology == "r448tn"
+    if with_plans and any(
+        (pair.frequency_plan or 1) > FREQUENCY_PLANS for pair in body.modem_pairs
+    ):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, f"Частотный план — от 1 до {FREQUENCY_PLANS}"
+        )
     return [
         LabPair(
             position=position,
+            frequency_plan=(pair.frequency_plan or default_frequency_plan(position))
+            if with_plans
+            else None,
             status="waiting",
             stage="profile",
             last_report_at=None,
@@ -524,7 +560,7 @@ async def last_modem_layout(group_id: int, db: DbSession) -> LabModemLayoutOut:
             if slot.modem_id is not None
         ]
         if len(slots) == 2 and slots[0].modem_id != slots[1].modem_id:
-            pairs.append(LabLayoutPairOut(modems=slots))
+            pairs.append(LabLayoutPairOut(modems=slots, frequency_plan=pair.frequency_plan))
     return LabModemLayoutOut(
         source_launch_id=launch.id,
         same_group=same_group,

@@ -139,7 +139,11 @@ def slot_roles(slots: Sequence[LabPairModem], topology: str | None) -> dict[int,
 
 
 def _r448tn_progress(
-    slots: Sequence[LabPairModem], roles: dict[int, str], settings: Settings, now: datetime
+    slots: Sequence[LabPairModem],
+    roles: dict[int, str],
+    settings: Settings,
+    now: datetime,
+    frequency_plan: int,
 ) -> tuple[PairProgress, dict[int, str]]:
     """Частоты станций заданы заданием, среда — кабель через сумматор: эфир не нужен.
 
@@ -150,8 +154,8 @@ def _r448tn_progress(
     first = next(slot for slot in slots if roles[slot.position] == "a")
     second = next(slot for slot in slots if slot is not first)
     one, two = _slot_view(first, settings, now), _slot_view(second, settings, now)
-    progress = evaluate_r448tn(one, two)
-    swapped = evaluate_r448tn(two, one)
+    progress = evaluate_r448tn(one, two, frequency_plan)
+    swapped = evaluate_r448tn(two, one, frequency_plan)
     if swapped.percent <= progress.percent:
         return progress, roles
     first.role, second.role = "station2", "station1"
@@ -177,7 +181,7 @@ def update_pair(
             _slot_view(hub, settings, now), _slot_view(station, settings, now), link, carriers
         )
     elif topology == "r448tn":
-        progress, roles = _r448tn_progress(slots, roles, settings, now)
+        progress, roles = _r448tn_progress(slots, roles, settings, now, pair.frequency_plan or 1)
     else:
         progress = evaluate_pair(
             _slot_view(slots[0], settings, now),

@@ -18,7 +18,7 @@ _ab/_ba — направление связи, его настраивают о�
 - самый слабый TX level у 3.0 — 36 (−dBm), у 3.5 — 46: от него зависит подсказка про C/N.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Final
 
 from heimdall_server.services.modem_checks import (
@@ -86,11 +86,33 @@ STATIONS: Final[dict[int, StationPlan]] = {
     ),
 }
 
+# Частотный план. В аудитории может быть несколько рабочих мест РМ № 1 на общем сумматоре,
+# поэтому у каждой пары свой план: обе несущие пары на ПЧ сдвигаются целиком на шаг плана
+# (передача выше, приём ниже — у приёма LO выше несущей). План № 1 — исходное задание (STATIONS).
+# Несущие пары на ПЧ: 1 361 762 (№ 1 → № 2) и 1 360 634 кГц (№ 2 → № 1), разнос 1 128 кГц при
+# полосе ~830 кГц (690 кСимв/с, rolloff 20 %); шаг 3 МГц оставляет между парами ~1,9 МГц —
+# больше полосы поиска несущей (±800 кГц), так что демодулятор чужую пару не захватит.
+FREQUENCY_PLAN_STEP_KHZ: Final = 3_000
+FREQUENCY_PLANS: Final = 6
+
+
+def station_plan(number: int, frequency_plan: int = 1) -> StationPlan:
+    """Задание станции `number` (1 или 2) в частотном плане `frequency_plan` (1…FREQUENCY_PLANS)."""
+    base = STATIONS[number]
+    shift = (frequency_plan - 1) * FREQUENCY_PLAN_STEP_KHZ
+    return replace(base, rx_khz=base.rx_khz - shift, tx_khz=base.tx_khz + shift)
+
+
+def default_frequency_plan(pair_position: int) -> int:
+    """План по умолчанию: по номеру пары, дальше по кругу."""
+    return (pair_position - 1) % FREQUENCY_PLANS + 1
+
+
 STAGES: tuple[tuple[str, str, int], ...] = (
     ("site", "Site setup: тракты С-диапазона", 20),
     ("profile", "Профиль SCPC modem по радиоданным", 30),
     ("link", "Связь поднялась в обе стороны", 20),
-    ("level", "C/N у корреспондента 6–8 дБ", 10),
+    ("level", f"C/N у корреспондента {CN_MIN_DB:.0f}–{CN_MAX_DB:.0f} дБ", 10),
     ("routing", "IP routing по схеме", 20),
 )
 
@@ -373,9 +395,9 @@ def _routing_items(m: ModemView, side: str, plan: StationPlan) -> list[ProgressI
 # --- итог ------------------------------------------------------------------------------------
 
 
-def evaluate_r448tn(s1: ModemView, s2: ModemView) -> PairProgress:
+def evaluate_r448tn(s1: ModemView, s2: ModemView, frequency_plan: int = 1) -> PairProgress:
     """Разбор пары: `s1` — модем станции № 1 (роль a), `s2` — станции № 2 (роль b)."""
-    plan1, plan2 = STATIONS[1], STATIONS[2]
+    plan1, plan2 = station_plan(1, frequency_plan), station_plan(2, frequency_plan)
     items: dict[str, list[ProgressItem]] = {
         "site": [*_site_items(s1, "a"), *_site_items(s2, "b")],
         "profile": [*_profile_items(s1, "a", plan1), *_profile_items(s2, "b", plan2)],

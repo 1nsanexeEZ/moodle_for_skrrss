@@ -1181,6 +1181,22 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
+        /**
+         * FrequencyPlanOut
+         * @description Частотный план РМ № 1: частоты профиля обеих станций, кГц (RF).
+         */
+        FrequencyPlanOut: {
+            /** Number */
+            number: number;
+            /** Station1 Rx Khz */
+            station1_rx_khz: number;
+            /** Station1 Tx Khz */
+            station1_tx_khz: number;
+            /** Station2 Rx Khz */
+            station2_rx_khz: number;
+            /** Station2 Tx Khz */
+            station2_tx_khz: number;
+        };
         /** GradeCreate */
         GradeCreate: {
             /** Value */
@@ -1314,6 +1330,8 @@ export interface components {
             topology?: ("scpc" | "dama" | "r448tn") | null;
             /** Admission Tests */
             admission_tests: components["schemas"]["AdmissionTestOut"][];
+            /** Frequency Plans */
+            frequency_plans: components["schemas"]["FrequencyPlanOut"][];
         };
         /**
          * LabCommandModemOut
@@ -1479,6 +1497,8 @@ export interface components {
         LabLayoutPairOut: {
             /** Modems */
             modems: components["schemas"]["LabModemSlotIn"][];
+            /** Frequency Plan */
+            frequency_plan?: number | null;
         };
         /**
          * LabLinkSettings
@@ -1588,6 +1608,8 @@ export interface components {
         LabModemPairIn: {
             /** Modems */
             modems: components["schemas"]["LabModemSlotIn"][];
+            /** Frequency Plan */
+            frequency_plan?: number | null;
         };
         /**
          * LabModemSlotIn
@@ -1674,6 +1696,8 @@ export interface components {
             observation_count: number;
             /** Members */
             members: components["schemas"]["LabMemberOut"][];
+            /** Frequency Plan */
+            frequency_plan?: number | null;
             /**
              * Modems
              * @default []
