@@ -49,6 +49,8 @@ MODE_TABS: Final[dict[str, tuple[str, ...]]] = {
     "SCPC modem": ("rx", "tx", "modulator", "tlc", "acm"),
     "DAMA hub": ("rx", "tx", "modulator", "return_channel_1", "return_channel_2"),
     "DAMA station": ("rx",),
+    # У inroute нет передачи: только приём и Return channel станции (fixtures/rm2_inroute).
+    "DAMA inroute": ("rx", "return_channel_1", "return_channel_2"),
 }
 DEFAULT_TABS: Final = ("rx", "tx", "modulator")
 # Необязательные вкладки: в старых снимках модемов (tests/fixtures/uhp20x) их нет. Если модем

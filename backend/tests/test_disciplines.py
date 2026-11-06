@@ -18,9 +18,10 @@ async def test_catalog_and_launches_are_filtered_by_discipline(
     group_id, students = await _make_group(app)
 
     catalog = await teacher_client.get("/api/labs/catalog", params={"discipline": "skrrss"})
-    # В каталоге только РМ № 1 и заготовка РМ № 2; DAMA, SCPC и радиосвязь убраны.
+    # В каталоге только РМ № 1 и РМ № 2; DAMA, SCPC и радиосвязь убраны.
     assert [lab["key"] for lab in catalog.json()] == ["r448tn-c-band", "rm2"]
-    assert catalog.json()[1]["integration_status"] == "planned"
+    assert catalog.json()[1]["integration_status"] == "server_polling"
+    assert catalog.json()[1]["team_size"] == 4
     assert catalog.json()[0]["team_size"] == 2
     assert catalog.json()[0]["setup"] == "modems"
     radio_catalog = await teacher_client.get("/api/labs/catalog", params={"discipline": "skrs"})

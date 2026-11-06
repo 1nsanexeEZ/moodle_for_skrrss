@@ -44,8 +44,14 @@ function percentTone(percent: number): string {
   return "bg-muted-foreground/40"
 }
 
+/** РМ № 2: не пара, а группа из нескольких модемов. */
+function isGroup(pair: Pair): boolean {
+  return pair.modems.length > 2
+}
+
 function linkText(launch: LabLaunch): string {
   const link = launch.link
+  if (launch.pairs.some(isGroup)) return "Частоты и адреса модемов — из задания группы."
   // Р-448ТН: у станций № 1 и № 2 свои частоты из задания, среду связи не выбирают.
   const fixedPlan = launch.pairs.some((pair) =>
     pair.modems.some((modem) => modem.role === "station1" || modem.role === "station2"),
@@ -104,7 +110,7 @@ export function ModemLabBoard({ launch }: { launch: LabLaunch }) {
 
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="font-semibold">Пары</h2>
+          <h2 className="font-semibold">{pairs.some(isGroup) ? "Группы" : "Пары"}</h2>
           <p className="mt-1 text-xs text-muted-foreground">
             {launch.status === "active"
               ? "Сервер опрашивает модемы каждые 5 секунд, настройки — каждые 15. Процент пересчитывается сам."
@@ -198,6 +204,35 @@ function AssignmentTable({ assignment }: { assignment: PairAssignment }) {
   )
 }
 
+/** Частоты и адреса группы РМ № 2: их сверяет сервер и видит курсант. */
+function Rm2AssignmentTable({ assignment }: { assignment: Schemas["Rm2Assignment"] }) {
+  const khz = (value: number) => value.toLocaleString("ru-RU")
+  const rows = [
+    { title: "Центр", ...assignment.hub },
+    { title: "Inroute", tx_khz: undefined, svlan: undefined, ...assignment.inroute },
+    { title: "Станция № 1", ...assignment.station1 },
+    { title: "Станция № 2", ...assignment.station2 },
+  ]
+  return (
+    <dl className="mt-3 grid grid-cols-[auto_1fr_1fr_1fr_auto] gap-x-3 gap-y-0.5 rounded-lg bg-muted/40 px-3 py-2 text-[11px] tabular-nums">
+      <span />
+      <span className="font-medium text-muted-foreground">TX, кГц</span>
+      <span className="font-medium text-muted-foreground">RX, кГц</span>
+      <span className="font-medium text-muted-foreground">IP модема</span>
+      <span className="font-medium text-muted-foreground">SVLAN</span>
+      {rows.map((row) => (
+        <Fragment key={row.title}>
+          <dt className="whitespace-nowrap text-muted-foreground">{row.title}</dt>
+          <dd>{row.tx_khz ? khz(row.tx_khz) : "—"}</dd>
+          <dd>{khz(row.rx_khz)}</dd>
+          <dd>{row.ip_address}</dd>
+          <dd>{row.svlan ?? "—"}</dd>
+        </Fragment>
+      ))}
+    </dl>
+  )
+}
+
 function PairCard({ pair, startedAt }: { pair: Pair; startedAt: string }) {
   const [open, setOpen] = useState(false)
   const progress = pair.progress
@@ -211,7 +246,7 @@ function PairCard({ pair, startedAt }: { pair: Pair; startedAt: string }) {
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="font-semibold">
-                Пара {pair.position}
+                {isGroup(pair) ? "Группа" : "Пара"} {pair.position}
                 {pair.frequency_plan != null && (
                   <span
                     title={
@@ -318,6 +353,7 @@ function PairCard({ pair, startedAt }: { pair: Pair; startedAt: string }) {
         )}
 
         {pair.assignment && <AssignmentTable assignment={pair.assignment} />}
+        {pair.rm2_assignment && <Rm2AssignmentTable assignment={pair.rm2_assignment} />}
       </div>
 
       <div className="grid grid-cols-2 gap-px border-t bg-border">
@@ -381,7 +417,9 @@ function StageDetails({
         <span className="shrink-0 text-[11px] text-muted-foreground">
           {stage.reached_at
             ? `${done ? "" : "было "}выполнено через ${sinceStart(startedAt, stage.reached_at)} · ${timeFormat.format(new Date(stage.reached_at))}`
-            : `${stage.weight} %`}
+            : stage.weight
+              ? `${stage.weight} %`
+              : "контроль, без процента"}
         </span>
       </div>
       {offTask && (

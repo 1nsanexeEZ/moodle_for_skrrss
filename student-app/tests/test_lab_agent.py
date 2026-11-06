@@ -204,6 +204,25 @@ def test_modem_task_lists_both_modems_when_student_works_alone():
     assert "Напарник" not in text
 
 
+def test_modem_task_shows_two_modems_of_one_student_on_rm2():
+    task = MODEM_TASK | {
+        "lab_title": "РМ № 2. Точка-многоточка",
+        "modems": [
+            {"title": "Стол 1", "web_url": "http://h", "is_yours": True, "role": "rm2_hub"},
+            {"title": "Стол 2", "web_url": "http://i", "is_yours": True, "role": "rm2_inroute"},
+            {"title": "Стол 3", "student_name": "Сидоров", "role": "rm2_station1"},
+            {"title": "Стол 4", "student_name": "Сидоров", "role": "rm2_station2"},
+        ],
+    }
+
+    text = describe_modem_task(task)
+
+    assert "Ваши модемы:" in text
+    assert "«Стол 1» (центр, DAMA hub) — http://h" in text
+    assert "«Стол 2» (inroute, DAMA inroute) — http://i" in text
+    assert "Напарник: Сидоров, модем «Стол 3» (станция № 1, DAMA station)" in text
+
+
 def test_modem_task_names_dama_roles():
     task = MODEM_TASK | {
         "lab_title": "Связь DAMA: центр и станция",

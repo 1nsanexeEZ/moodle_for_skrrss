@@ -242,7 +242,7 @@ def _first(*hints: str | None) -> str | None:
 # --- Site setup ------------------------------------------------------------------------------
 
 
-def _site_items(m: ModemView, side: str) -> list[ProgressItem]:
+def site_items(m: ModemView, side: str) -> list[ProgressItem]:
     # Строка приёма в Site setup: «Rx1» у 3.5, «Receive» у 3.0 (вход один).
     rx_row = m.variant.site_rx_row
     keys = [
@@ -545,7 +545,7 @@ def evaluate_r448tn(
     """Разбор пары: `s1` — модем станции № 1 (роль a), `s2` — станции № 2 (роль b)."""
     plan1, plan2 = station_plan(1, assignment), station_plan(2, assignment)
     items: dict[str, list[ProgressItem]] = {
-        "site": [*_site_items(s1, "a"), *_site_items(s2, "b")],
+        "site": [*site_items(s1, "a"), *site_items(s2, "b")],
         "profile": [*_profile_items(s1, "a", plan1), *_profile_items(s2, "b", plan2)],
         "link": [_link_item(s1, s2, "link_ab"), _link_item(s2, s1, "link_ba")],
         "level": [_level_item(s1, s2, "cn_a"), _level_item(s2, s1, "cn_b")],

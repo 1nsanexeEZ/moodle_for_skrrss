@@ -852,6 +852,9 @@ export interface paths {
         /**
          * Last Modem Layout
          * @description Раскладка последнего запуска с модемами: пары модемов и, для той же группы, студенты.
+         *
+         *     Раскладка переносится между занятиями с одним размером пары: группа РМ № 2 не подходит для
+         *     РМ № 1, и наоборот. Без `lab_key` — раскладка пар из двух модемов.
          */
         get: operations["last_modem_layout_api_labs_modem_layout_get"];
         put?: never;
@@ -1284,6 +1287,16 @@ export interface components {
             /** Authors */
             authors: string[];
         };
+        /**
+         * InrouteAssignment
+         * @description Что задано inroute: только приём и адрес. Его SVLAN RX — SVLAN станции № 2.
+         */
+        InrouteAssignment: {
+            /** Rx Khz */
+            rx_khz: number;
+            /** Ip Address */
+            ip_address: string;
+        };
         /** LabCatalogEntryOut */
         LabCatalogEntryOut: {
             /**
@@ -1321,11 +1334,15 @@ export interface components {
              */
             setup: "students" | "modems";
             /** Topology */
-            topology?: ("scpc" | "dama" | "r448tn") | null;
+            topology?: ("scpc" | "dama" | "r448tn" | "p2mp") | null;
             /** Admission Tests */
             admission_tests: components["schemas"]["AdmissionTestOut"][];
             /** Frequency Plans */
             frequency_plans: components["schemas"]["FrequencyPlanOut"][];
+            /** Rm2 Plans */
+            rm2_plans: components["schemas"]["Rm2PlanOut"][];
+            /** Modem Roles */
+            modem_roles: ("hub" | "station" | "station1" | "station2" | "rm2_hub" | "rm2_inroute" | "rm2_station1" | "rm2_station2")[];
         };
         /**
          * LabCommandModemOut
@@ -1341,7 +1358,7 @@ export interface components {
             /** Is Yours */
             is_yours: boolean;
             /** Role */
-            role?: ("hub" | "station" | "station1" | "station2") | null;
+            role?: ("hub" | "station" | "station1" | "station2" | "rm2_hub" | "rm2_inroute" | "rm2_station1" | "rm2_station2") | null;
         };
         /** LabCommandOut */
         LabCommandOut: {
@@ -1494,6 +1511,7 @@ export interface components {
             /** Frequency Plan */
             frequency_plan?: number | null;
             assignment?: components["schemas"]["PairAssignment"] | null;
+            rm2_assignment?: components["schemas"]["Rm2Assignment"] | null;
         };
         /**
          * LabLinkSettings
@@ -1598,7 +1616,7 @@ export interface components {
         };
         /**
          * LabModemPairIn
-         * @description Подгруппа «точка-точка»: два модема, на них один или два студента.
+         * @description Подгруппа: два модема «точка-точка» или группа РМ № 2, на модемах хотя бы один студент.
          */
         LabModemPairIn: {
             /** Modems */
@@ -1606,6 +1624,7 @@ export interface components {
             /** Frequency Plan */
             frequency_plan?: number | null;
             assignment?: components["schemas"]["PairAssignment"] | null;
+            rm2_assignment?: components["schemas"]["Rm2Assignment"] | null;
         };
         /**
          * LabModemSlotIn
@@ -1617,7 +1636,7 @@ export interface components {
             /** Student Id */
             student_id?: number | null;
             /** Role */
-            role?: ("hub" | "station" | "station1" | "station2") | null;
+            role?: ("hub" | "station" | "station1" | "station2" | "rm2_hub" | "rm2_inroute" | "rm2_station1" | "rm2_station2") | null;
         };
         /** LabModemUpdate */
         LabModemUpdate: {
@@ -1670,7 +1689,7 @@ export interface components {
             /** Student Name */
             student_name: string | null;
             /** Role */
-            role?: ("hub" | "station" | "station1" | "station2") | null;
+            role?: ("hub" | "station" | "station1" | "station2" | "rm2_hub" | "rm2_inroute" | "rm2_station1" | "rm2_station2") | null;
             status: components["schemas"]["UhpStatus"] | null;
         };
         /** LabPairOut */
@@ -1695,6 +1714,7 @@ export interface components {
             /** Frequency Plan */
             frequency_plan?: number | null;
             assignment?: components["schemas"]["PairAssignment"] | null;
+            rm2_assignment?: components["schemas"]["Rm2Assignment"] | null;
             /**
              * Plan Edited
              * @default false
@@ -1991,6 +2011,29 @@ export interface components {
             full_name: string;
             /** Password */
             password: string;
+        };
+        /**
+         * Rm2Assignment
+         * @description Задание группы. Сети TX map и SVLAN RX не задаются отдельно — они следуют из сетей и SVLAN
+         *     других модемов, поэтому задание всегда согласовано.
+         */
+        Rm2Assignment: {
+            hub: components["schemas"]["TransmitterAssignment"];
+            inroute: components["schemas"]["InrouteAssignment"];
+            station1: components["schemas"]["TransmitterAssignment"];
+            station2: components["schemas"]["TransmitterAssignment"];
+        };
+        /**
+         * Rm2PlanOut
+         * @description План РМ № 2: значения из пула, которые подставляются в задание группы.
+         */
+        Rm2PlanOut: {
+            hub: components["schemas"]["TransmitterAssignment"];
+            inroute: components["schemas"]["InrouteAssignment"];
+            station1: components["schemas"]["TransmitterAssignment"];
+            station2: components["schemas"]["TransmitterAssignment"];
+            /** Number */
+            number: number;
         };
         /**
          * StationAssignment
@@ -2472,6 +2515,21 @@ export interface components {
              * @default 60
              */
             three: number;
+        };
+        /**
+         * TransmitterAssignment
+         * @description Центр или станция. Частоты — RF из профиля, кГц. У станции tx_khz — её частота в Return
+         *     channel. svlan — свой: в него модем отправляет данные.
+         */
+        TransmitterAssignment: {
+            /** Rx Khz */
+            rx_khz: number;
+            /** Ip Address */
+            ip_address: string;
+            /** Tx Khz */
+            tx_khz: number;
+            /** Svlan */
+            svlan: number;
         };
         /**
          * UhpConfig
@@ -4746,6 +4804,7 @@ export interface operations {
         parameters: {
             query: {
                 group_id: number;
+                lab_key?: string | null;
             };
             header?: never;
             path?: never;

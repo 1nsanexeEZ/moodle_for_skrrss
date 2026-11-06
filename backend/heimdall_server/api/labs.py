@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from typing import Any
 
 from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import func, select
@@ -38,6 +39,7 @@ from heimdall_server.schemas.labs import (
     LabStudentOut,
     RadioStationStatus,
     RadioTransmission,
+    Rm2PlanOut,
     UhpDeviceStatus,
 )
 from heimdall_server.services.admission import admission_tests, admitted_students
@@ -64,6 +66,20 @@ from heimdall_server.services.r448tn_progress import (
     pair_assignment,
     pool_assignment,
 )
+from heimdall_server.services.rm2_progress import FREQUENCY_PLANS as RM2_PLANS
+from heimdall_server.services.rm2_progress import ROLES as RM2_ROLES
+from heimdall_server.services.rm2_progress import TOPOLOGY as RM2_TOPOLOGY
+from heimdall_server.services.rm2_progress import (
+    Rm2Assignment,
+    group_assignment,
+    seating_error,
+)
+from heimdall_server.services.rm2_progress import (
+    default_frequency_plan as rm2_default_plan,
+)
+from heimdall_server.services.rm2_progress import (
+    pool_assignment as rm2_pool_assignment,
+)
 from heimdall_server.services.scpc_progress import Link, PairProgress
 from heimdall_server.services.students import by_full_name
 from heimdall_server.uhp.models import UhpStatus
@@ -82,11 +98,34 @@ def _frequency_plans() -> list[FrequencyPlanOut]:
     ]
 
 
-def _pair_assignment(pair: LabPair) -> PairAssignment | None:
-    """Задание пары РМ № 1; у остальных занятий плана нет."""
-    if pair.frequency_plan is None:
+def _rm2_plans() -> list[Rm2PlanOut]:
+    return [
+        Rm2PlanOut(number=number, **rm2_pool_assignment(number).model_dump())
+        for number in range(1, RM2_PLANS + 1)
+    ]
+
+
+def _pair_assignment(pair: LabPair, topology: str | None) -> PairAssignment | None:
+    """Задание пары РМ № 1; у остальных занятий такого плана нет."""
+    if topology != "r448tn" or pair.frequency_plan is None:
         return None
     return pair_assignment(pair.frequency_plan, pair.assignment)
+
+
+def _rm2_assignment(pair: LabPair, topology: str | None) -> Rm2Assignment | None:
+    """Задание группы РМ № 2; у остальных занятий его нет."""
+    if topology != RM2_TOPOLOGY:
+        return None
+    return group_assignment(pair.frequency_plan, pair.assignment)
+
+
+def _plan_edited(pair: LabPair, topology: str | None) -> bool:
+    """Преподаватель менял значения плана из пула."""
+    if pair.frequency_plan is None:
+        return False
+    if topology == RM2_TOPOLOGY:
+        return _rm2_assignment(pair, topology) != rm2_pool_assignment(pair.frequency_plan)
+    return _pair_assignment(pair, topology) != pool_assignment(pair.frequency_plan)
 
 
 @router.get("/catalog", response_model=list[LabCatalogEntryOut])
@@ -102,8 +141,15 @@ async def list_labs(
             for test in await admission_tests(db, lab.key)
         ]
         plans = _frequency_plans() if lab.topology == "r448tn" else []
+        rule = MODEM_ROLES.get(lab.topology or "")
         entries.append(
-            LabCatalogEntryOut(**lab.model_dump(), admission_tests=tests, frequency_plans=plans)
+            LabCatalogEntryOut(
+                **lab.model_dump(),
+                admission_tests=tests,
+                frequency_plans=plans,
+                rm2_plans=_rm2_plans() if lab.topology == RM2_TOPOLOGY else [],
+                modem_roles=rule[0] if rule else [],  # type: ignore[arg-type]
+            )
         )
     return entries
 
@@ -323,11 +369,9 @@ async def _load_launch(db: DbSession, launch_id: int, settings: Settings) -> Lab
                 last_report_at=pair.last_report_at,
                 observation_count=observations.get(pair.id, 0),
                 frequency_plan=pair.frequency_plan,
-                assignment=_pair_assignment(pair),
-                plan_edited=(
-                    pair.frequency_plan is not None
-                    and _pair_assignment(pair) != pool_assignment(pair.frequency_plan)
-                ),
+                assignment=_pair_assignment(pair, lab.topology),
+                rm2_assignment=_rm2_assignment(pair, lab.topology),
+                plan_edited=_plan_edited(pair, lab.topology),
                 members=[
                     LabMemberOut(
                         student_id=member.student_id,
@@ -409,7 +453,8 @@ def _student_pairs(body: LabLaunchCreate, team_size: int) -> list[LabPair]:
     ]
 
 
-# Роли модемов в паре по топологии: какие должны быть в каждой паре и что сказать, если не те.
+# Роли модемов в паре по топологии, по местам в паре: какие должны быть в каждой паре и что сказать,
+# если не те. Кабинет берёт их из каталога (modem_roles).
 MODEM_ROLES: dict[str, tuple[list[str], str]] = {
     "dama": (
         ["hub", "station"],
@@ -419,6 +464,11 @@ MODEM_ROLES: dict[str, tuple[list[str], str]] = {
         ["station1", "station2"],
         "В каждой паре Р-448ТН один модем — станция № 1, другой — станция № 2",
     ),
+    RM2_TOPOLOGY: (
+        [role.key for role in RM2_ROLES],
+        "В группе РМ № 2 у каждого модема своя роль: "
+        + ", ".join(role.title for role in RM2_ROLES),
+    ),
 }
 
 
@@ -427,11 +477,17 @@ async def _modem_pairs(db: DbSession, body: LabLaunchCreate, lab: LabCatalogItem
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, "Соедините студентов с модемами и модемы в пары"
         )
+    if any(len(pair.modems) != lab.team_size for pair in body.modem_pairs):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            f"Для этого занятия в каждой паре должно быть модемов: {lab.team_size}",
+        )
     # Роли выбирает преподаватель только там, где они есть; у остальных топологий они не хранятся.
     rule = MODEM_ROLES.get(lab.topology or "")
     with_roles = rule is not None
     if rule is not None and any(
-        sorted(str(slot.role) for slot in pair.modems) != rule[0] for pair in body.modem_pairs
+        sorted(str(slot.role) for slot in pair.modems) != sorted(rule[0])
+        for pair in body.modem_pairs
     ):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, rule[1])
     modem_ids = [slot.modem_id for pair in body.modem_pairs for slot in pair.modems]
@@ -459,20 +515,33 @@ async def _modem_pairs(db: DbSession, body: LabLaunchCreate, lab: LabCatalogItem
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, f"Частотный план — от 1 до {FREQUENCY_PLANS}"
         )
+    with_rm2_plans = lab.topology == RM2_TOPOLOGY
+    if with_rm2_plans:
+        for pair in body.modem_pairs:
+            error = seating_error({slot.role: slot.student_id for slot in pair.modems})
+            if error:
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, error)
+    if with_rm2_plans and any((pair.frequency_plan or 1) > RM2_PLANS for pair in body.modem_pairs):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"План РМ № 2 — от 1 до {RM2_PLANS}")
 
-    def plan_of(position: int, pair: LabModemPairIn) -> int:
-        return pair.frequency_plan or default_frequency_plan(position)
+    def plan_of(position: int, pair: LabModemPairIn) -> int | None:
+        if with_rm2_plans:
+            return pair.frequency_plan or rm2_default_plan(position)
+        return (pair.frequency_plan or default_frequency_plan(position)) if with_plans else None
+
+    def assignment_of(plan: int | None, pair: LabModemPairIn) -> dict[str, Any] | None:
+        """Хранится целиком: задание запуска не меняется, даже если потом поменяется пул."""
+        if plan is None:
+            return None
+        if with_rm2_plans:
+            return (pair.rm2_assignment or rm2_pool_assignment(plan)).model_dump(mode="json")
+        return (pair.assignment or pool_assignment(plan)).model_dump(mode="json")
 
     return [
         LabPair(
             position=position,
-            frequency_plan=plan_of(position, pair) if with_plans else None,
-            # Хранится целиком: задание запуска не меняется, даже если потом поменяется пул.
-            assignment=(pair.assignment or pool_assignment(plan_of(position, pair))).model_dump(
-                mode="json"
-            )
-            if with_plans
-            else None,
+            frequency_plan=plan_of(position, pair),
+            assignment=assignment_of(plan_of(position, pair), pair),
             status="waiting",
             stage="profile",
             last_report_at=None,
@@ -544,12 +613,21 @@ async def start_lab(body: LabLaunchCreate, db: DbSession, settings: AppSettings)
 
 
 @router.get("/modem-layout", response_model=LabModemLayoutOut)
-async def last_modem_layout(group_id: int, db: DbSession) -> LabModemLayoutOut:
-    """Раскладка последнего запуска с модемами: пары модемов и, для той же группы, студенты."""
+async def last_modem_layout(
+    group_id: int, db: DbSession, lab_key: str | None = None
+) -> LabModemLayoutOut:
+    """Раскладка последнего запуска с модемами: пары модемов и, для той же группы, студенты.
+
+    Раскладка переносится между занятиями с одним размером пары: группа РМ № 2 не подходит для
+    РМ № 1, и наоборот. Без `lab_key` — раскладка пар из двух модемов.
+    """
+    lab = LABS_BY_KEY.get(lab_key) if lab_key else None
+    size = lab.team_size if lab else 2
+    lab_keys = [key for key in MODEM_LAB_KEYS if LABS_BY_KEY[key].team_size == size]
     launch = await db.scalar(
         select(LabLaunch)
         .options(selectinload(LabLaunch.pairs).selectinload(LabPair.modems))
-        .where(LabLaunch.lab_key.in_(MODEM_LAB_KEYS))
+        .where(LabLaunch.lab_key.in_(lab_keys))
         .order_by(
             (LabLaunch.group_id == group_id).desc(),
             LabLaunch.started_at.desc(),
@@ -562,6 +640,7 @@ async def last_modem_layout(group_id: int, db: DbSession) -> LabModemLayoutOut:
             source_launch_id=None, same_group=False, link=LabLinkSettings(), pairs=[]
         )
     same_group = launch.group_id == group_id
+    source_topology = LABS_BY_KEY[launch.lab_key].topology
     pairs = []
     for pair in sorted(launch.pairs, key=lambda item: item.position):
         slots = [
@@ -573,12 +652,13 @@ async def last_modem_layout(group_id: int, db: DbSession) -> LabModemLayoutOut:
             for slot in sorted(pair.modems, key=lambda item: item.position)
             if slot.modem_id is not None
         ]
-        if len(slots) == 2 and slots[0].modem_id != slots[1].modem_id:
+        if len({slot.modem_id for slot in slots}) == len(slots) == size:
             pairs.append(
                 LabLayoutPairOut(
                     modems=slots,
                     frequency_plan=pair.frequency_plan,
-                    assignment=_pair_assignment(pair),
+                    assignment=_pair_assignment(pair, source_topology),
+                    rm2_assignment=_rm2_assignment(pair, source_topology),
                 )
             )
     return LabModemLayoutOut(

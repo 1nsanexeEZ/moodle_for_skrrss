@@ -16,13 +16,17 @@
 У Р-448ТН (С-диапазон, без КА) частоты и адреса станций № 1 и № 2 берутся из задания пары: пул по
 частотному плану, значения правит преподаватель (services/r448tn_progress.PairAssignment), названия
 полей — как на UHP-20X 3.5 (tests/fixtures/r448tn_c_station*).
+
+У РМ № 2 значения сняты с настроенного рабочего места (services/rm2_progress, задание по роли модема
+в группе). Названия полей — как на UHP-20X 3.5 (tests/fixtures/rm2_*).
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from heimdall_server.schemas.labs import LabTaskOut, LabTaskParam, LabTaskSection
 from heimdall_server.services import r448tn_progress as r448tn
+from heimdall_server.services import rm2_progress as rm2
 from heimdall_server.services.dama_progress import PROFILE_NUMBER as DAMA_PROFILE
 from heimdall_server.services.modem_checks import Link, fmt_khz
 
@@ -39,7 +43,7 @@ SCPC_PROFILE = 1
 @dataclass(frozen=True)
 class TaskModem:
     title: str
-    role: str | None  # DAMA: hub или station
+    role: str | None  # значение ModemRole, если у занятия есть роли
     is_yours: bool
     serial_number: str | None  # SN из справочника, у станции нужен для Return channel
 
@@ -448,20 +452,229 @@ def _r448tn_section(
     )
 
 
+RM2_PROFILE = 1
+RM2_CN_RANGE = f"{rm2.CN_MIN_DB:.0f}–{rm2.CN_MAX_DB:.0f} дБ"
+
+
+def _rm2_site_step(role: rm2.Rm2Role) -> str:
+    transmit = (
+        f"Строка Transmit: LO (kHz) {r448tn.TX_LO_KHZ}, галку 10MHz поставьте, "
+        "галки Power (питание BUC) и SpInv снимите."
+        if role.transmits
+        else "Строку Transmit не настраивайте: inroute не передаёт, галку Power оставьте снятой."
+    )
+    return _step(
+        "Site setup — тракты С-диапазона",
+        "Слева нажмите «Site setup».",
+        f"Строка Rx1: LO (kHz) {r448tn.RX_LO_KHZ}, галки Power (питание LNB) и SpInv "
+        "поставьте, галку 10MHz снимите.",
+        transmit,
+        f"Carrier search bw (+/- kHz): {r448tn.SEARCH_BW_KHZ}",
+        KEEP,
+        APPLY,
+    )
+
+
+def _rm2_rx_step(values: rm2.RoleValues) -> str:
+    return _step(
+        "Вкладка TDM/SCPC RX — приём",
+        "Вверху страницы профиля нажмите «TDM/SCPC RX».",
+        "Input select: RX-1.",
+        f"Frequency (kHz): впишите {values.rx_khz}",
+        f"SymRate (kSps): впишите {values.rx_symbol_rate_ksps}",
+        "Блок Demodulator 2 и LNB voltage не трогайте.",
+        APPLY,
+    )
+
+
+def _rm2_forward_steps(tx_khz: int) -> list[str]:
+    return [
+        _step(
+            "Вкладка TDM/SCPC TX — прямой канал к станциям",
+            "Вверху страницы профиля нажмите «TDM/SCPC TX».",
+            f"Frequency (kHz): впишите {tx_khz}",
+            f"SymRate (kSps): впишите {rm2.FORWARD_SYMBOL_RATE_KSPS}",
+            f"MODCOD: выберите {rm2.TX_MODCOD}.",
+            KEEP,
+            APPLY,
+        ),
+        _step(
+            "Вкладка Modulator — включить передатчик и подобрать уровень",
+            "Вверху страницы профиля нажмите «Modulator».",
+            "TX on: поставьте галку, нажмите Apply.",
+            "TX level (-dBm) подберите вместе со станциями: смотрите C/N на их модемах "
+            f"(Overview, строка Demodulator-1). Нужно {RM2_CN_RANGE}.",
+            "C/N выше нормы — увеличьте число (передача тише), ниже — уменьшите. "
+            "После каждого изменения — Apply.",
+        ),
+    ]
+
+
+def _rm2_return_step(link: rm2.ReturnLink, station: TaskModem, tx_khz: int) -> str:
+    return _step(
+        f"Вкладка Return channel 1 — разрешить передавать станции «{station.title}»",
+        "Вверху страницы профиля нажмите «Return channel 1».",
+        f"Station number: впишите {link.station_number}",
+        f"Serial number: {_station_serial(station)}",
+        f"Frequency (kHz): впишите {tx_khz}",
+        f"SymRate (kSps): впишите {rm2.RETURN_SYMBOL_RATE_KSPS}",
+        "TX level (-dBm) подберите по C/N на этом модеме (Overview, строка Demodulator-1): "
+        f"нужно {RM2_CN_RANGE}.",
+        "TX mode: ON",
+        KEEP,
+        APPLY,
+    )
+
+
+def _rm2_routing_step(values: rm2.RoleValues) -> str:
+    prefix = rm2.PREFIX
+    return _step(
+        "IP routing — адрес модема, TX map и SVLAN RX",
+        "Слева нажмите «IP routing» — откроется Routing table.",
+        f"Ссылка «Add IP address»: {values.ip_address}, маска {prefix}. {APPLY}",
+        *(
+            f"Ссылка «Add TX map»: сеть {network}, маска {prefix}, SVLAN {svlan}. {APPLY}"
+            for network, svlan in values.tx_maps
+        ),
+        f"Ссылка «Add SVLAN RX»: SVLAN {values.svlan_rx}. {APPLY}",
+        f"Адрес из {rm2.MANAGEMENT_SUBNET} не удаляйте: это управляющий адрес модема.",
+    )
+
+
+def _rm2_section(
+    modem: TaskModem,
+    role: rm2.Rm2Role,
+    by_role: Mapping[str, TaskModem],
+    assignment: rm2.Rm2Assignment,
+) -> LabTaskSection:
+    values = rm2.role_values(role, assignment)
+    # Обратный канал, который этот модем принимает (центр, inroute) или передаёт (станции).
+    received = next((link for link in rm2.RETURN_LINKS if link.receiver is role), None)
+    sent = next((link for link in rm2.RETURN_LINKS if link.station is role), None)
+    params = [
+        LabTaskParam(name="Профиль", value=f"{RM2_PROFILE}, {role.mode}"),
+        LabTaskParam(
+            name="Управляющий адрес",
+            value=f"из {rm2.MANAGEMENT_SUBNET}, стоит по умолчанию — не удаляйте",
+        ),
+        LabTaskParam(name="Rx1 LO", value=f"{fmt_khz(r448tn.RX_LO_KHZ)}, SpInv отмечен"),
+        LabTaskParam(name="Carrier search bw", value=f"{r448tn.SEARCH_BW_KHZ} кГц"),
+        LabTaskParam(
+            name="Частота приёма (RX)",
+            value=f"{fmt_khz(values.rx_khz)}, {values.rx_symbol_rate_ksps} кСимв/с",
+        ),
+    ]
+    if role is rm2.HUB:
+        params.append(
+            LabTaskParam(
+                name="Прямой канал (TX)",
+                value=f"{fmt_khz(assignment.hub.tx_khz)}, {rm2.FORWARD_SYMBOL_RATE_KSPS} кСимв/с, "
+                f"{rm2.TX_MODCOD}",
+            )
+        )
+    if received is not None:
+        params.append(
+            LabTaskParam(
+                name="Return channel 1",
+                value=f"станция № {received.station_number}, "
+                f"{fmt_khz(rm2.link_tx_khz(received, assignment))}, "
+                f"{rm2.RETURN_SYMBOL_RATE_KSPS} кСимв/с",
+            )
+        )
+    if sent is not None:
+        params.append(
+            LabTaskParam(
+                name="Передача",
+                value=f"{fmt_khz(rm2.link_tx_khz(sent, assignment))} — задаёт "
+                f"{sent.receiver.title} в Return channel",
+            )
+        )
+    params += [
+        LabTaskParam(name="C/N на приёме", value=RM2_CN_RANGE),
+        LabTaskParam(name="IP address модема", value=f"{values.ip_address} /{rm2.PREFIX}"),
+        *(
+            LabTaskParam(name="TX map", value=f"{network} /{rm2.PREFIX} → SVLAN {svlan}")
+            for network, svlan in values.tx_maps
+        ),
+        LabTaskParam(name="SVLAN RX", value=str(values.svlan_rx)),
+    ]
+    steps = [
+        OPEN_STEP,
+        _rm2_site_step(role),
+        _basic_step(RM2_PROFILE, role.mode),
+        _rm2_rx_step(values),
+    ]
+    if role is rm2.HUB:
+        steps += _rm2_forward_steps(assignment.hub.tx_khz)
+    if received is not None:
+        steps.append(
+            _rm2_return_step(
+                received, by_role[received.station.key], rm2.link_tx_khz(received, assignment)
+            )
+        )
+    if sent is not None:
+        steps.append(
+            _step(
+                "Передача — настраивать не нужно",
+                "Вкладок TDM/SCPC TX и Modulator у станции нет: частоту и уровень задаёт "
+                f"{sent.receiver.title} в Return channel.",
+                f"Скажите напарнику на «{by_role[sent.receiver.key].title}» последние 5 цифр SN "
+                "своего модема (слева «Overview»), без них передача не будет разрешена.",
+            )
+        )
+    success = {
+        rm2.HUB.key: "MOD — центр передаёт. Когда поднимется станция № 1, загорится DEM1.",
+        rm2.INROUTE.key: "Когда поднимется станция № 2, загорится DEM1. MOD у inroute не горит,"
+        " он только принимает.",
+    }.get(role.key, "Сначала загорится DEM1 — станция приняла центр, затем MOD — она передаёт.")
+    steps += [_run_step(RM2_PROFILE, success), _rm2_routing_step(values), SAVE_STEP]
+    return LabTaskSection(
+        title=f"Модем «{modem.title}» — {role.title}, {role.mode}", params=params, steps=steps
+    )
+
+
+def _rm2_task(
+    position: int, modems: Sequence[TaskModem], assignment: rm2.Rm2Assignment
+) -> LabTaskOut:
+    roles = rm2.roles_of([modem.role for modem in modems])
+    by_role = {role.key: modem for modem, role in zip(modems, roles, strict=True)}
+    return LabTaskOut(
+        goal=(
+            f"Группа {position}: связь «точка-многоточка». Центр передаёт обеим станциям прямой "
+            "канал; станцию № 1 принимает центр, станцию № 2 — inroute. Модемы: "
+            + ", ".join(
+                f"«{modem.title}» ({role.title})" for modem, role in zip(modems, roles, strict=True)
+            )
+            + ". Настройте свой модем: делайте шаги по порядку, после каждого — Apply."
+        ),
+        sections=[
+            _rm2_section(modem, role, by_role, assignment)
+            for modem, role in zip(modems, roles, strict=True)
+            if modem.is_yours
+        ],
+    )
+
+
 def build_task(
     topology: str | None,
     position: int,
     modems: Sequence[TaskModem],
     link: Link,
     frequency_plan: int | None = None,
-    assignment: r448tn.PairAssignment | None = None,
+    assignment: r448tn.PairAssignment | rm2.Rm2Assignment | None = None,
 ) -> LabTaskOut | None:
     """Задание для студента: разделы только по его модемам. `modems` — модемы пары по порядку."""
-    if topology not in ("scpc", "dama", "r448tn") or len(modems) != 2:
+    if topology not in ("scpc", "dama", "r448tn", rm2.TOPOLOGY):
         return None
+    if len(modems) != rm2.modems_in_group(topology):
+        return None
+    if topology == rm2.TOPOLOGY:
+        assert assignment is None or isinstance(assignment, rm2.Rm2Assignment)
+        return _rm2_task(position, modems, assignment or rm2.pool_assignment(frequency_plan or 1))
     if topology == "r448tn":
         numbers = station_numbers(modems)
         by_number = dict(zip(numbers, modems, strict=True))
+        assert assignment is None or isinstance(assignment, r448tn.PairAssignment)
         plan_number = frequency_plan or 1
         pool = r448tn.pool_assignment(plan_number)
         assigned = assignment or pool
