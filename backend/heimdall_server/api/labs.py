@@ -59,7 +59,7 @@ from heimdall_server.services.scpc_progress import Link, PairProgress
 from heimdall_server.services.students import by_full_name
 from heimdall_server.uhp.models import UhpStatus
 
-router = APIRouter(prefix="/labs", tags=["Лабораторные"], dependencies=teacher_required)
+router = APIRouter(prefix="/labs", tags=["Практические занятия"], dependencies=teacher_required)
 
 
 def _link_out(link: Link) -> LabLinkSettings:
@@ -167,7 +167,7 @@ async def _load_launch(db: DbSession, launch_id: int, settings: Settings) -> Lab
         .where(LabLaunch.id == launch_id)
     )
     if launch is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Запуск лабораторной не найден")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Запуск практического занятия не найден")
     counts = await db.execute(
         select(LabObservation.pair_id, func.count(LabObservation.id))
         .join(LabPair, LabPair.id == LabObservation.pair_id)
@@ -242,7 +242,9 @@ async def _load_launch(db: DbSession, launch_id: int, settings: Settings) -> Lab
     now = datetime.now(UTC)
     lab = LABS_BY_KEY.get(launch.lab_key)
     if lab is None:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Лабораторная больше не поддерживается")
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Практическое занятие больше не поддерживается"
+        )
     inputs = StageInputs(
         device_statuses=device_statuses,
         last_transmissions=last_transmissions,
@@ -348,7 +350,7 @@ async def _check_students(db: DbSession, group: Group, student_ids: list[int]) -
     if active_student is not None:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            "Один из выбранных студентов уже участвует в активной лабораторной",
+            "Один из выбранных студентов уже участвует в идущем практическом занятии",
         )
 
 
@@ -358,7 +360,7 @@ def _student_pairs(body: LabLaunchCreate, team_size: int) -> list[LabPair]:
     if any(len(pair.student_ids) != team_size for pair in body.pairs):
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
-            f"Для этой лабораторной в каждой паре должно быть участников: {team_size}",
+            f"Для этого занятия в каждой паре должно быть участников: {team_size}",
         )
     return [
         LabPair(
@@ -416,7 +418,7 @@ async def _modem_pairs(db: DbSession, body: LabLaunchCreate, lab: LabCatalogItem
     )
     if busy is not None:
         raise HTTPException(
-            status.HTTP_409_CONFLICT, f"Модем «{busy}» уже занят в идущей лабораторной"
+            status.HTTP_409_CONFLICT, f"Модем «{busy}» уже занят в идущем практическом занятии"
         )
     return [
         LabPair(
@@ -448,7 +450,7 @@ async def _modem_pairs(db: DbSession, body: LabLaunchCreate, lab: LabCatalogItem
 async def start_lab(body: LabLaunchCreate, db: DbSession, settings: AppSettings) -> LabLaunchOut:
     lab = LABS_BY_KEY.get(body.lab_key)
     if lab is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Лабораторная не найдена")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Практическое занятие не найдено")
     if lab.integration_status == "planned":
         raise HTTPException(status.HTTP_409_CONFLICT, f"{lab.title}: занятие пока в разработке")
     group = await db.get(Group, body.group_id)
@@ -463,7 +465,8 @@ async def start_lab(body: LabLaunchCreate, db: DbSession, settings: AppSettings)
         pairs = _student_pairs(body, lab.team_size)
         student_ids = [student_id for pair in body.pairs for student_id in pair.student_ids]
     await _check_students(db, group, student_ids)
-    await _check_admission(db, lab, student_ids)
+    if not body.allow_without_admission:
+        await _check_admission(db, lab, student_ids)
 
     now = datetime.now(UTC)
     if with_modems:
@@ -552,7 +555,7 @@ async def get_launch(launch_id: int, db: DbSession, settings: AppSettings) -> La
 async def close_launch(launch_id: int, db: DbSession, settings: AppSettings) -> LabLaunchOut:
     launch = await db.get(LabLaunch, launch_id)
     if launch is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Запуск лабораторной не найден")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Запуск практического занятия не найден")
     if launch.status != "active":
         raise HTTPException(status.HTTP_409_CONFLICT, "Запуск уже завершён")
     launch.status = "completed"
@@ -572,16 +575,16 @@ async def grade_launch(
         .where(LabLaunch.id == launch_id)
     )
     if launch is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Запуск лабораторной не найден")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Запуск практического занятия не найден")
     pair_of = {member.student_id: pair for pair in launch.pairs for member in pair.members}
     member_of = {member.student_id: member for pair in launch.pairs for member in pair.members}
     if any(item.student_id not in pair_of for item in body.grades):
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
-            "Оценку можно поставить только участникам этой лабораторной",
+            "Оценку можно поставить только участникам этого занятия",
         )
     lab = LABS_BY_KEY.get(launch.lab_key)
-    title = lab.title if lab else "Лабораторная работа"
+    title = lab.title if lab else "Практическое занятие"
     existing = {
         grade.student_id: grade
         for grade in await db.scalars(

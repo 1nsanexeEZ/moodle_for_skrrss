@@ -197,7 +197,7 @@ class Carrier:
 
     @property
     def label(self) -> str:
-        where = f"пара {self.pair_position}" if self.pair_position else "не в лабораторной"
+        where = f"пара {self.pair_position}" if self.pair_position else "не на занятии"
         return f"«{self.title}» ({where})"
 
 
@@ -439,7 +439,7 @@ def build_progress(
     return PairProgress(
         percent=percent,
         stage=current.key if current else "done",
-        stage_title=current.title if current else "Лабораторная выполнена",
+        stage_title=current.title if current else "Занятие выполнено",
         link_up=all(item.ok for item in items[link_stage]),
         stages=built,
     )
