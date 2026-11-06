@@ -57,10 +57,22 @@ class AdmissionTestOut(BaseModel):
     status: Literal["draft", "published", "archived"]
 
 
+class FrequencyPlanOut(BaseModel):
+    """Частотный план РМ № 1: частоты профиля обеих станций, кГц (RF)."""
+
+    number: int
+    station1_rx_khz: int
+    station1_tx_khz: int
+    station2_rx_khz: int
+    station2_tx_khz: int
+
+
 class LabCatalogEntryOut(LabCatalogItem):
     # Тесты-допуски: студент приступает к занятию, только сдав один из них на 3 и выше.
     # Пустой список — допуск не требуется.
     admission_tests: list[AdmissionTestOut]
+    # Частотные планы на выбор (РМ № 1); у остальных занятий пусто.
+    frequency_plans: list[FrequencyPlanOut]
 
 
 class LabStudentOut(BaseModel):
@@ -88,6 +100,8 @@ class LabModemPairIn(BaseModel):
     """Подгруппа «точка-точка»: два модема, на них один или два студента."""
 
     modems: Annotated[list[LabModemSlotIn], Field(min_length=2, max_length=2)]
+    # РМ № 1: частотный план пары; None — по номеру пары. Верхнюю границу проверяет сервер.
+    frequency_plan: Annotated[int, Field(ge=1)] | None = None
 
     @model_validator(mode="after")
     def _valid_pair(self) -> "LabModemPairIn":
@@ -225,6 +239,8 @@ class LabPairOut(BaseModel):
     last_report_at: datetime | None
     observation_count: int
     members: list[LabMemberOut]
+    # РМ № 1: частотный план пары.
+    frequency_plan: int | None = None
     # Только для лабораторных с модемами.
     modems: list[LabPairModemOut] = []
     progress_percent: int = 0
@@ -351,6 +367,7 @@ class LabGradesIn(BaseModel):
 class LabLayoutPairOut(BaseModel):
     # Без проверки «хотя бы один студент»: для другой группы студентов в раскладке нет.
     modems: list[LabModemSlotIn]
+    frequency_plan: int | None = None
 
 
 class LabModemLayoutOut(BaseModel):

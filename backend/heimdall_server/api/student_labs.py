@@ -69,6 +69,7 @@ async def _modem_task(
             for slot, is_yours in zip(slots, yours, strict=True)
         ],
         launch_link(launch),
+        pair.frequency_plan,
     )
     progress = pair.progress or {}
     return LabCommandOut(

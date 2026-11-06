@@ -53,6 +53,8 @@ class LabPair(CreatedAtMixin, Base):
     start_percent: Mapped[int] = mapped_column(default=0, server_default="0")
     completed_at: Mapped[datetime | None]
     progress: Mapped[dict[str, Any] | None] = mapped_column(JSON_TYPE)
+    # РМ № 1: частотный план пары (services/r448tn_progress.station_plan); None — план № 1.
+    frequency_plan: Mapped[int | None]
 
     launch: Mapped[LabLaunch] = relationship(back_populates="pairs")
     members: Mapped[list["LabParticipant"]] = relationship(

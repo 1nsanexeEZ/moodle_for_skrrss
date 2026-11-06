@@ -520,6 +520,8 @@ async def test_r448tn_launch_needs_station1_and_station2(
     assert response.status_code == 201, response.text
     pair = response.json()["pairs"][0]
     assert [modem["role"] for modem in pair["modems"]] == ["station2", "station1"]
+    # Частотный план по умолчанию — по номеру пары.
+    assert pair["frequency_plan"] == 1
     stages = pair["progress"]["stages"]
     assert [stage["key"] for stage in stages] == ["site", "profile", "link", "level", "routing"]
     site = {item["key"]: item for item in stages[0]["items"]}
@@ -535,6 +537,7 @@ async def test_r448tn_launch_needs_station1_and_station2(
         await teacher_client.get("/api/labs/modem-layout", params={"group_id": group_id})
     ).json()
     assert [slot["role"] for slot in layout["pairs"][0]["modems"]] == ["station2", "station1"]
+    assert layout["pairs"][0]["frequency_plan"] == 1
 
     # Студент на первом модеме — станция № 2: в задании только она, с её частотами и адресами.
     headers = await _student_headers(client, students[0])
@@ -546,3 +549,66 @@ async def test_r448tn_launch_needs_station1_and_station2(
     assert values["Частота приёма (RX)"] == "3 788 238 кГц"
     assert values["IP address модема"] == "192.168.34.1 /24"
     assert command["stage_title"] == "Site setup: тракты С-диапазона"
+
+
+async def test_r448tn_frequency_plan_per_pair(
+    app: FastAPI, client: AsyncClient, teacher_client: AsyncClient, air: Air
+):
+    """Несколько РМ № 1 на одном сумматоре: у пары свой частотный план, его видит студент."""
+    group_id, students = await _make_group(app)
+    modem_ids = await register_modems(teacher_client, air)
+    await app.state.modem_poller.poll_due()
+
+    catalog = (
+        await teacher_client.get("/api/labs/catalog", params={"discipline": "skrrss"})
+    ).json()
+    plans = next(item for item in catalog if item["key"] == "r448tn-c-band")["frequency_plans"]
+    assert [plan["number"] for plan in plans] == [1, 2, 3, 4, 5, 6]
+    assert plans[0] == {
+        "number": 1,
+        "station1_rx_khz": 3_789_366,
+        "station1_tx_khz": 6_111_762,
+        "station2_rx_khz": 3_788_238,
+        "station2_tx_khz": 6_110_634,
+    }
+    assert plans[1]["station1_tx_khz"] == 6_114_762 and plans[1]["station2_rx_khz"] == 3_785_238
+
+    def body(plans: tuple[int | None, int | None]) -> dict:
+        return {
+            "lab_key": "r448tn-c-band",
+            "group_id": group_id,
+            "modem_pairs": [
+                {
+                    "frequency_plan": plan,
+                    "modems": [
+                        {
+                            "modem_id": modem_ids[2 * i],
+                            "student_id": students[2 * i]["id"],
+                            "role": "station1",
+                        },
+                        {
+                            "modem_id": modem_ids[2 * i + 1],
+                            "student_id": students[2 * i + 1]["id"],
+                            "role": "station2",
+                        },
+                    ],
+                }
+                for i, plan in enumerate(plans)
+            ],
+        }
+
+    assert (
+        await teacher_client.post("/api/labs/launches", json=body((7, None)))
+    ).status_code == 400
+    response = await teacher_client.post("/api/labs/launches", json=body((3, None)))
+    assert response.status_code == 201, response.text
+    # Свой план у первой пары, вторая — по номеру.
+    assert [pair["frequency_plan"] for pair in response.json()["pairs"]] == [3, 2]
+
+    headers = await _student_headers(client, students[3])
+    command = (await client.get("/api/student/labs/command", headers=headers)).json()
+    assert "частотный план № 2" in command["task"]["goal"]
+    (section,) = command["task"]["sections"]
+    values = {p["name"]: p["value"] for p in section["params"]}
+    assert values["Частота приёма (RX)"] == "3 785 238 кГц"
+    assert values["Частота передачи (TX)"] == "6 113 634 кГц"

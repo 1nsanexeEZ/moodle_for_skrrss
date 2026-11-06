@@ -153,6 +153,66 @@ function modemWarning(modem: Modem): string | undefined {
   return undefined
 }
 
+/** Пара модемов независимо от порядка: ключ её частотного плана. */
+function pairKey(a: number, b: number) {
+  return `${Math.min(a, b)}-${Math.max(a, b)}`
+}
+
+type FrequencyPlan = NonNullable<
+  ReturnType<typeof useLabCatalog>["data"]
+>[number]["frequency_plans"][number]
+
+function mhz(khz: number) {
+  return (khz / 1000).toLocaleString("ru-RU", { minimumFractionDigits: 3 })
+}
+
+/** Выбор частотного плана пары РМ № 1 и частоты станций по нему. */
+function FrequencyPlanPicker({
+  plans,
+  value,
+  pairNumber,
+  onChange,
+}: {
+  plans: FrequencyPlan[]
+  value: number
+  pairNumber: number
+  onChange: (plan: number) => void
+}) {
+  const plan = plans.find((item) => item.number === value) ?? plans[0]
+  return (
+    <span className="mt-1.5 block rounded-lg bg-card/70 px-2 py-1.5">
+      <label className="flex items-center justify-between gap-2">
+        <span className="font-medium">Частотный план</span>
+        <select
+          aria-label={`Частотный план пары ${pairNumber}`}
+          value={value}
+          onChange={(event) => onChange(Number(event.target.value))}
+          className="h-7 rounded-md border bg-background px-1.5 text-xs font-semibold"
+        >
+          {plans.map((item) => (
+            <option key={item.number} value={item.number}>
+              № {item.number}
+            </option>
+          ))}
+        </select>
+      </label>
+      {plan && (
+        <span className="mt-1 grid grid-cols-[auto_1fr_1fr] gap-x-2 text-[11px] text-muted-foreground tabular-nums">
+          <span />
+          <span>TX, МГц</span>
+          <span>RX, МГц</span>
+          <span>Ст. 1</span>
+          <span>{mhz(plan.station1_tx_khz)}</span>
+          <span>{mhz(plan.station1_rx_khz)}</span>
+          <span>Ст. 2</span>
+          <span>{mhz(plan.station2_tx_khz)}</span>
+          <span>{mhz(plan.station2_rx_khz)}</span>
+        </span>
+      )}
+    </span>
+  )
+}
+
 export function ModemLabSetupPage() {
   const { labKey } = useParams()
   const navigate = useNavigate()
@@ -177,6 +237,11 @@ export function ModemLabSetupPage() {
   const [linkMode, setLinkMode] = useState<LinkMode>("bus")
   const [customShift, setCustomShift] = useState("")
   const [confirmStart, setConfirmStart] = useState(false)
+  // РМ № 1: частотный план пары, если преподаватель выбрал не план по умолчанию.
+  const [plans, setPlans] = useState<Record<string, number>>({})
+  const frequencyPlans = useMemo(() => lab?.frequency_plans ?? [], [lab])
+  const planOf = (index: number, a: number, b: number) =>
+    plans[pairKey(a, b)] ?? (index % Math.max(frequencyPlans.length, 1)) + 1
   const [nodes, setNodes, onNodesChange] = useNodesState<AppNode>([])
   const [flow, setFlow] = useState<ReactFlowInstance<AppNode, Edge>>()
 
@@ -190,6 +255,13 @@ export function ModemLabSetupPage() {
 
   function applyLayout(data: ModemLayout, rosterIds: number[]) {
     setWiring(fromLayout(data, modemIds, rosterIds))
+    const saved: Record<string, number> = {}
+    for (const pair of data.pairs) {
+      const [a, b] = pair.modems
+      if (a && b && pair.frequency_plan)
+        saved[pairKey(a.modem_id, b.modem_id)] = pair.frequency_plan
+    }
+    setPlans(saved)
     // Спутник со своим сдвигом подходит под «свой сдвиг»: у него translation не задан.
     const mode =
       LINK_MODES.find(
@@ -206,6 +278,7 @@ export function ModemLabSetupPage() {
     const id = value ? Number(value) : undefined
     setGroupId(id)
     setWiring(EMPTY_WIRING)
+    setPlans({})
     if (id === undefined) return
     try {
       const [data, roster] = await Promise.all([
@@ -364,6 +437,22 @@ export function ModemLabSetupPage() {
     (student) => student.admitted === false && assignedIds.has(student.id),
   )
   const notAdmittedNames = notAdmitted.map((student) => student.full_name).join(", ")
+  // Пары на одном частотном плане на общем сумматоре мешают друг другу.
+  const planIssues = frequencyPlans.length
+    ? Object.entries(
+        wiring.links.reduce<Record<number, number[]>>((byPlan, [a, b], index) => {
+          const plan = planOf(index, a, b)
+          byPlan[plan] = [...(byPlan[plan] ?? []), index + 1]
+          return byPlan
+        }, {}),
+      )
+        .filter(([, pairs]) => pairs.length > 1)
+        .map(([plan, pairs]) => ({
+          level: "warning" as const,
+          text: `Пары ${pairs.join(", ")} на одном частотном плане № ${plan}: если они на общем сумматоре, несущие будут мешать друг другу`,
+        }))
+    : []
+  const issues = [...summary.issues, ...planIssues]
 
   function start() {
     if (!lab || groupId === undefined) return
@@ -372,7 +461,11 @@ export function ModemLabSetupPage() {
         lab_key: lab.key,
         group_id: groupId,
         pairs: [],
-        modem_pairs: summary.pairs,
+        // Пары без ошибок идут в том же порядке, что и связи схемы: план — по связи.
+        modem_pairs: summary.pairs.map((pair, index) => {
+          const [a, b] = wiring.links[index] ?? [0, 0]
+          return { ...pair, frequency_plan: frequencyPlans.length ? planOf(index, a, b) : null }
+        }),
         link: { medium: mode.medium, translation_khz: translation },
         allow_without_admission: notAdmitted.length > 0,
       },
@@ -564,17 +657,30 @@ export function ModemLabSetupPage() {
                             </Button>
                           )}
                         </span>
+                        {frequencyPlans.length > 0 && (
+                          <FrequencyPlanPicker
+                            plans={frequencyPlans}
+                            value={planOf(index, a, b)}
+                            pairNumber={index + 1}
+                            onChange={(plan) =>
+                              setPlans((current) => ({ ...current, [pairKey(a, b)]: plan }))
+                            }
+                          />
+                        )}
                         {seats.map(({ modem, student }, position) => (
-                          <span key={modem?.id} className="mt-1 flex items-center gap-2">
+                          // Название модема — целиком, студент — строкой ниже: так ничего не обрезается.
+                          <span key={modem?.id} className="mt-1.5 flex items-start gap-2">
                             {roles && (
                               <RoleBadge
                                 role={roles[position]}
                                 className="min-w-16 shrink-0 text-center"
                               />
                             )}
-                            <span className="min-w-0 flex-1 truncate">{modem?.title}</span>
-                            <span className="truncate text-muted-foreground">
-                              {student?.full_name ?? "ведёт напарник"}
+                            <span className="min-w-0 flex-1">
+                              <span className="block font-medium break-words">{modem?.title}</span>
+                              <span className="block break-words text-muted-foreground">
+                                {student?.full_name ?? "ведёт напарник"}
+                              </span>
                             </span>
                           </span>
                         ))}
@@ -595,9 +701,9 @@ export function ModemLabSetupPage() {
               )}
             </section>
 
-            {summary.issues.length > 0 && (
+            {issues.length > 0 && (
               <ul className="space-y-1.5">
-                {summary.issues.map((issue) => (
+                {issues.map((issue) => (
                   <li
                     key={issue.text}
                     className={cn(

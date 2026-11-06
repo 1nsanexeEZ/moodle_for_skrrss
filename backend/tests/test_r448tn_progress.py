@@ -298,3 +298,24 @@ async def test_power_and_reference_follow_the_task(
     progress = evaluate_r448tn(with_site(fixed(s1), rx1, transmit), fixed(s2))
     assert failed(progress) == {key}
     assert hint in (all_items(progress)[key].hint or "")
+
+
+def test_frequency_plans_shift_both_carriers() -> None:
+    from heimdall_server.services.r448tn_progress import (
+        FREQUENCY_PLAN_STEP_KHZ,
+        STATIONS,
+        default_frequency_plan,
+        station_plan,
+    )
+
+    assert station_plan(1) == STATIONS[1] and station_plan(2, 1) == STATIONS[2]
+    two = station_plan(1, 2)
+    assert two.tx_khz == STATIONS[1].tx_khz + FREQUENCY_PLAN_STEP_KHZ
+    assert two.rx_khz == STATIONS[1].rx_khz - FREQUENCY_PLAN_STEP_KHZ
+    assert two.ip_address == STATIONS[1].ip_address
+    # Передача станции № 1 и приём станции № 2 — одна и та же несущая на ПЧ в любом плане.
+    for plan in range(1, 7):
+        one, other = station_plan(1, plan), station_plan(2, plan)
+        assert one.tx_khz - 4_750_000 == 5_150_000 - other.rx_khz
+        assert other.tx_khz - 4_750_000 == 5_150_000 - one.rx_khz
+    assert [default_frequency_plan(n) for n in (1, 2, 6, 7)] == [1, 2, 6, 1]
