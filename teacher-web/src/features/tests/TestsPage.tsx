@@ -3,13 +3,15 @@ import {
   Clock,
   Ellipsis,
   ListChecks,
+  LoaderCircle,
   MonitorPlay,
   Pencil,
   Play,
   Plus,
   Trash2,
+  Upload,
 } from "lucide-react"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { Link, useNavigate } from "react-router"
 import { toast } from "sonner"
 
@@ -31,11 +33,14 @@ import { errorText } from "@/lib/api/client"
 import { formatDate, pluralize } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
-import { useDeleteTest, useTests, type TestListItem } from "./api"
+import { useDeleteTest, useImportTests, useTests, type TestListItem } from "./api"
 import { LaunchDialog } from "./LaunchDialog"
 import { formatDuration, TEST_STATUS_LABELS, TEST_STATUS_STYLES } from "./shared"
 
 const QUESTION_FORMS = ["вопрос", "вопроса", "вопросов"] as const
+const TEST_FORMS = ["тест", "теста", "тестов"] as const
+// В сообщении об ошибке файла перечислены конкретные тесты и поля: за 4 секунды не прочитать.
+const IMPORT_ERROR_DURATION_MS = 20_000
 
 function TestRow({
   test,
@@ -130,10 +135,25 @@ function TestRow({
 export function TestsPage() {
   const { data: tests, isPending } = useTests()
   const deleteTest = useDeleteTest()
+  const importTests = useImportTests()
   const navigate = useNavigate()
   const [launching, setLaunching] = useState<TestListItem>()
   const [deleting, setDeleting] = useState<TestListItem>()
   const { discipline } = useDiscipline()
+  const fileInput = useRef<HTMLInputElement>(null)
+
+  const handleImport = (file: File) =>
+    importTests.mutate(file, {
+      onSuccess: (result) =>
+        toast.success(`Загружено: ${pluralize(result.created, TEST_FORMS)}`, {
+          description: result.tests.map((test) => test.title).join(", "),
+        }),
+      onError: (error) =>
+        toast.error("Файл не загружен", {
+          description: errorText(error),
+          duration: IMPORT_ERROR_DURATION_MS,
+        }),
+    })
 
   return (
     <>
@@ -142,16 +162,35 @@ export function TestsPage() {
         tag={<DisciplineTag discipline={discipline} />}
         description={
           tests?.length
-            ? pluralize(tests.length, ["тест", "теста", "тестов"])
+            ? pluralize(tests.length, TEST_FORMS)
             : "Создавайте тесты, запускайте их для групп и следите за ходом в реальном времени"
         }
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button variant="outline" asChild>
               <Link to="/tests/sessions">
                 <MonitorPlay />
                 Запуски
               </Link>
+            </Button>
+            <input
+              ref={fileInput}
+              type="file"
+              accept=".json,application/json"
+              className="hidden"
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                if (file) handleImport(file)
+                event.target.value = ""
+              }}
+            />
+            <Button
+              variant="outline"
+              disabled={importTests.isPending}
+              onClick={() => fileInput.current?.click()}
+            >
+              {importTests.isPending ? <LoaderCircle className="animate-spin" /> : <Upload />}
+              Загрузить из файла
             </Button>
             <Button onClick={() => navigate("/tests/new")}>
               <Plus />

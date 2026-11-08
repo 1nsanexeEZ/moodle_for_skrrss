@@ -4,7 +4,8 @@ from PySide6.QtCore import QObject, QTimer, Signal
 
 from app.api_client import ApiClient
 from app.config import LOCKED_POLL_INTERVAL_MS, POLL_INTERVAL_MS
-from app.models import AttemptState, AvailableTest, Grade, StudentSession
+from app.material_files import material_cache_dir, material_file_name
+from app.models import AttemptState, AvailableTest, Grade, Material, StudentSession
 
 
 class StudentController(QObject):
@@ -16,6 +17,9 @@ class StudentController(QObject):
     attempt_changed = Signal(object)
     error = Signal(str)
     connection_changed = Signal(bool, str)
+    materials_loaded = Signal(object)
+    material_ready = Signal(object)  # путь к скачанному файлу
+    material_busy = Signal(bool)
 
     def __init__(self, api: ApiClient, parent: QObject | None = None):
         super().__init__(parent)
@@ -30,6 +34,10 @@ class StudentController(QObject):
         self._submit_when_saved = False
         self._poll_inflight = False
         self._dashboard_loading = False
+        # Скачивание методички отменяется своим счётчиком: смена дисциплины его не прерывает.
+        self._download_id = 0
+        self._downloading = False
+        self._download_reply = None
         self._retry_timer = QTimer(self)
         self._retry_timer.setSingleShot(True)
         self._retry_timer.timeout.connect(self._save_next)
@@ -112,7 +120,82 @@ class StudentController(QObject):
         )
         self.api.get_grades(lambda data, err: receive("grades", data, err))
 
+    def load_materials(self) -> None:
+        if self.session is None:
+            return
+        generation = self._generation
+
+        def loaded(data: object | None, error: str | None) -> None:
+            if generation != self._generation:
+                return
+            if error:
+                self.error.emit(error)
+                return
+            if not isinstance(data, list):
+                self.error.emit("Сервер вернул некорректный список методичек.")
+                return
+            try:
+                materials = [Material.from_json(item) for item in data]
+            except (KeyError, TypeError, ValueError) as exc:
+                self.error.emit(f"Не удалось прочитать список методичек: {exc}")
+                return
+            self.materials_loaded.emit(materials)
+
+        self.api.get_materials(loaded)
+
+    def download_material(self, material: Material) -> None:
+        """Скачать файл во временную папку; когда он готов, придёт `material_ready`."""
+        # Пока идёт тест, методички закрыты: окно программы не должно появиться поверх экзамена.
+        if self.session is None or self.attempt is not None or self._downloading:
+            return
+        try:
+            target = material_cache_dir() / material_file_name(material.id, material.filename)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            # Файл не меняется на сервере, а уже открытый Word не даст записать его заново.
+            cached = target.is_file() and target.stat().st_size == material.size_bytes
+        except ValueError as exc:
+            self.error.emit(str(exc))
+            return
+        except OSError as exc:
+            self.error.emit(f"Не удалось сохранить файл: {exc}")
+            return
+        if cached:
+            self.material_ready.emit(target)
+            return
+
+        self._download_id += 1
+        download_id = self._download_id
+        self._downloading = True
+        self.material_busy.emit(True)
+
+        def finished(error: str | None) -> None:
+            if download_id != self._download_id:
+                return
+            self._downloading = False
+            self._download_reply = None
+            self.material_busy.emit(False)
+            if error:
+                self.error.emit(error)
+            else:
+                self.material_ready.emit(target)
+
+        reply = self.api.download_material(material.id, target, finished)
+        if self._downloading:
+            self._download_reply = reply
+
+    def cancel_material_download(self) -> None:
+        if not self._downloading:
+            return
+        self._download_id += 1
+        self._downloading = False
+        reply, self._download_reply = self._download_reply, None
+        if reply is not None:
+            reply.abort()
+        self.material_busy.emit(False)
+
     def open_attempt(self, test: AvailableTest) -> None:
+        # Запрос файла не должен успеть завершиться и открыть программу уже на экзамене.
+        self.cancel_material_download()
         self._answers.clear()
         self._saving = False
         self._submit_when_saved = False
@@ -269,6 +352,7 @@ class StudentController(QObject):
         self.load_dashboard()
 
     def logout(self) -> None:
+        self.cancel_material_download()
         self._poll_timer.stop()
         self._retry_timer.stop()
         self._generation += 1

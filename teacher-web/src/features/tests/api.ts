@@ -87,6 +87,28 @@ export function useDeleteTest() {
   })
 }
 
+/** Загрузка из JSON-файла: тесты без дисциплины попадают в текущую дисциплину режима. */
+export function useImportTests() {
+  const queryClient = useQueryClient()
+  const { discipline } = useDiscipline()
+  return useMutation({
+    mutationFn: (file: File) =>
+      unwrap(
+        api.POST("/api/tests/import", {
+          params: { query: { discipline } },
+          // openapi-fetch не умеет сам собирать multipart — передаём FormData как есть.
+          body: { file: file as unknown as string },
+          bodySerializer: () => {
+            const form = new FormData()
+            form.append("file", file)
+            return form
+          },
+        }),
+      ),
+    onSuccess: () => invalidateTests(queryClient),
+  })
+}
+
 /** Опубликовать или снять с публикации: шлём тест целиком с новым статусом. */
 export function useSetTestStatus() {
   const queryClient = useQueryClient()

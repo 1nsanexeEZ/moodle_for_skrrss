@@ -171,6 +171,23 @@ class TestOut(TestBase):
         )
 
 
+# --- Загрузка тестов из файла и массовое удаление ---
+
+
+class TestImportedItem(BaseModel):
+    id: int
+    title: str
+
+
+class TestsImportOut(BaseModel):
+    created: int
+    tests: list[TestImportedItem]
+
+
+class TestsBulkDelete(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=1000)
+
+
 # --- Запуск теста для группы и монитор ---
 
 

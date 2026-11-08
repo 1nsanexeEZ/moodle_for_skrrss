@@ -1,7 +1,8 @@
 from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, HTTPException, status
-from sqlalchemy import func, select
+from fastapi import APIRouter, HTTPException, UploadFile, status
+from sqlalchemy import delete, func, select
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import selectinload
 
 from heimdall_server.api.common import get_or_404, teacher_required
@@ -21,19 +22,29 @@ from heimdall_server.schemas.tests import (
     AttemptBrief,
     QuestionIn,
     TestCreate,
+    TestImportedItem,
     TestListItem,
     TestOut,
+    TestsBulkDelete,
     TestSessionCreate,
     TestSessionMonitor,
     TestSessionOut,
+    TestsImportOut,
     TestUpdate,
 )
 from heimdall_server.services.attempts import finalize_attempt, is_expired
+from heimdall_server.services.test_import import (
+    ImportDataError,
+    ImportFileError,
+    parse_tests_file,
+)
 
 router = APIRouter(prefix="/tests", tags=["Тесты"], dependencies=teacher_required)
 
 TEST_NOT_FOUND = "Тест не найден"
 SESSION_NOT_FOUND = "Запуск теста не найден"
+
+MAX_IMPORT_SIZE = 5 * 1024 * 1024
 
 
 def _build_questions(questions: list[QuestionIn]) -> list[Question]:
@@ -57,6 +68,22 @@ def _build_questions(questions: list[QuestionIn]) -> list[Question]:
             )
         )
     return result
+
+
+def _build_test(body: TestCreate) -> Test:
+    return Test(
+        title=body.title,
+        discipline=body.discipline,
+        lab_key=body.lab_key,
+        description=body.description,
+        time_limit_sec=body.time_limit_sec,
+        shuffle_questions=body.shuffle_questions,
+        shuffle_options=body.shuffle_options,
+        questions_per_attempt=body.questions_per_attempt,
+        show_result_to_student=body.show_result_to_student,
+        pass_thresholds=body.thresholds.to_db(),
+        questions=_build_questions(body.questions),
+    )
 
 
 async def _load_test(db: DbSession, test_id: int) -> Test:
@@ -105,23 +132,61 @@ async def list_tests(db: DbSession, discipline: Discipline | None = None) -> lis
 
 @router.post("", response_model=TestOut, status_code=status.HTTP_201_CREATED)
 async def create_test(body: TestCreate, db: DbSession) -> TestOut:
-    test = Test(
-        title=body.title,
-        discipline=body.discipline,
-        lab_key=body.lab_key,
-        description=body.description,
-        time_limit_sec=body.time_limit_sec,
-        shuffle_questions=body.shuffle_questions,
-        shuffle_options=body.shuffle_options,
-        questions_per_attempt=body.questions_per_attempt,
-        show_result_to_student=body.show_result_to_student,
-        pass_thresholds=body.thresholds.to_db(),
-        questions=_build_questions(body.questions),
-    )
+    test = _build_test(body)
     db.add(test)
     await db.commit()
     await db.refresh(test)
     return TestOut.from_model(await _load_test(db, test.id))
+
+
+@router.post("/import", response_model=TestsImportOut, status_code=status.HTTP_201_CREATED)
+async def import_tests(
+    file: UploadFile, db: DbSession, discipline: Discipline | None = None
+) -> TestsImportOut:
+    """Добавить тесты из JSON-файла: все или ни одного. Другие данные сервера не меняются.
+
+    `discipline` достаётся тестам, у которых в файле дисциплина не указана.
+    """
+    raw = await file.read(MAX_IMPORT_SIZE + 1)
+    if len(raw) > MAX_IMPORT_SIZE:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "Файл больше 5 МБ")
+    try:
+        bodies = parse_tests_file(raw, discipline)
+    except ImportDataError as error:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from error
+    except ImportFileError as error:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(error)) from error
+
+    tests = [_build_test(body) for body in bodies]
+    db.add_all(tests)
+    try:
+        await db.flush()
+        imported = [TestImportedItem(id=test.id, title=test.title) for test in tests]
+        await db.commit()
+    except DBAPIError as error:
+        # Схема такое пропускает, а PostgreSQL нет: например, символ \u0000 в тексте.
+        await db.rollback()
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "База данных отклонила содержимое файла (возможно, в тексте есть недопустимые "
+            "символы или слишком большие числа). Ни один тест не добавлен",
+        ) from error
+    return TestsImportOut(created=len(imported), tests=imported)
+
+
+@router.post("/bulk-delete", status_code=status.HTTP_204_NO_CONTENT)
+async def bulk_delete_tests(body: TestsBulkDelete, db: DbSession) -> None:
+    """Удалить несколько тестов: все или ни одного. Как и при обычном удалении, оценки остаются."""
+    ids = set(body.ids)
+    found = set(await db.scalars(select(Test.id).where(Test.id.in_(ids)).with_for_update()))
+    if missing := sorted(ids - found):
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND,
+            f"Тесты не найдены: {', '.join(map(str, missing))}. Ни один тест не удалён",
+        )
+    # Вопросы, запуски и попытки удаляет каскад внешних ключей в базе.
+    await db.execute(delete(Test).where(Test.id.in_(ids)))
+    await db.commit()
 
 
 @router.get("/{test_id}", response_model=TestOut)

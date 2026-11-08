@@ -1,6 +1,8 @@
+from pathlib import Path
 from urllib.parse import urlsplit
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt, QTimer, QUrl
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QStackedWidget, QVBoxLayout, QWidget
 
 from app.api_client import ApiClient
@@ -9,7 +11,7 @@ from app.controllers import StudentController
 from app.disciplines import DISCIPLINE_TITLES, Discipline
 from app.discovery import ServerDiscovery
 from app.labs.agent import LabAgent
-from app.models import AttemptState, AvailableTest, StudentSession
+from app.models import AttemptState, AvailableTest, Material, StudentSession
 from app.radio.agent import RadioAgent
 from app.ui.dashboard_screen import DashboardScreen
 from app.ui.discipline_screen import DisciplineScreen
@@ -57,6 +59,8 @@ class HeimdallStudentWindow(QWidget):
 
         self.discipline_screen.discipline_selected.connect(self.choose_discipline)
         self.discipline_screen.logout_requested.connect(self.logout)
+        self.discipline_screen.material_requested.connect(self.open_material)
+        self.discipline_screen.materials_refresh_requested.connect(self.refresh_materials)
         self.dashboard_screen.start_test.connect(self.open_test)
         self.dashboard_screen.refresh_requested.connect(self.refresh_dashboard)
         self.dashboard_screen.switch_discipline_requested.connect(self.show_discipline_picker)
@@ -93,6 +97,9 @@ class HeimdallStudentWindow(QWidget):
         self.controller.attempt_changed.connect(self._on_attempt_changed)
         self.controller.error.connect(self._on_error)
         self.controller.connection_changed.connect(self._on_connection_changed)
+        self.controller.materials_loaded.connect(self.discipline_screen.set_materials)
+        self.controller.material_busy.connect(self.discipline_screen.set_material_busy)
+        self.controller.material_ready.connect(self._open_material_file)
 
     def connect_to_server(self) -> None:
         host = self.login_screen.host_edit.text().strip()
@@ -187,6 +194,28 @@ class HeimdallStudentWindow(QWidget):
         self._stop_runtime()
         self.discipline_screen.set_status("Выберите дисциплину, по которой будете работать.")
         self.stack.setCurrentWidget(self.discipline_screen)
+        self.refresh_materials()
+
+    def refresh_materials(self) -> None:
+        if self.controller is not None:
+            self.controller.load_materials()
+
+    def _exam_active(self) -> bool:
+        attempt_open = self.controller is not None and self.controller.attempt is not None
+        return attempt_open or self.stack.currentWidget() is self.exam_screen
+
+    def open_material(self, material: Material) -> None:
+        if self.controller is not None and not self._exam_active():
+            self.controller.download_material(material)
+
+    def _open_material_file(self, path: Path) -> None:
+        # Внешняя программа вышла бы поверх полноэкранного теста.
+        if self._exam_active():
+            return
+        if QDesktopServices.openUrl(QUrl.fromLocalFile(str(path))):
+            self.discipline_screen.set_status("Методичка открыта в отдельной программе.")
+        else:
+            self._on_error("Не удалось открыть файл: нет подходящей программы.")
 
     def choose_discipline(self, discipline: Discipline) -> None:
         if self.controller is None or self.student_session is None:
@@ -356,6 +385,7 @@ class HeimdallStudentWindow(QWidget):
         self.discipline = None
         self.dashboard_refresh_timer.stop()
         self.student_session = None
+        self.discipline_screen.set_materials([])
         self.login_screen.code_edit.clear()
         self.dashboard_screen.setEnabled(True)
         self.setWindowFlag(Qt.WindowType.FramelessWindowHint, False)
