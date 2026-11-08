@@ -1,5 +1,6 @@
 import {
   BookOpen,
+  BookText,
   CalendarRange,
   ClipboardList,
   FlaskConical,
@@ -39,6 +40,7 @@ export const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
       { to: "/tests", label: "Тесты", icon: ClipboardList },
       { to: "/labs", label: "Практические занятия", icon: FlaskConical },
       { to: "/modems", label: "Модемы", icon: SatelliteDish, discipline: "skrrss" },
+      { to: "/materials", label: "Методички", icon: BookText },
       { to: "/plans", label: "Планы пар", icon: CalendarRange, soon: true },
       { to: "/gradebook", label: "Журнал", icon: BookOpen, soon: true },
     ],

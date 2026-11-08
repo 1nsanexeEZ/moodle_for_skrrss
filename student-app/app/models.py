@@ -49,6 +49,27 @@ class AvailableTest:
         )
 
 
+@dataclass(frozen=True)
+class Material:
+    id: int
+    title: str
+    discipline: str
+    description: str | None
+    filename: str
+    size_bytes: int
+
+    @classmethod
+    def from_json(cls, data: dict) -> Material:
+        return cls(
+            id=int(data["id"]),
+            title=str(data["title"]),
+            discipline=str(data["discipline"]),
+            description=data.get("description"),
+            filename=str(data["filename"]),
+            size_bytes=int(data["size_bytes"]),
+        )
+
+
 @dataclass
 class Option:
     id: int

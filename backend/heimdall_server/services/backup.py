@@ -1,8 +1,8 @@
 """Резервная копия всего сервера одним JSON-файлом: выгрузить и загрузить на этот или другой сервер.
 
 В копии — все таблицы базы: преподаватели (с хешами паролей), группы, студенты, оценки, тесты,
-попытки, модемы и лабораторные. Сессии входа не копируются: их токены привязаны к браузерам и
-приложениям, после загрузки все входят заново.
+попытки, модемы, лабораторные и методички с файлами (в base64). Сессии входа не копируются: их
+токены привязаны к браузерам и приложениям, после загрузки все входят заново.
 
 Загрузка заменяет данные целиком (это восстановление, а не слияние): в одной транзакции таблицы
 очищаются и заполняются из файла, счётчики id выставляются по максимальному id. Если файл
@@ -10,10 +10,12 @@
 (ревизия Alembic): иначе столбцы могли разойтись.
 """
 
+import base64
+import binascii
 import datetime as dt
 from typing import Any
 
-from sqlalchemy import DateTime, Table, delete, insert, select, text
+from sqlalchemy import DateTime, LargeBinary, Table, delete, insert, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from heimdall_server import __version__
@@ -38,6 +40,8 @@ def _tables() -> list[Table]:
 def _encode(value: Any) -> Any:
     if isinstance(value, dt.datetime | dt.date):
         return value.isoformat()
+    if isinstance(value, bytes):
+        return base64.b64encode(value).decode("ascii")
     return value
 
 
@@ -54,6 +58,14 @@ def _decode(table: Table, row: dict[str, Any]) -> dict[str, Any]:
                 value = dt.datetime.fromisoformat(value)
             except ValueError as error:
                 raise BackupError(f"«{table.name}.{name}»: неверная дата {value!r}") from error
+        if value is not None and isinstance(column.type, LargeBinary):
+            # Значение в сообщение не подставляем: это могут быть мегабайты.
+            if not isinstance(value, str):
+                raise BackupError(f"«{table.name}.{name}»: ожидалась строка base64")
+            try:
+                value = base64.b64decode(value, validate=True)
+            except (binascii.Error, ValueError) as error:
+                raise BackupError(f"«{table.name}.{name}»: неверный base64") from error
         decoded[name] = value
     return decoded
 

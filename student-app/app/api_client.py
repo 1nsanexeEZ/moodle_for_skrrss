@@ -7,14 +7,17 @@
 from __future__ import annotations
 
 import json
+import traceback
 from collections.abc import Callable
+from pathlib import Path
 
-from PySide6.QtCore import QByteArray, QJsonDocument, QObject, QUrl
+from PySide6.QtCore import QByteArray, QIODevice, QJsonDocument, QObject, QSaveFile, QUrl
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 
 from app.config import REQUEST_TIMEOUT_MS
 
 ApiCallback = Callable[[object | None, str | None], None]
+DownloadCallback = Callable[[str | None], None]
 
 
 class ApiClient(QObject):
@@ -78,21 +81,79 @@ class ApiClient(QObject):
             except (UnicodeDecodeError, json.JSONDecodeError):
                 error_message = "Сервер вернул некорректный ответ"
 
-        status = reply.attribute(QNetworkRequest.Attribute.HttpStatusCodeAttribute)
         if reply.error() != QNetworkReply.NetworkError.NoError:
-            if isinstance(data, dict) and data.get("detail"):
-                error_message = str(data["detail"])
-            else:
-                error_message = reply.errorString()
-            if status:
-                error_message = f"{error_message} (HTTP {status})"
+            error_message = ApiClient._error_text(reply, data)
 
         reply.deleteLater()
         try:
             callback(data, error_message)
         except Exception:
-            import traceback
+            traceback.print_exc()
 
+    @staticmethod
+    def _error_text(reply: QNetworkReply, data: object | None) -> str:
+        if isinstance(data, dict) and data.get("detail"):
+            message = str(data["detail"])
+        else:
+            message = reply.errorString()
+        status = reply.attribute(QNetworkRequest.Attribute.HttpStatusCodeAttribute)
+        return f"{message} (HTTP {status})" if status else message
+
+    def download_file(
+        self, path: str, target: Path, callback: DownloadCallback
+    ) -> QNetworkReply | None:
+        """Скачать файл по кускам, не блокируя интерфейс. Колбэк получает текст ошибки или None.
+
+        Файл появляется на месте только целиком (QSaveFile); ответ можно прервать через abort().
+        """
+        url = QUrl(f"{self.base_url}/{path.lstrip('/')}")
+        if not url.isValid() or url.host() == "":
+            callback("Некорректный адрес сервера")
+            return None
+
+        output = QSaveFile(str(target))
+        if not output.open(QIODevice.OpenModeFlag.WriteOnly):
+            callback(f"Не удалось сохранить файл: {output.errorString()}")
+            return None
+
+        req = QNetworkRequest(url)
+        req.setTransferTimeout(REQUEST_TIMEOUT_MS)
+        if self.access_token:
+            req.setRawHeader(b"Authorization", f"Bearer {self.access_token}".encode("ascii"))
+        reply = self.manager.get(req)
+        output.setParent(reply)
+
+        def write_received() -> None:
+            # Тело ответа с ошибкой — не файл: его разберёт _finish_download.
+            if reply.attribute(QNetworkRequest.Attribute.HttpStatusCodeAttribute) == 200:
+                output.write(reply.readAll())
+
+        reply.readyRead.connect(write_received)
+        reply.finished.connect(lambda: self._finish_download(reply, output, callback))
+        return reply
+
+    @staticmethod
+    def _finish_download(
+        reply: QNetworkReply, output: QSaveFile, callback: DownloadCallback
+    ) -> None:
+        error_message: str | None = None
+        status = reply.attribute(QNetworkRequest.Attribute.HttpStatusCodeAttribute)
+        if reply.error() == QNetworkReply.NetworkError.NoError and status == 200:
+            output.write(reply.readAll())
+            if not output.commit():
+                error_message = f"Не удалось сохранить файл: {output.errorString()}"
+        else:
+            output.cancelWriting()
+            try:
+                data = json.loads(bytes(reply.readAll()).decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                data = None
+            error_message = ApiClient._error_text(reply, data)
+
+        reply.deleteLater()
+        try:
+            callback(error_message)
+        except Exception:
             traceback.print_exc()
 
     # --- Проверка связи и вход ---
@@ -120,6 +181,18 @@ class ApiClient(QObject):
 
     def get_grades(self, callback: ApiCallback) -> None:
         self.request("GET", "/api/student/grades", callback)
+
+    # --- Методички ---
+
+    def get_materials(self, callback: ApiCallback) -> None:
+        self.request("GET", "/api/student/materials", callback)
+
+    def download_material(
+        self, material_id: int, target: Path, callback: DownloadCallback
+    ) -> QNetworkReply | None:
+        return self.download_file(
+            f"/api/student/materials/{material_id}/download", target, callback
+        )
 
     # --- Тесты ---
 

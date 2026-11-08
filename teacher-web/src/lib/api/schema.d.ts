@@ -212,6 +212,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/student/materials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Materials */
+        get: operations["list_materials_api_student_materials_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/student/materials/{material_id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Material */
+        get: operations["download_material_api_student_materials__material_id__download_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/status": {
         parameters: {
             query?: never;
@@ -583,6 +617,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tests/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Tests
+         * @description Добавить тесты из JSON-файла: все или ни одного. Другие данные сервера не меняются.
+         *
+         *     `discipline` достаётся тестам, у которых в файле дисциплина не указана.
+         */
+        post: operations["import_tests_api_tests_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tests/bulk-delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bulk Delete Tests
+         * @description Удалить несколько тестов: все или ни одного. Как и при обычном удалении, оценки остаются.
+         */
+        post: operations["bulk_delete_tests_api_tests_bulk_delete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tests/{test_id}": {
         parameters: {
             query?: never;
@@ -919,6 +995,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/materials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Materials */
+        get: operations["list_materials_api_materials_get"];
+        put?: never;
+        /**
+         * Upload Material
+         * @description Загрузить файл методички (multipart): pdf, doc, docx, ppt, pptx, xls, xlsx, txt до 50 МБ.
+         */
+        post: operations["upload_material_api_materials_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/materials/{material_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Material */
+        delete: operations["delete_material_api_materials__material_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Material */
+        patch: operations["update_material_api_materials__material_id__patch"];
+        trace?: never;
+    };
+    "/api/materials/{material_id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Material */
+        get: operations["download_material_api_materials__material_id__download_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/backup/export": {
         parameters: {
             query?: never;
@@ -1142,10 +1274,29 @@ export interface components {
             /** File */
             file: string;
         };
+        /** Body_import_tests_api_tests_import_post */
+        Body_import_tests_api_tests_import_post: {
+            /** File */
+            file: string;
+        };
         /** Body_parse_file_api_import_parse_file_post */
         Body_parse_file_api_import_parse_file_post: {
             /** File */
             file: string;
+        };
+        /** Body_upload_material_api_materials_post */
+        Body_upload_material_api_materials_post: {
+            /** File */
+            file: string;
+            /** Title */
+            title: string;
+            /**
+             * Discipline
+             * @enum {string}
+             */
+            discipline: "skrrss" | "skrs";
+            /** Description */
+            description?: string | null;
         };
         /** BulkCreate */
         BulkCreate: {
@@ -1796,6 +1947,42 @@ export interface components {
              */
             remember: boolean;
         };
+        /** MaterialOut */
+        MaterialOut: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /**
+             * Discipline
+             * @enum {string}
+             */
+            discipline: "skrrss" | "skrs";
+            /** Description */
+            description: string | null;
+            /** Filename */
+            filename: string;
+            /** Content Type */
+            content_type: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Uploaded By Name */
+            uploaded_by_name: string | null;
+        };
+        /** MaterialUpdate */
+        MaterialUpdate: {
+            /** Title */
+            title?: string | null;
+            /** Discipline */
+            discipline?: ("skrrss" | "skrs") | null;
+            /** Description */
+            description?: string | null;
+        };
         /** OptionIn */
         OptionIn: {
             /** Text */
@@ -2091,6 +2278,34 @@ export interface components {
             /** Average Grade */
             average_grade?: number | null;
         };
+        /**
+         * StudentMaterialOut
+         * @description Что видит курсант. Содержимого файла здесь нет: его отдаёт отдельная ручка скачивания.
+         */
+        StudentMaterialOut: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /**
+             * Discipline
+             * @enum {string}
+             */
+            discipline: "skrrss" | "skrs";
+            /** Description */
+            description: string | null;
+            /** Filename */
+            filename: string;
+            /** Content Type */
+            content_type: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /** StudentName */
         StudentName: {
             /** Last Name */
@@ -2296,6 +2511,13 @@ export interface components {
             /** Questions */
             questions?: components["schemas"]["QuestionIn"][];
         };
+        /** TestImportedItem */
+        TestImportedItem: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+        };
         /** TestListItem */
         TestListItem: {
             /** Id */
@@ -2494,6 +2716,18 @@ export interface components {
             questions?: components["schemas"]["QuestionIn"][];
             /** Status */
             status?: ("draft" | "published" | "archived") | null;
+        };
+        /** TestsBulkDelete */
+        TestsBulkDelete: {
+            /** Ids */
+            ids: number[];
+        };
+        /** TestsImportOut */
+        TestsImportOut: {
+            /** Created */
+            created: number;
+            /** Tests */
+            tests: components["schemas"]["TestImportedItem"][];
         };
         /**
          * Thresholds
@@ -3262,6 +3496,66 @@ export interface operations {
                         [key: string]: string;
                     };
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_materials_api_student_materials_get: {
+        parameters: {
+            query?: {
+                discipline?: ("skrrss" | "skrs") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentMaterialOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_material_api_student_materials__material_id__download_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                material_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -4181,6 +4475,72 @@ export interface operations {
             };
         };
     };
+    import_tests_api_tests_import_post: {
+        parameters: {
+            query?: {
+                discipline?: ("skrrss" | "skrs") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_import_tests_api_tests_import_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestsImportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bulk_delete_tests_api_tests_bulk_delete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestsBulkDelete"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_test_api_tests__test_id__get: {
         parameters: {
             query?: never;
@@ -4917,6 +5277,163 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["LabLaunchOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_materials_api_materials_get: {
+        parameters: {
+            query?: {
+                discipline?: ("skrrss" | "skrs") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaterialOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_material_api_materials_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_material_api_materials_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaterialOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_material_api_materials__material_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                material_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_material_api_materials__material_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                material_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MaterialUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaterialOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_material_api_materials__material_id__download_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                material_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

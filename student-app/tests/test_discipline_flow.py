@@ -23,6 +23,9 @@ class FakeController:
     def load_dashboard(self):
         self.loads += 1
 
+    def load_materials(self):
+        pass
+
     def logout(self):
         pass
 

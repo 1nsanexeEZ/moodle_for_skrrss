@@ -8,11 +8,15 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 from heimdall_server.api.common import admin_required
 from heimdall_server.api.deps import DbSession
 from heimdall_server.services.backup import BackupError, export_backup, import_backup
+from heimdall_server.services.materials import MAX_MATERIALS_TOTAL_SIZE
 
 router = APIRouter(prefix="/backup", tags=["Резервная копия"], dependencies=admin_required)
 
+_MB = 1024 * 1024
 # Копия аудитории — сотни студентов и тысячи ответов: десятки мегабайт с большим запасом.
-MAX_BACKUP_SIZE = 200 * 1024 * 1024
+# Сверху — файлы методичек в base64 (+⅓). Сервер не примет их больше общего лимита, поэтому
+# копия, которую он сам выгрузил, всегда загрузится обратно.
+MAX_BACKUP_SIZE = 200 * _MB + MAX_MATERIALS_TOTAL_SIZE * 4 // 3
 
 
 class BackupImportOut(BaseModel):
@@ -40,7 +44,9 @@ async def import_(file: UploadFile, db: DbSession) -> BackupImportOut:
     """Заменить все данные сервера копией. Сессии входа сбрасываются — войдите заново."""
     raw = await file.read(MAX_BACKUP_SIZE + 1)
     if len(raw) > MAX_BACKUP_SIZE:
-        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "Файл больше 200 МБ")
+        raise HTTPException(
+            status.HTTP_413_CONTENT_TOO_LARGE, f"Файл больше {MAX_BACKUP_SIZE // _MB} МБ"
+        )
     try:
         data = json.loads(raw.decode("utf-8-sig"))
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
