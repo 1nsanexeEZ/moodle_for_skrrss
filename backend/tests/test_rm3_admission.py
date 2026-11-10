@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from fastapi import FastAPI
 from sqlalchemy import func, select
 
-from heimdall_server.models import Question
+from heimdall_server.models import Question, QuestionOption
 from heimdall_server.models import Test as QuizTest
 from heimdall_server.models import TestSession as QuizSession
 from heimdall_server.schemas.tests import QuestionIn
@@ -18,6 +18,9 @@ from tests.test_labs import _make_group
 
 migration = importlib.import_module("heimdall_server.migrations.versions.0026_rm3_admission_test")
 QUESTIONS = migration.RM3_QUESTIONS
+three_questions = importlib.import_module(
+    "heimdall_server.migrations.versions.0027_rm3_admission_three_questions"
+)
 
 
 def test_questions_are_well_formed() -> None:
@@ -74,6 +77,34 @@ async def test_seed_is_published_like_rm1(app: FastAPI) -> None:
     assert test.shuffle_options is True
     assert test.show_result_to_student is True
     assert test.pass_thresholds == {"5": 90, "4": 75, "3": 60}
+
+
+async def test_only_three_basic_questions_remain(app: FastAPI) -> None:
+    async with app.state.engine.begin() as conn:
+        await conn.run_sync(migration._seed_rm3)
+        await conn.run_sync(three_questions._keep_three_questions)
+        await conn.run_sync(three_questions._keep_three_questions)  # второй запуск ничего не меняет
+
+    assert await _rm3_counts(app) == (1, 3)
+    async with app.state.sessionmaker() as db:
+        rows = (await db.execute(select(Question.position, Question.text))).all()
+        options = await db.scalar(select(func.count()).select_from(QuestionOption))
+    assert sorted(rows) == list(enumerate(three_questions.KEPT_QUESTIONS))
+    assert options == 12
+
+
+async def test_launched_test_keeps_its_questions(app: FastAPI) -> None:
+    group_id, _ = await _make_group(app)
+    async with app.state.engine.begin() as conn:
+        await conn.run_sync(migration._seed_rm3)
+    async with app.state.sessionmaker() as db:
+        test_id = await db.scalar(select(QuizTest.id).where(QuizTest.lab_key == "rm3"))
+        db.add(QuizSession(test_id=test_id, group_id=group_id, starts_at=datetime.now(UTC)))
+        await db.commit()
+
+    async with app.state.engine.begin() as conn:
+        await conn.run_sync(three_questions._keep_three_questions)
+    assert await _rm3_counts(app) == (1, 15)
 
 
 async def test_downgrade_keeps_launched_test(app: FastAPI) -> None:

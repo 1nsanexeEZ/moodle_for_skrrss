@@ -35,6 +35,10 @@ uv run python main.py
 
 ## Прототип лабораторной UHP-20X
 
+Этот раздел про первую версию занятия (`uhp-20x-link-setup`): её нет в каталоге кабинета, новый
+запуск возможен только запросом к API. На РМ № 1–3 модемы опрашивает сервер, а приложение показывает
+задание и процент.
+
 По предоставленному захвату подтверждены интерфейс UHP-20X Software 3.5.0.43 и read-only страницы
 `/ss40?dJ=1` и `/ss37`. Адаптер делает только GET-запросы, не отправляет формы и не меняет
 конфигурацию. Захват не содержит заголовков авторизации, но требования другой прошивки не
@@ -71,8 +75,9 @@ uv run python tools/uhp_simulator.py
 cd student-app
 uv run pytest
 uv run ruff check .
-uv run python build.py
+uv run --group build python build.py
 ```
 
 Скрипт сборки создаёт многослойную `assets/heimdall.ico` из SVG-иконки проекта и собирает
-самодостаточный `dist/HeimdallStudent.exe`.
+самодостаточный `dist/HeimdallStudent.exe`. Собирать нужно на Windows или под Wine: PyInstaller не
+собирает exe на других ОС, а `--add-data` в скрипте записан с разделителем Windows.

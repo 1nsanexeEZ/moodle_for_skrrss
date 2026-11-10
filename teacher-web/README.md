@@ -31,7 +31,8 @@ npm run dev
 src/
 ├── components/       общие компоненты (layout, логотип, бейджи, диалоги)
 │   └── ui/           базовые компоненты shadcn/ui
-├── features/         разделы: auth, dashboard, groups, students, print, settings, about
+├── features/         разделы: about, admin, auth, dashboard, disciplines, groups, labs, materials,
+│                     misc, modems, print, settings, students, tests
 └── lib/              API-клиент, форматирование, авторы
 ```
 
