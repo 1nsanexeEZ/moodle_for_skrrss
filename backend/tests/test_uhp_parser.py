@@ -191,11 +191,16 @@ CEL_FIXTURES = Path(__file__).parent / "fixtures" / "cel20x"
 
 
 async def test_cel20x_firmware_3_8_snapshot():
-    """CEL-20X 3.8.1.40: другая модель, колонка RIP в маршрутах, скрытый флажок Demodulator 1."""
+    """CEL-20X 3.8.1.40: другая модель, колонка RIP в маршрутах, скрытый флажок Demodulator 1.
+
+    Вкладки TLC в этом снимке нет: необязательная вкладка отвечает 404, профиль читается без неё."""
 
     def modem(request: httpx.Request) -> httpx.Response:
         name = request.url.raw_path.decode().lstrip("/").replace("?da=", "_")
-        return httpx.Response(200, text=(CEL_FIXTURES / f"{name}.html").read_text("utf-8"))
+        file = CEL_FIXTURES / f"{name}.html"
+        if not file.is_file():
+            return httpx.Response(404)
+        return httpx.Response(200, text=file.read_text("utf-8"))
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(modem)) as http:
         snapshot = await UhpClient("http://10.215.17.103", http).read_snapshot()
@@ -208,6 +213,7 @@ async def test_cel20x_firmware_3_8_snapshot():
     profile = snapshot.config.active_profile
     assert profile is not None and profile.number == 2 and profile.mode == "Star station"
     assert profile.rx.demodulator1_enabled is True
+    assert profile.tlc_enabled is None
     tx_map = next(route for route in snapshot.config.routes if route.kind == "tx_map")
     assert (tx_map.network, tx_map.svlan, tx_map.priority) == ("192.168.2.0 /24", 14, "P1L")
     assert tx_map.title == ""

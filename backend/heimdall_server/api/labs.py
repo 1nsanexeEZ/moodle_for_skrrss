@@ -80,6 +80,9 @@ from heimdall_server.services.rm2_progress import (
 from heimdall_server.services.rm2_progress import (
     pool_assignment as rm2_pool_assignment,
 )
+from heimdall_server.services.rm3_progress import ROLES as RM3_ROLES
+from heimdall_server.services.rm3_progress import TOPOLOGY as RM3_TOPOLOGY
+from heimdall_server.services.rm3_progress import seating_error as rm3_seating_error
 from heimdall_server.services.scpc_progress import Link, PairProgress
 from heimdall_server.services.students import by_full_name
 from heimdall_server.uhp.models import UhpStatus
@@ -216,6 +219,7 @@ def _pair_modems(pair: LabPair, settings: Settings, now: datetime) -> list[LabPa
                 if slot.modem and slot.modem.status
                 else None
             ),
+            device_name=slot.device_name,
         )
         for slot in sorted(pair.modems, key=lambda item: item.position)
     ]
@@ -469,6 +473,11 @@ MODEM_ROLES: dict[str, tuple[list[str], str]] = {
         "В группе РМ № 2 у каждого модема своя роль: "
         + ", ".join(role.title for role in RM2_ROLES),
     ),
+    RM3_TOPOLOGY: (
+        [role.key for role in RM3_ROLES],
+        "В группе РМ № 3 у каждого модема своя роль: "
+        + ", ".join(role.title for role in RM3_ROLES),
+    ),
 }
 
 
@@ -516,9 +525,12 @@ async def _modem_pairs(db: DbSession, body: LabLaunchCreate, lab: LabCatalogItem
             status.HTTP_400_BAD_REQUEST, f"Частотный план — от 1 до {FREQUENCY_PLANS}"
         )
     with_rm2_plans = lab.topology == RM2_TOPOLOGY
-    if with_rm2_plans:
+    seating_rule = {RM2_TOPOLOGY: seating_error, RM3_TOPOLOGY: rm3_seating_error}.get(
+        lab.topology or ""
+    )
+    if seating_rule is not None:
         for pair in body.modem_pairs:
-            error = seating_error({slot.role: slot.student_id for slot in pair.modems})
+            error = seating_rule({slot.role: slot.student_id for slot in pair.modems})
             if error:
                 raise HTTPException(status.HTTP_400_BAD_REQUEST, error)
     if with_rm2_plans and any((pair.frequency_plan or 1) > RM2_PLANS for pair in body.modem_pairs):
@@ -619,11 +631,17 @@ async def last_modem_layout(
     """Раскладка последнего запуска с модемами: пары модемов и, для той же группы, студенты.
 
     Раскладка переносится между занятиями с одним размером пары: группа РМ № 2 не подходит для
-    РМ № 1, и наоборот. Без `lab_key` — раскладка пар из двух модемов.
+    РМ № 1, и наоборот. У групп ещё и роли свои, поэтому раскладка РМ № 2 не подходит РМ № 3. Без
+    `lab_key` — раскладка пар из двух модемов.
     """
     lab = LABS_BY_KEY.get(lab_key) if lab_key else None
     size = lab.team_size if lab else 2
-    lab_keys = [key for key in MODEM_LAB_KEYS if LABS_BY_KEY[key].team_size == size]
+    lab_keys = [
+        key
+        for key in MODEM_LAB_KEYS
+        if LABS_BY_KEY[key].team_size == size
+        and (size == 2 or lab is None or LABS_BY_KEY[key].topology == lab.topology)
+    ]
     launch = await db.scalar(
         select(LabLaunch)
         .options(selectinload(LabLaunch.pairs).selectinload(LabPair.modems))

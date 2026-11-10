@@ -1,12 +1,13 @@
 from html import escape
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QFrame,
     QGridLayout,
     QHBoxLayout,
     QLabel,
     QProgressBar,
+    QPushButton,
     QScrollArea,
     QVBoxLayout,
     QWidget,
@@ -19,11 +20,20 @@ ROLE_TITLES = {
     "rm2_inroute": "inroute, DAMA inroute",
     "rm2_station1": "станция № 1, DAMA station",
     "rm2_station2": "станция № 2, DAMA station",
+    "rm3_hub": "центр, MF hub",
+    "rm3_station1": "станция № 1, Star station",
+    "rm3_station2": "станция № 2, Star station",
+    "rm3_station3": "станция № 3, Star station",
 }
 
 PROGRESS_STYLE = """
 QProgressBar { background: #e8edf3; border: none; border-radius: 4px; max-height: 8px; }
 QProgressBar::chunk { background: #138d85; border-radius: 4px; }
+"""
+
+COMPUTER_STYLE = """
+QFrame#labComputer { background: #e7f4f2; border-radius: 8px; }
+QLabel#labComputerTitle { color: #20324b; font-size: 18px; font-weight: 800; }
 """
 
 
@@ -47,8 +57,12 @@ def _step_item(step: str) -> str:
 class LabTaskCard(QFrame):
     """Задание лабораторной с модемами: свой модем и напарник, что настроить и процент пары.
 
-    Задание присылает сервер (`configure_modem`); карточка видна, пока идёт лабораторная.
+    Задание присылает сервер (`configure_modem`); карточка видна, пока идёт лабораторная. На РМ № 3
+    курсант со станциями видит задание только этого компьютера и может указать, что это другой ПК.
     """
+
+    # Место модема в группе, которое курсант выбрал для этого компьютера.
+    seat_selected = Signal(int)
 
     def __init__(self) -> None:
         super().__init__(objectName="gradeCard")
@@ -85,6 +99,15 @@ class LabTaskCard(QFrame):
         self.stage.setWordWrap(True)
         layout.addWidget(self.stage)
 
+        # Вне прокрутки: что делать на этом компьютере, видно всегда.
+        self.computer_box = QFrame(objectName="labComputer")
+        self.computer_box.setStyleSheet(COMPUTER_STYLE)
+        self.computer_layout = QVBoxLayout(self.computer_box)
+        self.computer_layout.setContentsMargins(12, 10, 12, 10)
+        self.computer_layout.setSpacing(6)
+        self.computer_box.hide()
+        layout.addWidget(self.computer_box)
+
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         body = QWidget(objectName="labTaskBody")
@@ -113,14 +136,15 @@ class LabTaskCard(QFrame):
             self.stage.setText("Сервер ещё не проверил модемы пары.")
         # Задание за лабораторную не меняется: пересобираем текст, только если оно другое, —
         # иначе каждые 10 секунд сбрасывалась бы прокрутка.
-        content = repr((command.get("task"), command.get("modems")))
+        content = repr((command.get("task"), command.get("modems"), command.get("computer")))
         if content != self._content:
             self._content = content
             self._fill_body(command)
 
-    def _clear(self) -> None:
-        while self.body.count():
-            item = self.body.takeAt(0)
+    @staticmethod
+    def _clear_layout(layout: QVBoxLayout) -> None:
+        while layout.count():
+            item = layout.takeAt(0)
             if widget := item.widget():
                 widget.deleteLater()
             elif inner := item.layout():
@@ -141,13 +165,58 @@ class LabTaskCard(QFrame):
             label.setOpenExternalLinks(True)
         return label
 
+    def _fill_computer(self, computer: dict | None) -> None:
+        self._clear_layout(self.computer_layout)
+        self.computer_box.setVisible(computer is not None)
+        if computer is None:
+            return
+        number = computer.get("pc_number")
+        if number:
+            modem = computer.get("modem_title", "")
+            title = (
+                f"Этот компьютер — ПК № {number}. Настройте модем «{modem}» (станция № {number})"
+            )
+        else:
+            title = str(computer.get("message") or "Выберите модем этого компьютера")
+        self.computer_layout.addWidget(self._label(title, "labComputerTitle"))
+        if url := computer.get("web_url"):
+            link = f'Ваш модем: <a href="{escape(str(url))}">{escape(str(url))}</a>'
+            self.computer_layout.addWidget(self._label(link, rich=True))
+        seats = [s for s in computer.get("seats") or [] if isinstance(s, dict)]
+        others = [seat for seat in seats if not seat.get("is_current")]
+        if not others:
+            return
+        row = QHBoxLayout()
+        row.setSpacing(6)
+        row.addWidget(
+            QLabel("Это другой компьютер:" if number else "Выберите место:", objectName="subtitle")
+        )
+        for seat in others:
+            row.addWidget(self._seat_button(seat))
+        row.addStretch()
+        self.computer_layout.addLayout(row)
+
+    def _seat_button(self, seat: dict) -> QPushButton:
+        text = f"ПК № {seat.get('pc_number')} — «{seat.get('title', '')}»"
+        if seat.get("device_name"):
+            text += f" (сейчас {seat['device_name']})"
+        button = QPushButton(text, objectName="secondary")
+        position = int(seat.get("position") or 0)
+        button.clicked.connect(lambda: self.seat_selected.emit(position))
+        return button
+
     def _fill_body(self, command: dict) -> None:
-        self._clear()
+        self._clear_layout(self.body)
+        computer = command.get("computer") if isinstance(command.get("computer"), dict) else None
+        self._fill_computer(computer)
         task = command.get("task") if isinstance(command.get("task"), dict) else None
         if task and task.get("goal"):
             self.body.addWidget(self._label(str(task["goal"])))
 
         modems = [m for m in command.get("modems") or [] if isinstance(m, dict)]
+        if computer is not None:
+            # Свой модем — в блоке выше, остальные станции курсанта на этом компьютере не нужны.
+            modems = [modem for modem in modems if not modem.get("is_yours")]
         modems.sort(key=lambda modem: not modem.get("is_yours"))  # свой модем первым
         lines = []
         for modem in modems:

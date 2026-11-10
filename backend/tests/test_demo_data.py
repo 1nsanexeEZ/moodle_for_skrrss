@@ -19,6 +19,7 @@ ENTRY_TEST_TITLE = "РМ № 1: входной контроль"
 # Так тест назывался до миграции 0019, которая сделала его допуском к РМ № 1.
 OLD_ENTRY_TEST_TITLE = "СКРРСС: входной контроль"
 RM2_TEST_TITLE = "РМ № 2: входной контроль"
+RM3_TEST_TITLE = "РМ № 3: входной контроль"
 
 
 async def _migrate(database_url: str, action: str, revision: str) -> None:
@@ -47,8 +48,8 @@ async def test_demo_data_migration_seeds_once_and_rolls_back(
     await _migrate(database_url, "downgrade", "0006")
     await _migrate(database_url, "upgrade", "head")
     # Один преподаватель — администратор 2026 (0018, 0020; демо-аккаунт удалён); группы 332 и
-    # 333 (0018) вместо демо; демо-тест (0007), допуск к РМ № 1 (0017) и к РМ № 2 (0019).
-    assert await _counts(app) == (1, 2, 18, 3)
+    # 333 (0018) вместо демо; демо-тест (0007), допуски к РМ № 1 (0017), № 2 (0019) и № 3 (0026).
+    assert await _counts(app) == (1, 2, 18, 4)
     async with app.state.sessionmaker() as db:
         # Демо-тест не модемный, значит относится к СКРС (бэкфилл миграции 0008).
         demo = await db.scalar(select(QuizTest).where(QuizTest.title == DEMO_TEST_TITLE))
@@ -80,7 +81,7 @@ async def test_demo_data_migration_seeds_once_and_rolls_back(
         db.add(Group(name="333"))
         await db.commit()
     await _migrate(database_url, "upgrade", "head")
-    assert await _counts(app) == (1, 2, 18, 3)
+    assert await _counts(app) == (1, 2, 18, 4)
 
 
 async def test_real_groups_migration_keeps_added_students(app: FastAPI, database_url: str) -> None:
@@ -101,19 +102,19 @@ async def test_real_groups_migration_keeps_added_students(app: FastAPI, database
             select(func.count()).select_from(Student).join(Group).where(Group.name == "333")
         )
         assert count_333 == 18 + 1
-    assert await _counts(app) == (1, 3, 19 + 9, 3)
+    assert await _counts(app) == (1, 3, 19 + 9, 4)
     # Откат возвращает демо-аккаунт, убирает профиль 2026 и пустую группу 332;
     # повторный подъём ничего не дублирует.
     await _migrate(database_url, "downgrade", "0017")
     assert await _counts(app) == (1, 2, 19 + 9, 2)
     await _migrate(database_url, "upgrade", "head")
-    assert await _counts(app) == (1, 3, 19 + 9, 3)
+    assert await _counts(app) == (1, 3, 19 + 9, 4)
 
 
 async def test_skrrss_entry_test_migration(app: FastAPI, database_url: str) -> None:
     await _migrate(database_url, "downgrade", "0016")
     await _migrate(database_url, "upgrade", "head")
-    assert await _test_titles(app) == [ENTRY_TEST_TITLE, RM2_TEST_TITLE]
+    assert await _test_titles(app) == [ENTRY_TEST_TITLE, RM2_TEST_TITLE, RM3_TEST_TITLE]
 
     async with app.state.sessionmaker() as db:
         rm2 = await db.scalar(select(QuizTest).where(QuizTest.title == RM2_TEST_TITLE))
@@ -155,7 +156,7 @@ async def test_skrrss_entry_test_migration(app: FastAPI, database_url: str) -> N
     await _migrate(database_url, "downgrade", "0016")
     assert await _test_titles(app) == [OLD_ENTRY_TEST_TITLE]
     await _migrate(database_url, "upgrade", "head")
-    assert await _test_titles(app) == [ENTRY_TEST_TITLE, RM2_TEST_TITLE]
+    assert await _test_titles(app) == [ENTRY_TEST_TITLE, RM2_TEST_TITLE, RM3_TEST_TITLE]
 
     # Не запущенный тест откат удаляет вместе с вопросами.
     async with app.state.sessionmaker() as db:

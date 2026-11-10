@@ -6,6 +6,7 @@ import {
   CircleHelp,
   ExternalLink,
   Gauge,
+  Monitor,
   NotebookPen,
   Radio,
   SatelliteDish,
@@ -44,7 +45,7 @@ function percentTone(percent: number): string {
   return "bg-muted-foreground/40"
 }
 
-/** РМ № 2: не пара, а группа из нескольких модемов. */
+/** РМ № 2 и РМ № 3: не пара, а группа из нескольких модемов. */
 function isGroup(pair: Pair): boolean {
   return pair.modems.length > 2
 }
@@ -518,6 +519,15 @@ function ModemTile({
           </span>
         )}
       </div>
+      {modem.device_name && (
+        <div
+          className="mt-1 flex items-center gap-1 text-xs text-muted-foreground"
+          title="Компьютер, с которого настраивают этот модем"
+        >
+          <Monitor className="size-3 shrink-0" />
+          <span className="truncate">{modem.device_name}</span>
+        </div>
+      )}
       {online && status ? (
         <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
           <Lamp on={status.modulator.is_up} offTask={offTask} label="MOD" />

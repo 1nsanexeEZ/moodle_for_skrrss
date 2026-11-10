@@ -19,6 +19,9 @@
 
 У РМ № 2 значения сняты с настроенного рабочего места (services/rm2_progress, задание по роли модема
 в группе). Названия полей — как на UHP-20X 3.5 (tests/fixtures/rm2_*).
+
+У РМ № 3 значения — эталонный план (services/rm3_progress), названия полей — как на CEL-20X 3.8.1.40
+(tests/fixtures/rm3_*). Курсант со станциями видит разделы только модема своего компьютера.
 """
 
 from collections.abc import Mapping, Sequence
@@ -27,7 +30,9 @@ from dataclasses import dataclass
 from heimdall_server.schemas.labs import LabTaskOut, LabTaskParam, LabTaskSection
 from heimdall_server.services import r448tn_progress as r448tn
 from heimdall_server.services import rm2_progress as rm2
+from heimdall_server.services import rm3_progress as rm3
 from heimdall_server.services.dama_progress import PROFILE_NUMBER as DAMA_PROFILE
+from heimdall_server.services.lab_catalog import modems_in_group
 from heimdall_server.services.modem_checks import Link, fmt_khz
 
 PAIR_STEP_KHZ = 50_000
@@ -46,6 +51,7 @@ class TaskModem:
     role: str | None  # значение ModemRole, если у занятия есть роли
     is_yours: bool
     serial_number: str | None  # SN из справочника, у станции нужен для Return channel
+    address: str | None = None  # адрес, по которому модем опрашивает сервер
 
 
 @dataclass(frozen=True)
@@ -655,6 +661,299 @@ def _rm2_task(
     )
 
 
+RM3_PROFILE = 1
+RM3_APPLY_ABOVE = "Нажмите кнопку Apply над таблицей каналов."
+
+
+def _rm3_site_step(plan: rm3.Rm3Plan) -> str:
+    return _step(
+        "Site setup — тракты и полоса поиска",
+        "Слева нажмите «Site setup».",
+        f"Строка Rx1: LO (kHz) {plan.rx_lo_khz}, галки 10MHz и SpInv снимите.",
+        f"Строка Transmit: LO (kHz) {plan.tx_lo_khz}, галки 10MHz и SpInv снимите.",
+        "Галки Power не трогайте.",
+        f"Блок Carrier search bw, строка SCPC mode: впишите {plan.search_bw_khz}",
+        KEEP,
+        APPLY,
+    )
+
+
+def _rm3_rx_step(plan: rm3.Rm3Plan, note: str) -> str:
+    return _step(
+        f"Вкладка TDM/SCPC RX — приём{note}",
+        "Вверху страницы профиля нажмите «TDM/SCPC RX».",
+        f"Блок Demodulator 1, Input select: {plan.rx_input}.",
+        f"Frequency (kHz): впишите {plan.forward_rx_khz}",
+        f"SymRate (kSps): впишите {plan.forward_symbol_rate_ksps}",
+        "Input gain, Slice и LNB voltage не трогайте.",
+        APPLY,
+    )
+
+
+def _rm3_modulator_step(values: rm3.RoleValues) -> str:
+    return _step(
+        "Вкладка Modulator — включить передатчик",
+        "Вверху страницы профиля нажмите «Modulator».",
+        "TX on: поставьте галку.",
+        f"TX level (-dBm): в первом окошке {values.tx_level_db}, во втором 0. "
+        "Кнопки ▲▼ рядом не нажимайте.",
+        APPLY,
+    )
+
+
+def _rm3_hub_tx_step(plan: rm3.Rm3Plan) -> str:
+    return _step(
+        "Вкладка TDM/SCPC TX — прямой канал к станциям",
+        "Вверху страницы профиля нажмите «TDM/SCPC TX».",
+        f"Frequency (kHz): впишите {plan.forward_tx_khz}",
+        f"SymRate (kSps): впишите {plan.forward_symbol_rate_ksps}",
+        f"MODCOD: выберите {plan.forward_modcod}.",
+        "Pilots: галку снимите.",
+        f"Rolloff: {plan.forward_rolloff_percent}%.",
+        KEEP,
+        APPLY,
+    )
+
+
+def _rm3_hub_tlc_step(values: rm3.RoleValues, plan: rm3.Rm3Plan) -> str:
+    return _step(
+        "Вкладка TLC — автоматическая регулировка уровня",
+        "Вверху страницы профиля нажмите «TLC».",
+        "TLC enable: поставьте галку.",
+        f"Max TLC TX level (-dBm): впишите {values.tlc_max_level_db}",
+        "Net(0)-Own(16) strategy и Avg(0)-Min(16) strategy не трогайте.",
+        f"Desired C/N on local hub/SCPC side: впишите {plan.hub_desired_cn_db} — "
+        f"это C/N станций на центре, норма {rm3.CN_ON_HUB_RANGE}.",
+        f"Desired C/N on stations side: впишите {plan.stations_desired_cn_db} — "
+        f"это C/N центра на станциях, норма {rm3.CN_ON_STATION_RANGE}.",
+        APPLY,
+        "Уровень держит TLC, руками TX level не подбирайте. Если C/N выйдет из нормы, поправьте "
+        "эти два поля и снова нажмите Apply.",
+    )
+
+
+def _rm3_tdma_steps(plan: rm3.Rm3Plan) -> list[str]:
+    channels = [
+        f"Строка {channel.number}: On отмечено, RX frq {channel.rx_khz}, TX frq {channel.tx_khz}."
+        for channel in plan.tdma_channels
+    ]
+    last = plan.tdma_channels[-1].number
+    return [
+        _step(
+            "Вкладка TDMA RF — обратные каналы станций",
+            "Вверху страницы профиля, вторая строка вкладок, нажмите «TDMA RF».",
+            f"SymRate (kSps): впишите {plan.tdma_symbol_rate_ksps}",
+            f"MODCOD: выберите {plan.tdma_modcod}.",
+            "Галки Rolloff 5% и Use enhanced LDPC tables оставьте снятыми.",
+            "В таблице каналов:",
+            *channels,
+            "Галка On в строке 1 всегда стоит, её не изменить.",
+            f"Строки с {last + 1} по 16: галку On снимите.",
+            RM3_APPLY_ABOVE,
+        ),
+        _step(
+            "Вкладка TDMA prot — протокол TDMA",
+            "Вверху страницы профиля нажмите «TDMA prot».",
+            f"Inroute number: впишите {plan.tdma_inroute_number}",
+            f"Frame length (slots): впишите {plan.tdma_frame_length}",
+            f"Slot size: впишите {plan.tdma_slot_size}",
+            f"Stations: впишите {plan.tdma_stations}",
+            "Do not check for stations: поставьте галку — станции войдут в сеть без списка "
+            "серийных номеров.",
+            APPLY,
+        ),
+        _step(
+            "Вкладка TDMA ACM — адаптивный выбор MODCOD",
+            "Вверху страницы профиля нажмите «TDMA ACM».",
+            "ACM enable: поставьте галку. Mode не трогайте.",
+            f"В столбце Active должны быть отмечены {', '.join(plan.tdma_acm_modcods)}.",
+            "Если галки там не такие и их можно изменить — исправьте. Значения Threshold не "
+            "трогайте.",
+            APPLY,
+        ),
+    ]
+
+
+def _rm3_routing_step(values: rm3.RoleValues, modem: TaskModem) -> str:
+    prefix = rm3.PREFIX
+    return _step(
+        "IP routing — адрес модема, TX map и SVLAN RX",
+        "Слева нажмите «IP routing» (раскроется) → «Static» — откроется Routing table.",
+        f"Ссылка «Add IPv4 address»: {values.ip_address}, маска {prefix}. {APPLY}",
+        *(
+            f"Ссылка «Add IPv4 TX map»: сеть {network}, маска {prefix}, SVLAN {svlan}. {APPLY}"
+            for network, svlan in values.tx_maps
+        ),
+        *(f"Ссылка «Add SVLAN RX»: SVLAN {svlan}. {APPLY}" for svlan in values.svlan_rx),
+        f"Адрес {modem.address or '10.215.17.x'} в таблице не удаляйте: по нему сервер опрашивает "
+        "модем и открывается его веб-интерфейс.",
+    )
+
+
+def _rm3_pc_step(role: rm3.Rm3Role, values: rm3.RoleValues) -> str:
+    who = "ПК центра" if role is not rm3.HUB else "ПК станций"
+    pings = ", ".join(f"ping {target}" for target in values.ping_targets)
+    return _step(
+        "Адрес этого компьютера и проверка связи",
+        f"В настройках сетевой карты добавьте IP {values.pc_address}, маска 255.255.255.0, "
+        f"шлюз {values.gateway}.",
+        "Прежний адрес компьютера оставьте: добавляйте новый рядом с ним (свойства IPv4 → "
+        "«Дополнительно»), иначе пропадут веб-интерфейс модема и это приложение.",
+        f"Когда обе стороны настроены, в командной строке: {pings} ({who}).",
+    )
+
+
+RM3_SAVE_STEP = _step(
+    "Сохраните настройки — в самом конце",
+    "Над меню слева нажмите первую иконку (наведите мышь — подсказка «SaveConfig»).",
+    "Без этого после перезагрузки модем всё забудет.",
+)
+
+
+def _rm3_params(role: rm3.Rm3Role, values: rm3.RoleValues, plan: rm3.Rm3Plan) -> list[LabTaskParam]:
+    prefix = rm3.PREFIX
+    params = [
+        LabTaskParam(name="Профиль", value=f"{RM3_PROFILE}, {role.mode}"),
+        LabTaskParam(name="Rx1 LO", value=f"{fmt_khz(plan.rx_lo_khz)}, SpInv и 10MHz сняты"),
+        LabTaskParam(name="Transmit LO", value=f"{fmt_khz(plan.tx_lo_khz)}, SpInv и 10MHz сняты"),
+        LabTaskParam(name="Carrier search bw", value=f"{plan.search_bw_khz} кГц"),
+        LabTaskParam(
+            name="Приём (RX)",
+            value=f"{plan.rx_input}, {fmt_khz(plan.forward_rx_khz)}, "
+            f"{plan.forward_symbol_rate_ksps} кСимв/с",
+        ),
+    ]
+    if role is rm3.HUB:
+        params.append(
+            LabTaskParam(
+                name="Прямой канал (TX)",
+                value=f"{fmt_khz(plan.forward_tx_khz)}, {plan.forward_symbol_rate_ksps} кСимв/с, "
+                f"{plan.forward_modcod}",
+            )
+        )
+    params += [
+        LabTaskParam(name="TX level", value=f"−{values.tx_level_db} dBm, TX on"),
+        LabTaskParam(
+            name="TLC", value=f"включён, Max TLC TX level {values.tlc_max_level_db} (-dBm)"
+        ),
+    ]
+    if role is rm3.HUB:
+        params += [
+            LabTaskParam(
+                name="TDMA RF",
+                value=f"{plan.tdma_symbol_rate_ksps} кСимв/с, {plan.tdma_modcod}",
+            ),
+            *(
+                LabTaskParam(
+                    name=f"Канал TDMA {channel.number}",
+                    value=f"RX {fmt_khz(channel.rx_khz)}, TX {fmt_khz(channel.tx_khz)}",
+                )
+                for channel in plan.tdma_channels
+            ),
+            LabTaskParam(
+                name="TDMA prot",
+                value=f"Inroute {plan.tdma_inroute_number}, Frame {plan.tdma_frame_length}, "
+                f"Slot {plan.tdma_slot_size}, Stations {plan.tdma_stations}",
+            ),
+            LabTaskParam(name="TDMA ACM", value=", ".join(plan.tdma_acm_modcods)),
+        ]
+    params += [
+        LabTaskParam(name="C/N станций на центре", value=rm3.CN_ON_HUB_RANGE),
+        LabTaskParam(name="C/N центра на станциях", value=rm3.CN_ON_STATION_RANGE),
+        LabTaskParam(name="IP address модема", value=f"{values.ip_address} /{prefix}"),
+        *(
+            LabTaskParam(name="TX map", value=f"{network} /{prefix} → SVLAN {svlan}")
+            for network, svlan in values.tx_maps
+        ),
+        LabTaskParam(name="SVLAN RX", value=", ".join(str(svlan) for svlan in values.svlan_rx)),
+        LabTaskParam(name="ПК", value=f"{values.pc_address} /{prefix}, шлюз {values.gateway}"),
+    ]
+    return params
+
+
+def _rm3_section(modem: TaskModem, role: rm3.Rm3Role, plan: rm3.Rm3Plan) -> LabTaskSection:
+    values = rm3.role_values(role, plan)
+    steps = [OPEN_STEP]
+    if role is rm3.HUB:
+        steps += [
+            _step(
+                "Вы настраиваете первым",
+                "Станции заработают, только когда центр запущен и передаёт. Напарник будет ждать "
+                "вашего прямого канала.",
+            ),
+            _rm3_site_step(plan),
+            _basic_step(RM3_PROFILE, role.mode),
+            _rm3_rx_step(plan, ""),
+            _rm3_hub_tx_step(plan),
+            _rm3_modulator_step(values),
+            _rm3_hub_tlc_step(values, plan),
+            *_rm3_tdma_steps(plan),
+            _run_step(
+                RM3_PROFILE,
+                "Загорятся MOD и DEM1 — центр передаёт и принимает свой прямой канал.",
+            ),
+        ]
+    else:
+        steps += [
+            _step(
+                "Сначала центр",
+                "Станция зависит от центра: она войдёт в сеть, только когда центр запущен и "
+                "передаёт. Настраивать её можно уже сейчас, но связь появится позже.",
+                "Serial number и Return channel станции не нужны: на центре отмечено "
+                "«Do not check for stations».",
+            ),
+            _rm3_site_step(plan),
+            _basic_step(RM3_PROFILE, role.mode),
+            _rm3_rx_step(plan, " прямого канала центра"),
+            _step(
+                "Передача — вкладок TDM/SCPC TX и TDMA у станции нет",
+                "Каналы и скорость передачи задаёт центр на своей вкладке TDMA RF.",
+            ),
+            _rm3_modulator_step(values),
+            _step(
+                "Вкладка TLC — автоматическая регулировка уровня",
+                "Вверху страницы профиля нажмите «TLC».",
+                "TLC enable: поставьте галку.",
+                f"Max TLC TX level (-dBm): впишите {values.tlc_max_level_db}",
+                APPLY,
+                "Уровень держит TLC, руками TX level не подбирайте. "
+                f"Норма C/N центра на этой станции {rm3.CN_ON_STATION_RANGE}, станции на центре "
+                f"{rm3.CN_ON_HUB_RANGE}. Если C/N вне нормы, Desired C/N правит напарник на "
+                "вкладке TLC центра.",
+            ),
+            _run_step(
+                RM3_PROFILE,
+                "Сначала загорится DEM1 — станция приняла центр. Затем MOD и State Operation — "
+                "станция в сети.",
+            ),
+        ]
+    steps += [_rm3_routing_step(values, modem), _rm3_pc_step(role, values), RM3_SAVE_STEP]
+    return LabTaskSection(
+        title=f"Модем «{modem.title}» — {role.title}, {role.mode}",
+        params=_rm3_params(role, values, plan),
+        steps=steps,
+    )
+
+
+def _rm3_task(position: int, modems: Sequence[TaskModem]) -> LabTaskOut:
+    roles = rm3.roles_of([modem.role for modem in modems])
+    return LabTaskOut(
+        goal=(
+            f"Группа {position}: связь «звезда». Центр передаёт станциям прямой канал TDM, станции "
+            "отвечают обратными каналами TDMA. Модемы: "
+            + ", ".join(
+                f"«{modem.title}» ({role.title})" for modem, role in zip(modems, roles, strict=True)
+            )
+            + ". Сначала настраивается центр. Делайте шаги по порядку, после каждого — Apply."
+        ),
+        sections=[
+            _rm3_section(modem, role, rm3.REFERENCE_PLAN)
+            for modem, role in zip(modems, roles, strict=True)
+            if modem.is_yours
+        ],
+    )
+
+
 def build_task(
     topology: str | None,
     position: int,
@@ -664,10 +963,12 @@ def build_task(
     assignment: r448tn.PairAssignment | rm2.Rm2Assignment | None = None,
 ) -> LabTaskOut | None:
     """Задание для студента: разделы только по его модемам. `modems` — модемы пары по порядку."""
-    if topology not in ("scpc", "dama", "r448tn", rm2.TOPOLOGY):
+    if topology not in ("scpc", "dama", "r448tn", rm2.TOPOLOGY, rm3.TOPOLOGY):
         return None
-    if len(modems) != rm2.modems_in_group(topology):
+    if len(modems) != modems_in_group(topology):
         return None
+    if topology == rm3.TOPOLOGY:
+        return _rm3_task(position, modems)
     if topology == rm2.TOPOLOGY:
         assert assignment is None or isinstance(assignment, rm2.Rm2Assignment)
         return _rm2_task(position, modems, assignment or rm2.pool_assignment(frequency_plan or 1))

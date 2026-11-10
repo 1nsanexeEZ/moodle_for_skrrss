@@ -195,6 +195,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/student/labs/seat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Choose Computer Seat
+         * @description Этот компьютер берётся за другую станцию курсанта. Занята — компьютеры меняются местами.
+         */
+        post: operations["choose_computer_seat_api_student_labs_seat_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/student/labs/launches/{launch_id}/observations": {
         parameters: {
             query?: never;
@@ -930,7 +950,8 @@ export interface paths {
          * @description Раскладка последнего запуска с модемами: пары модемов и, для той же группы, студенты.
          *
          *     Раскладка переносится между занятиями с одним размером пары: группа РМ № 2 не подходит для
-         *     РМ № 1, и наоборот. Без `lab_key` — раскладка пар из двух модемов.
+         *     РМ № 1, и наоборот. У групп ещё и роли свои, поэтому раскладка РМ № 2 не подходит РМ № 3. Без
+         *     `lab_key` — раскладка пар из двух модемов.
          */
         get: operations["last_modem_layout_api_labs_modem_layout_get"];
         put?: never;
@@ -1454,7 +1475,7 @@ export interface components {
              * Key
              * @enum {string}
              */
-            key: "uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic" | "rm2";
+            key: "uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic" | "rm2" | "rm3";
             /**
              * Discipline
              * @enum {string}
@@ -1485,7 +1506,7 @@ export interface components {
              */
             setup: "students" | "modems";
             /** Topology */
-            topology?: ("scpc" | "dama" | "r448tn" | "p2mp") | null;
+            topology?: ("scpc" | "dama" | "r448tn" | "p2mp" | "star") | null;
             /** Admission Tests */
             admission_tests: components["schemas"]["AdmissionTestOut"][];
             /** Frequency Plans */
@@ -1493,7 +1514,7 @@ export interface components {
             /** Rm2 Plans */
             rm2_plans: components["schemas"]["Rm2PlanOut"][];
             /** Modem Roles */
-            modem_roles: ("hub" | "station" | "station1" | "station2" | "rm2_hub" | "rm2_inroute" | "rm2_station1" | "rm2_station2")[];
+            modem_roles: ("hub" | "station" | "station1" | "station2" | "rm2_hub" | "rm2_inroute" | "rm2_station1" | "rm2_station2" | "rm3_hub" | "rm3_station1" | "rm3_station2" | "rm3_station3")[];
         };
         /**
          * LabCommandModemOut
@@ -1509,7 +1530,7 @@ export interface components {
             /** Is Yours */
             is_yours: boolean;
             /** Role */
-            role?: ("hub" | "station" | "station1" | "station2" | "rm2_hub" | "rm2_inroute" | "rm2_station1" | "rm2_station2") | null;
+            role?: ("hub" | "station" | "station1" | "station2" | "rm2_hub" | "rm2_inroute" | "rm2_station1" | "rm2_station2" | "rm3_hub" | "rm3_station1" | "rm3_station2" | "rm3_station3") | null;
         };
         /** LabCommandOut */
         LabCommandOut: {
@@ -1519,7 +1540,7 @@ export interface components {
              * Lab Key
              * @enum {string}
              */
-            lab_key: "uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic" | "rm2";
+            lab_key: "uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic" | "rm2" | "rm3";
             /** Lab Title */
             lab_title: string;
             /**
@@ -1565,6 +1586,25 @@ export interface components {
             my_progress_percent: number;
             /** Stage Title */
             stage_title?: string | null;
+            computer?: components["schemas"]["LabComputerOut"] | null;
+        };
+        /**
+         * LabComputerOut
+         * @description Что делать именно на этом компьютере (РМ № 3, курсант со станциями).
+         */
+        LabComputerOut: {
+            /** Pc Number */
+            pc_number: number | null;
+            /** Modem Position */
+            modem_position: number | null;
+            /** Modem Title */
+            modem_title: string | null;
+            /** Web Url */
+            web_url: string | null;
+            /** Message */
+            message?: string | null;
+            /** Seats */
+            seats: components["schemas"]["LabSeatOut"][];
         };
         /** LabGradeIn */
         LabGradeIn: {
@@ -1587,7 +1627,7 @@ export interface components {
              * Lab Key
              * @enum {string}
              */
-            lab_key: "uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic" | "rm2";
+            lab_key: "uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic" | "rm2" | "rm3";
             /** Group Id */
             group_id: number;
             /**
@@ -1621,7 +1661,7 @@ export interface components {
              * Lab Key
              * @enum {string}
              */
-            lab_key: "uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic" | "rm2";
+            lab_key: "uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic" | "rm2" | "rm3";
             /** Lab Title */
             lab_title: string;
             /**
@@ -1787,7 +1827,7 @@ export interface components {
             /** Student Id */
             student_id?: number | null;
             /** Role */
-            role?: ("hub" | "station" | "station1" | "station2" | "rm2_hub" | "rm2_inroute" | "rm2_station1" | "rm2_station2") | null;
+            role?: ("hub" | "station" | "station1" | "station2" | "rm2_hub" | "rm2_inroute" | "rm2_station1" | "rm2_station2" | "rm3_hub" | "rm3_station1" | "rm3_station2" | "rm3_station3") | null;
         };
         /** LabModemUpdate */
         LabModemUpdate: {
@@ -1840,8 +1880,10 @@ export interface components {
             /** Student Name */
             student_name: string | null;
             /** Role */
-            role?: ("hub" | "station" | "station1" | "station2" | "rm2_hub" | "rm2_inroute" | "rm2_station1" | "rm2_station2") | null;
+            role?: ("hub" | "station" | "station1" | "station2" | "rm2_hub" | "rm2_inroute" | "rm2_station1" | "rm2_station2" | "rm3_hub" | "rm3_station1" | "rm3_station2" | "rm3_station3") | null;
             status: components["schemas"]["UhpStatus"] | null;
+            /** Device Name */
+            device_name?: string | null;
         };
         /** LabPairOut */
         LabPairOut: {
@@ -1896,6 +1938,34 @@ export interface components {
             progress?: components["schemas"]["PairProgress"] | null;
             /** Suggested Grade */
             suggested_grade?: number | null;
+        };
+        /**
+         * LabSeatIn
+         * @description Какое место занять с этого компьютера.
+         */
+        LabSeatIn: {
+            /** Position */
+            position: number;
+        };
+        /**
+         * LabSeatOut
+         * @description Место курсанта, которое можно занять с этого компьютера (РМ № 3).
+         */
+        LabSeatOut: {
+            /** Position */
+            position: number;
+            /** Pc Number */
+            pc_number: number;
+            /** Title */
+            title: string;
+            /** Web Url */
+            web_url: string | null;
+            /** Role */
+            role?: ("hub" | "station" | "station1" | "station2" | "rm2_hub" | "rm2_inroute" | "rm2_station1" | "rm2_station2" | "rm3_hub" | "rm3_station1" | "rm3_station2" | "rm3_station3") | null;
+            /** Is Current */
+            is_current: boolean;
+            /** Device Name */
+            device_name?: string | null;
         };
         /** LabStudentOut */
         LabStudentOut: {
@@ -2507,7 +2577,7 @@ export interface components {
             show_result_to_student: boolean;
             thresholds?: components["schemas"]["Thresholds"];
             /** Lab Key */
-            lab_key?: ("uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic" | "rm2") | null;
+            lab_key?: ("uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic" | "rm2" | "rm3") | null;
             /** Questions */
             questions?: components["schemas"]["QuestionIn"][];
         };
@@ -2535,7 +2605,7 @@ export interface components {
              */
             discipline: "skrrss" | "skrs";
             /** Lab Key */
-            lab_key: ("uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic" | "rm2") | null;
+            lab_key: ("uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic" | "rm2" | "rm3") | null;
             /** Question Count */
             question_count: number;
             /** Time Limit Sec */
@@ -2582,7 +2652,7 @@ export interface components {
             show_result_to_student: boolean;
             thresholds?: components["schemas"]["Thresholds"];
             /** Lab Key */
-            lab_key?: ("uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic" | "rm2") | null;
+            lab_key?: ("uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic" | "rm2" | "rm3") | null;
             /** Id */
             id: number;
             /**
@@ -2711,7 +2781,7 @@ export interface components {
             show_result_to_student: boolean;
             thresholds?: components["schemas"]["Thresholds"];
             /** Lab Key */
-            lab_key?: ("uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic" | "rm2") | null;
+            lab_key?: ("uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic" | "rm2" | "rm3") | null;
             /** Questions */
             questions?: components["schemas"]["QuestionIn"][];
             /** Status */
@@ -2853,6 +2923,18 @@ export interface components {
              */
             observed_at: string;
         };
+        /**
+         * UhpHubStation
+         * @description Строка страницы Network → Stations центра (`/ss24`).
+         */
+        UhpHubStation: {
+            /** Number */
+            number: number;
+            /** State */
+            state: string;
+            /** Cn Db */
+            cn_db: number | null;
+        };
         /** UhpInterface */
         UhpInterface: {
             /** Name */
@@ -2931,7 +3013,8 @@ export interface components {
          * UhpProfileConfig
          * @description Вкладки профиля. Какие из них есть, зависит от режима: у SCPC modem — Basic, TDM/SCPC RX,
          *     TDM/SCPC TX, Modulator; у DAMA hub ещё Return channel 1 и 2; у DAMA station — только приём
-         *     (передачу станции задаёт центр), поэтому tx и modulator у неё None.
+         *     (передачу станции задаёт центр), поэтому tx и modulator у неё None; у MF hub ещё вкладки TDMA,
+         *     у Star station нет TDM/SCPC TX.
          */
         UhpProfileConfig: {
             /** Number */
@@ -2958,6 +3041,15 @@ export interface components {
             tlc_enabled?: boolean | null;
             /** Acm Enabled */
             acm_enabled?: boolean | null;
+            /** Tlc Max Level Db */
+            tlc_max_level_db?: number | null;
+            /** Tlc Desired Cn Hub Db */
+            tlc_desired_cn_hub_db?: number | null;
+            /** Tlc Desired Cn Stations Db */
+            tlc_desired_cn_stations_db?: number | null;
+            tdma_rf?: components["schemas"]["UhpTdmaRf"] | null;
+            tdma_protocol?: components["schemas"]["UhpTdmaProtocol"] | null;
+            tdma_acm?: components["schemas"]["UhpTdmaAcm"] | null;
         };
         /** UhpProfileModulator */
         UhpProfileModulator: {
@@ -3103,6 +3195,63 @@ export interface components {
             unit: components["schemas"]["UhpUnitState"];
             demodulator: components["schemas"]["UhpDemodulatorStatus"];
             modulator: components["schemas"]["UhpModulatorStatus"];
+            /**
+             * Hub Stations
+             * @default []
+             */
+            hub_stations: components["schemas"]["UhpHubStation"][];
+        };
+        /**
+         * UhpTdmaAcm
+         * @description Вкладка TDMA ACM профиля MF hub (`/cg3?da=N`).
+         */
+        UhpTdmaAcm: {
+            /** Enabled */
+            enabled: boolean;
+            /** Active Modcods */
+            active_modcods: string[];
+        };
+        /**
+         * UhpTdmaChannel
+         * @description Строка таблицы каналов на вкладке TDMA RF.
+         */
+        UhpTdmaChannel: {
+            /** Number */
+            number: number;
+            /** Enabled */
+            enabled: boolean;
+            /** Rx Khz */
+            rx_khz: number;
+            /** Tx Khz */
+            tx_khz: number;
+        };
+        /**
+         * UhpTdmaProtocol
+         * @description Вкладка TDMA prot профиля MF hub (`/cp3?da=N`).
+         */
+        UhpTdmaProtocol: {
+            /** Inroute Number */
+            inroute_number: number;
+            /** Frame Length */
+            frame_length: number;
+            /** Slot Size */
+            slot_size: number;
+            /** Stations */
+            stations: number;
+            /** Do Not Check Stations */
+            do_not_check_stations: boolean;
+        };
+        /**
+         * UhpTdmaRf
+         * @description Вкладка TDMA RF профиля MF hub (`/cd3?da=N`): обратные каналы станций.
+         */
+        UhpTdmaRf: {
+            /** Symbol Rate Ksps */
+            symbol_rate_ksps: number;
+            /** Modcod */
+            modcod: string | null;
+            /** Channels */
+            channels: components["schemas"]["UhpTdmaChannel"][];
         };
         /**
          * UhpUnitState
@@ -3115,6 +3264,8 @@ export interface components {
             state: string;
             /** Inroute */
             inroute: string | null;
+            /** Station Number */
+            station_number?: number | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -3447,7 +3598,10 @@ export interface operations {
     next_command_api_student_labs_command_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Heimdall-Device-Id"?: string | null;
+                "X-Heimdall-Device-Name"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -3468,6 +3622,51 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    choose_computer_seat_api_student_labs_seat_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Heimdall-Device-Id"?: string | null;
+                "X-Heimdall-Device-Name"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LabSeatIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabCommandOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

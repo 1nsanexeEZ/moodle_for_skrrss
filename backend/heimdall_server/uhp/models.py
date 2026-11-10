@@ -49,6 +49,9 @@ class UhpUnitState(BaseModel):
     mode: str  # SCPC modem, Star station, …
     state: str  # Operation, …
     inroute: str | None
+    # Номер станции в сети центра (блок Station, `Number:`); по нему станция ищется на странице
+    # станций центра. None — не станция или центр её ещё не принял.
+    station_number: int | None = None
 
 
 class UhpDemodulatorStatus(BaseModel):
@@ -160,10 +163,45 @@ class UhpReturnChannel(BaseModel):
     tx_mode_on: bool
 
 
+class UhpTdmaChannel(BaseModel):
+    """Строка таблицы каналов на вкладке TDMA RF."""
+
+    number: int
+    enabled: bool
+    rx_khz: int
+    tx_khz: int
+
+
+class UhpTdmaRf(BaseModel):
+    """Вкладка TDMA RF профиля MF hub (`/cd3?da=N`): обратные каналы станций."""
+
+    symbol_rate_ksps: int
+    modcod: str | None
+    channels: list[UhpTdmaChannel]
+
+
+class UhpTdmaProtocol(BaseModel):
+    """Вкладка TDMA prot профиля MF hub (`/cp3?da=N`)."""
+
+    inroute_number: int
+    frame_length: int
+    slot_size: int
+    stations: int
+    do_not_check_stations: bool
+
+
+class UhpTdmaAcm(BaseModel):
+    """Вкладка TDMA ACM профиля MF hub (`/cg3?da=N`)."""
+
+    enabled: bool
+    active_modcods: list[str]  # отмеченные в столбце Active, как подписаны на модеме
+
+
 class UhpProfileConfig(BaseModel):
     """Вкладки профиля. Какие из них есть, зависит от режима: у SCPC modem — Basic, TDM/SCPC RX,
     TDM/SCPC TX, Modulator; у DAMA hub ещё Return channel 1 и 2; у DAMA station — только приём
-    (передачу станции задаёт центр), поэтому tx и modulator у неё None."""
+    (передачу станции задаёт центр), поэтому tx и modulator у неё None; у MF hub ещё вкладки TDMA,
+    у Star station нет TDM/SCPC TX."""
 
     number: int
     mode: str
@@ -178,6 +216,14 @@ class UhpProfileConfig(BaseModel):
     # Вкладки TLC и TDM ACM: включены ли адаптивные режимы. None — вкладку не читали.
     tlc_enabled: bool | None = None
     acm_enabled: bool | None = None
+    # Значения вкладки TLC. Max TLC TX level есть у всех, Desired C/N — только у центра.
+    tlc_max_level_db: int | None = None
+    tlc_desired_cn_hub_db: float | None = None
+    tlc_desired_cn_stations_db: float | None = None
+    # Вкладки TDMA центра (MF hub). None — вкладку не читали.
+    tdma_rf: UhpTdmaRf | None = None
+    tdma_protocol: UhpTdmaProtocol | None = None
+    tdma_acm: UhpTdmaAcm | None = None
 
 
 RouteKind = Literal["ip_address", "tx_map", "svlan_rx", "other"]
@@ -210,6 +256,18 @@ class UhpLogEntry(BaseModel):
     message: str
 
 
+class UhpHubStation(BaseModel):
+    """Строка страницы Network → Stations центра (`/ss24`)."""
+
+    number: int  # столбец Stn, у станции то же число в `Number:` её страницы ss37
+    state: str  # UP, OFF, …
+    cn_db: float | None  # столбец BdRX: C/N обратного канала станции на центре
+
+    @property
+    def is_up(self) -> bool:
+        return self.state == "UP"
+
+
 class UhpStatus(BaseModel):
     """Быстро меняющееся состояние: опрашивается часто."""
 
@@ -217,6 +275,8 @@ class UhpStatus(BaseModel):
     unit: UhpUnitState
     demodulator: UhpDemodulatorStatus
     modulator: UhpModulatorStatus
+    # Только у центра (MF hub): как он принимает станции. В старых снимках поля нет.
+    hub_stations: list[UhpHubStation] = []
 
 
 class UhpConfig(BaseModel):

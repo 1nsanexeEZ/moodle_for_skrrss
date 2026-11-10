@@ -1,6 +1,6 @@
 """Каталог практических занятий (РМ): что можно запустить, для какой дисциплины и как устроена пара.
 
-У занятий с модемами team_size — сколько модемов в паре (у РМ № 2 — в группе).
+У занятий с модемами team_size — сколько модемов в паре (у РМ № 2 и РМ № 3 — в группе).
 
 Всё, что различается между занятиями, задаётся здесь, а не в API и не в кабинете. В кабинете
 раздел называется «Практические занятия», в коде и API — по-прежнему labs.
@@ -11,6 +11,8 @@ from typing import Final
 from heimdall_server.schemas.labs import LabCatalogItem
 from heimdall_server.services.rm2_progress import ROLES as RM2_ROLES
 from heimdall_server.services.rm2_progress import TOPOLOGY as RM2_TOPOLOGY
+from heimdall_server.services.rm3_progress import ROLES as RM3_ROLES
+from heimdall_server.services.rm3_progress import TOPOLOGY as RM3_TOPOLOGY
 
 UHP_DAMA_LAB: Final = LabCatalogItem(
     key="uhp-dama-link",
@@ -81,6 +83,24 @@ RM2_LAB: Final = LabCatalogItem(
     topology=RM2_TOPOLOGY,
 )
 
+# Значения задания, роли и правила проверки — в services/rm3_progress.
+RM3_LAB: Final = LabCatalogItem(
+    key="rm3",
+    discipline="skrrss",
+    title="РМ № 3. Звезда",
+    description=(
+        "Группа из 4 модемов: центр (MF hub) настраивает один курсант, три станции (Star station) "
+        "— другой, за тремя компьютерами. Сервер сам опрашивает модемы и считает процент "
+        "выполнения по этапам."
+    ),
+    equipment="Группа из 4 модемов CEL-20X раздела «Модемы»",
+    integration_status="server_polling",
+    team_size=len(RM3_ROLES),
+    command_action="configure_modem",
+    setup="modems",
+    topology=RM3_TOPOLOGY,
+)
+
 # Первая версия UHP-лабораторной: модем опрашивало приложение студента. В каталоге её больше
 # нет, но старые запуски и клиенты продолжают работать.
 LEGACY_UHP_LAB: Final = LabCatalogItem(
@@ -114,7 +134,7 @@ RADIO_LAB: Final = LabCatalogItem(
 
 # Порядок — как в кабинете. Остальные занятия (DAMA, SCPC, радиосвязь) из каталога убраны:
 # новые запуски не создаются, но старые запуски и их оценки продолжают работать.
-LAB_CATALOG: Final[tuple[LabCatalogItem, ...]] = (R448TN_C_BAND_LAB, RM2_LAB)
+LAB_CATALOG: Final[tuple[LabCatalogItem, ...]] = (R448TN_C_BAND_LAB, RM2_LAB, RM3_LAB)
 
 # Ключ из первой версии каталога: запуски, созданные под ним, продолжают работать.
 LABS_BY_KEY: Final[dict[str, LabCatalogItem]] = {
@@ -123,3 +143,11 @@ LABS_BY_KEY: Final[dict[str, LabCatalogItem]] = {
     LEGACY_UHP_LAB.key: LEGACY_UHP_LAB,
     "uhp-200-link-setup": LEGACY_UHP_LAB,
 }
+
+# Занятия, где вместо пары модемов группа. Размер группы — по её ролям.
+_GROUP_SIZES: Final[dict[str, int]] = {RM2_TOPOLOGY: len(RM2_ROLES), RM3_TOPOLOGY: len(RM3_ROLES)}
+
+
+def modems_in_group(topology: str | None) -> int:
+    """Сколько модемов в группе занятия: у РМ № 2 и РМ № 3 по составу ролей, у остальных пара."""
+    return _GROUP_SIZES.get(topology or "", 2)

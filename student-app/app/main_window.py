@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QStackedWidget, QVBoxLayout, QWidget
 from app.api_client import ApiClient
 from app.config import DEFAULT_SERVER_PORT
 from app.controllers import StudentController
+from app.device import device_identity
 from app.disciplines import DISCIPLINE_TITLES, Discipline
 from app.discovery import ServerDiscovery
 from app.labs.agent import LabAgent
@@ -90,6 +91,7 @@ class HeimdallStudentWindow(QWidget):
             self.api_client.deleteLater()
         self.server_url = base_url.rstrip("/")
         self.api_client = ApiClient(self.server_url, self)
+        self.api_client.set_device(*device_identity())
         self.controller = StudentController(self.api_client, self)
         self.controller.authenticated.connect(self._on_authenticated)
         self.controller.dashboard_loaded.connect(self._on_dashboard_loaded)
@@ -258,6 +260,7 @@ class HeimdallStudentWindow(QWidget):
                 return
             lab_agent.status_changed.connect(self.dashboard_screen.set_status)
             lab_agent.task_changed.connect(self.dashboard_screen.set_lab_task)
+            self.dashboard_screen.lab_card.seat_selected.connect(lab_agent.select_seat)
             self.runtime = lab_agent
         else:
             radio_agent = RadioAgent(self.api_client, parent=self)

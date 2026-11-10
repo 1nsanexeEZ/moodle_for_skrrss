@@ -10,6 +10,7 @@ import json
 import traceback
 from collections.abc import Callable
 from pathlib import Path
+from urllib.parse import quote
 
 from PySide6.QtCore import QByteArray, QIODevice, QJsonDocument, QObject, QSaveFile, QUrl
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
@@ -28,9 +29,16 @@ class ApiClient(QObject):
         self.base_url = base_url.rstrip("/")
         self.manager = QNetworkAccessManager(self)
         self.access_token: str | None = None
+        self.device_id: str | None = None
+        self.device_name: str | None = None
 
     def set_access_token(self, token: str | None) -> None:
         self.access_token = token
+
+    def set_device(self, device_id: str, device_name: str) -> None:
+        """Этот компьютер: отправляется с запросами практических занятий."""
+        self.device_id = device_id
+        self.device_name = device_name
 
     def request(
         self,
@@ -49,6 +57,12 @@ class ApiClient(QObject):
         req.setHeader(QNetworkRequest.KnownHeaders.ContentTypeHeader, "application/json")
         if self.access_token:
             req.setRawHeader(b"Authorization", f"Bearer {self.access_token}".encode("ascii"))
+        if self.device_id and path.startswith("/api/student/labs/"):
+            # Заголовки — только ASCII, а имя компьютера бывает кириллицей.
+            req.setRawHeader(b"X-Heimdall-Device-Id", quote(self.device_id).encode("ascii"))
+            req.setRawHeader(
+                b"X-Heimdall-Device-Name", quote(self.device_name or "").encode("ascii")
+            )
 
         body = (
             QJsonDocument.fromVariant(payload).toJson(QJsonDocument.JsonFormat.Compact)
@@ -240,6 +254,10 @@ class ApiClient(QObject):
 
     def get_lab_command(self, callback: ApiCallback) -> None:
         self.request("GET", "/api/student/labs/command", callback)
+
+    def select_lab_seat(self, position: int, callback: ApiCallback) -> None:
+        """РМ № 3: этот компьютер берётся за другую станцию курсанта."""
+        self.request("POST", "/api/student/labs/seat", callback, {"position": position})
 
     def report_lab_observation(
         self,

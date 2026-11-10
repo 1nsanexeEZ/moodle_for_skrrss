@@ -2,17 +2,18 @@ import type { Schemas } from "@/lib/api/client"
 
 /**
  * Схема лабораторной с модемами: какой студент работает на каком модеме и какие модемы
- * соединены в пару «точка-точка» или в группу (РМ № 2). На модеме не больше одного студента,
- * модем — не больше чем в одной паре или группе. На РМ № 2 студент ведёт сразу два модема: связь
- * можно протянуть к обоим, а если модемы уже в группе — хватит и одной (`seatMates`).
+ * соединены в пару «точка-точка» или в группу (РМ № 2, РМ № 3). На модеме не больше одного
+ * студента, модем — не больше чем в одной паре или группе. На РМ № 2 студент ведёт сразу два модема,
+ * на РМ № 3 — три станции: связь можно протянуть к каждому, а если модемы уже в группе — хватит и
+ * одной (`seatMates`).
  */
 export type Wiring = {
-  /** studentId → его модемы: на всех занятиях один, на РМ № 2 до двух. */
+  /** studentId → его модемы: на РМ № 2 до двух, на РМ № 3 до трёх, на остальных один. */
   assignments: Record<number, number[]>
   /**
    * Пары и группы модемов в порядке создания. Место в списке — это роль: в DAMA первый — центр,
-   * второй — станция; в Р-448ТН первый — станция № 1, второй — станция № 2; в группе РМ № 2 роли
-   * идут по порядку `modem_roles` из каталога.
+   * второй — станция; в Р-448ТН первый — станция № 1, второй — станция № 2; в группах роли идут
+   * по порядку `modem_roles` из каталога.
    */
   links: number[][]
 }
@@ -30,6 +31,10 @@ export const ROLE_TITLES: Record<ModemRole, string> = {
   rm2_inroute: "Inroute",
   rm2_station1: "Станция 1",
   rm2_station2: "Станция 2",
+  rm3_hub: "Центр",
+  rm3_station1: "Станция 1",
+  rm3_station2: "Станция 2",
+  rm3_station3: "Станция 3",
 }
 
 /**
@@ -48,10 +53,14 @@ const FIRST_ROLES = new Set<ModemRole>(["hub", "station1"])
 
 export const EMPTY_WIRING: Wiring = { assignments: {}, links: [] }
 
-/** РМ № 2: места в группе, которые ведёт один студент: центр и inroute, обе станции. */
+/**
+ * Места в группе, которые ведёт один студент. РМ № 2: центр и inroute, обе станции. РМ № 3: все три
+ * станции, а центр — другой студент.
+ */
 const GROUP_SEATS: readonly (readonly ModemRole[])[] = [
   ["rm2_hub", "rm2_inroute"],
   ["rm2_station1", "rm2_station2"],
+  ["rm3_station1", "rm3_station2", "rm3_station3"],
 ]
 
 /** Модемы, которые ведёт тот же студент, что и `modemId`, включая его самого. */
@@ -63,7 +72,7 @@ export function seatMates(wiring: Wiring, modemId: number, roles?: PairRoles): n
   return group.filter((_, place) => seat.includes(roles[place]))
 }
 
-/** Студент за модемом: свой или, на РМ № 2, тот, кто ведёт второй модем этой стороны. */
+/** Студент за модемом: свой или, в группе, тот, кто ведёт другой модем этой стороны. */
 export function seatedStudent(
   wiring: Wiring,
   modemId: number,
@@ -94,9 +103,9 @@ export function modemsOf(wiring: Wiring, studentId: number, roles?: PairRoles): 
 }
 
 /**
- * Посадить студента за модем. Прежний студент этого модема (и его стороны на РМ № 2) встаёт. Обычно
- * студент пересаживается, а на РМ № 2 ведёт два модема, поэтому второй модем добавляется к первому:
- * если модемы ещё не в группе, остаётся последний из прежних, если в группе — те, что с этой стороны.
+ * Посадить студента за модем. Прежний студент этого модема (и его стороны в группе) встаёт. Обычно
+ * студент пересаживается, а в группе ведёт несколько модемов, поэтому новый добавляется к прежним:
+ * если модемы ещё не в группе, остаются последние из прежних, если в группе — те, что с этой стороны.
  */
 export function assign(
   wiring: Wiring,
@@ -111,18 +120,23 @@ export function assign(
     if (Number(student) !== studentId && left.length) assignments[Number(student)] = left
   }
   const current = wiring.assignments[studentId] ?? []
-  const together = roles?.some((role) => GROUP_SEATS.flat().includes(role)) ?? false
-  const kept = together
+  const widest = Math.max(
+    0,
+    ...GROUP_SEATS.filter((seat) => roles?.some((role) => seat.includes(role))).map(
+      (seat) => seat.length,
+    ),
+  )
+  const kept = widest
     ? current
         .filter((modem) => modem !== modemId)
         .filter((modem) => mates.includes(modem) || !linkOf(wiring, modem))
-        .slice(-1)
+        .slice(-(widest - 1))
     : []
   assignments[studentId] = [...kept, modemId]
   return { ...wiring, assignments }
 }
 
-/** Снять студента с модема; на РМ № 2 — со всей его стороны. Без модема — со всех. */
+/** Снять студента с модема; в группе — со всей его стороны. Без модема — со всех. */
 export function unassign(
   wiring: Wiring,
   studentId: number,
@@ -221,7 +235,7 @@ export function linkInOrder(wiring: Wiring, modemIds: number[], size = 2): Wirin
 /** Свободных студентов по алфавиту — за свободные модемы в парах, по порядку пар. */
 export function seatInOrder(wiring: Wiring, studentIds: number[], roles?: PairRoles): Wiring {
   const freeStudents = studentIds.filter((id) => wiring.assignments[id] === undefined)
-  // На РМ № 2 студент получает сразу два модема, поэтому от стороны считается только первый.
+  // В группе студент получает сразу всю сторону, поэтому от стороны считается только первый.
   const freeModems = wiring.links
     .flat()
     .filter((modem) => seatedStudent(wiring, modem, roles) === undefined)
@@ -278,10 +292,15 @@ export function summarize(
       return new Set(seated.filter((student) => student !== undefined)).size > 1
     })
     if (seatConflict) {
-      issues.push({
-        level: "error",
-        text: `${word} ${index + 1} (${names}): центр с inroute и обе станции ведёт один студент`,
-      })
+      const rule = roles?.includes("rm3_hub")
+        ? "все три станции ведёт один студент"
+        : "центр с inroute и обе станции ведёт один студент"
+      issues.push({ level: "error", text: `${word} ${index + 1} (${names}): ${rule}` })
+      return
+    }
+    const starIssue = roles?.includes("rm3_hub") ? starSeatingIssue(slots, roles) : undefined
+    if (starIssue) {
+      issues.push({ level: "error", text: `${word} ${index + 1} (${names}): ${starIssue}` })
       return
     }
     if (slots.every((slot) => slot.student_id === undefined)) {
@@ -325,6 +344,21 @@ export function summarize(
     })
   }
   return { pairs, issues }
+}
+
+/** РМ № 3: центр ведёт один студент, все три станции — другой. */
+function starSeatingIssue(
+  slots: { student_id: number | undefined }[],
+  roles: PairRoles,
+): string | undefined {
+  const hub = slots[roles.indexOf("rm3_hub")]?.student_id
+  const stations = slots.filter((_, place) => roles[place] !== "rm3_hub")
+  if (hub === undefined || stations.some((slot) => slot.student_id === undefined)) {
+    return "посадите одного студента за центр и другого за станции"
+  }
+  return stations.some((slot) => slot.student_id === hub)
+    ? "центр и станции ведут разные студенты"
+    : undefined
 }
 
 /**

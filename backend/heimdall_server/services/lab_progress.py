@@ -2,9 +2,9 @@
 
 Вызывается после каждого круга опроса модемов и при запуске лабораторной. Снимки модемов
 берутся из справочника (их уже прочитал services/modem_poller), правила этапов — из
-services/scpc_progress, dama_progress, r448tn_progress и rm2_progress. У пары хранится текущий
-процент, лучший за запуск, время первого 100 % и время, когда каждый этап впервые оказался
-выполнен целиком.
+services/scpc_progress, dama_progress, r448tn_progress, rm2_progress и rm3_progress. У пары
+хранится текущий процент, лучший за запуск, время первого 100 % и время, когда каждый этап
+впервые оказался выполнен целиком.
 
 На общей среде (шина ПЧ, спутник) модемы слышат друг друга, поэтому в расчёт идут несущие всех
 модемов справочника, а не только модемов пары.
@@ -23,7 +23,7 @@ from heimdall_server.models import LabLaunch, LabModem, LabPair, LabPairModem, L
 from heimdall_server.models.test import DEFAULT_THRESHOLDS
 from heimdall_server.services.dama_progress import evaluate_dama
 from heimdall_server.services.grading import grade_to_value
-from heimdall_server.services.lab_catalog import LABS_BY_KEY
+from heimdall_server.services.lab_catalog import LABS_BY_KEY, modems_in_group
 from heimdall_server.services.modem_checks import member_percent
 from heimdall_server.services.modem_poller import modem_state
 from heimdall_server.services.r448tn_progress import (
@@ -35,9 +35,11 @@ from heimdall_server.services.rm2_progress import TOPOLOGY as RM2_TOPOLOGY
 from heimdall_server.services.rm2_progress import (
     evaluate_rm2,
     group_assignment,
-    modems_in_group,
 )
 from heimdall_server.services.rm2_progress import roles_of as rm2_roles_of
+from heimdall_server.services.rm3_progress import TOPOLOGY as RM3_TOPOLOGY
+from heimdall_server.services.rm3_progress import evaluate_rm3
+from heimdall_server.services.rm3_progress import roles_of as rm3_roles_of
 from heimdall_server.services.scpc_progress import (
     Carrier,
     Link,
@@ -136,9 +138,10 @@ R448TN_SIDES = {"station1": "a", "station2": "b"}
 
 def slot_roles(slots: Sequence[LabPairModem], topology: str | None) -> dict[int, str]:
     """Роль модема пары по позиции: a/b у SCPC и Р-448ТН, hub/station у DAMA, роли группы у РМ № 2
-    (как владельцы проверок)."""
-    if topology == RM2_TOPOLOGY:
-        roles = rm2_roles_of([slot.role for slot in slots])
+    и РМ № 3 (как владельцы проверок)."""
+    if topology in (RM2_TOPOLOGY, RM3_TOPOLOGY):
+        roles_of = rm2_roles_of if topology == RM2_TOPOLOGY else rm3_roles_of
+        roles = roles_of([slot.role for slot in slots])
         return {slot.position: role.key for slot, role in zip(slots, roles, strict=True)}
     if topology == "dama":
         # Центр — модем с ролью hub; если роли нет (старый запуск) — первый в паре.
@@ -192,6 +195,10 @@ def update_pair(
         progress = evaluate_rm2(
             {roles[slot.position]: _slot_view(slot, settings, now) for slot in slots},
             group_assignment(pair.frequency_plan, pair.assignment),
+        )
+    elif topology == RM3_TOPOLOGY:
+        progress = evaluate_rm3(
+            {roles[slot.position]: _slot_view(slot, settings, now) for slot in slots}
         )
     elif topology == "dama":
         hub = next(slot for slot in slots if roles[slot.position] == "hub")
