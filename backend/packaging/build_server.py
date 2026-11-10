@@ -3,8 +3,10 @@
     cd backend
     uv run --group build python packaging/build_server.py
 
-Нужны собранный или собираемый кабинет (Node.js 22+) и установленный PostgreSQL: из него берутся
-только postgres, initdb, pg_ctl, нужные им DLL и файлы share — без PostGIS и прочих расширений.
+Запускать на Windows или под Wine: PyInstaller не собирает exe на других ОС, pefile ставится только
+на Windows. Нужны собранный или собираемый кабинет (Node.js 22.12+) и установленный PostgreSQL: из
+него берутся только postgres, initdb, pg_ctl, DLL из его папки bin и файлы share — без PostGIS и
+прочих расширений. Библиотеки VC++, которых в bin нет, скрипт не добавляет.
 Папка PostgreSQL ищется так же, как при запуске сервера (HEIMDALL_PG_BIN_DIR, Program Files, PATH).
 Готовый exe кладётся в release/ в корне репозитория.
 """
