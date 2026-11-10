@@ -48,7 +48,7 @@ UHP_SCPC_LAB: Final = LabCatalogItem(
     topology="scpc",
 )
 
-# Частоты, адреса и SVLAN станций № 1 и № 2 заданы заданием (services/r448tn_progress.STATIONS).
+# Частоты, адреса и SVLAN станций № 1 и № 2 — задание пары (r448tn_progress.PairAssignment).
 R448TN_C_BAND_LAB: Final = LabCatalogItem(
     key="r448tn-c-band",
     discipline="skrrss",

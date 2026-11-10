@@ -40,7 +40,7 @@ Heimdall. Так переносят аудиторию на новый комп�
   "format": "heimdall-backup",
   "format_version": 1,
   "app_version": "0.1.0",
-  "schema_revision": "0014",
+  "schema_revision": "0026",
   "exported_at": "2026-10-20T10:00:00+00:00",
   "tables": { "teacher": [{ "id": 1, "login": "teacher", "...": "..." }], "groups": [] }
 }
