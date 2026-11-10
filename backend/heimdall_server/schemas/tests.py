@@ -125,6 +125,12 @@ class TestCreate(TestBase):
     questions: list[QuestionIn] = Field(default_factory=list, max_length=200)
 
 
+class TestCreateIn(TestCreate):
+    """Создание теста из редактора. У загрузки из файла статуса нет: там всегда черновик."""
+
+    status: Literal["draft", "published"] = "draft"
+
+
 class TestUpdate(TestCreate):
     status: TestStatus | None = None
     # None — дисциплина не меняется (иначе старый редактор сбросил бы её при сохранении).

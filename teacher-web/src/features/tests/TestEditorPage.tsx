@@ -53,26 +53,18 @@ function EditorForm({ testId, initial }: { testId?: number; initial: TestFormVal
   const submit = (publish: boolean) =>
     form.handleSubmit(
       (values) => {
-        const payload = toPayload(values)
+        const body = { ...toPayload(values), status: publish ? "published" : "draft" } as const
+        const options = {
+          onSuccess: () => {
+            toast.success(publish ? "Тест опубликован" : "Черновик сохранён")
+            navigate("/tests")
+          },
+          onError: (error: unknown) => toast.error(errorText(error)),
+        }
         if (testId) {
-          update.mutate(
-            { ...payload, status: publish ? "published" : undefined },
-            {
-              onSuccess: () => {
-                toast.success(publish ? "Тест сохранён и опубликован" : "Тест сохранён")
-                navigate("/tests")
-              },
-              onError: (error) => toast.error(errorText(error)),
-            },
-          )
+          update.mutate(body, options)
         } else {
-          create.mutate(payload, {
-            onSuccess: (test) => {
-              toast.success("Тест создан")
-              navigate(publish ? `/tests/${test.id}` : "/tests")
-            },
-            onError: (error) => toast.error(errorText(error)),
-          })
+          create.mutate(body, options)
         }
       },
       () => toast.error("Проверьте заполнение вопросов"),

@@ -6,10 +6,11 @@ import { api, unwrap, type Schemas } from "@/lib/api/client"
 
 export type TestListItem = Schemas["TestListItem"]
 export type TestOut = Schemas["TestOut"]
-export type TestCreate = Schemas["TestCreate"]
+export type TestCreate = Schemas["TestCreateIn"]
 /** Тело создания: дисциплину можно не указывать, тогда берётся текущая дисциплина режима. */
-export type TestCreateBody = Omit<TestCreate, "discipline"> & {
+export type TestCreateBody = Omit<TestCreate, "discipline" | "status"> & {
   discipline?: TestCreate["discipline"]
+  status?: TestCreate["status"]
 }
 export type QuestionOut = Schemas["QuestionOut"]
 export type QuestionIn = Schemas["QuestionIn"]
@@ -58,7 +59,13 @@ export function useCreateTest() {
   return useMutation({
     mutationFn: (body: TestCreateBody) =>
       unwrap(
-        api.POST("/api/tests", { body: { ...body, discipline: body.discipline ?? discipline } }),
+        api.POST("/api/tests", {
+          body: {
+            ...body,
+            discipline: body.discipline ?? discipline,
+            status: body.status ?? "draft",
+          },
+        }),
       ),
     onSuccess: () => invalidateTests(queryClient),
   })
