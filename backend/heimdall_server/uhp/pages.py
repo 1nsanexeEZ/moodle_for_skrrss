@@ -22,6 +22,10 @@ CONFIG_PAGES: Final = {
     "banks": "/cc1",
 }
 LOG_PAGE: Final = "/ss52"
+# Network → Stations: C/N обратного канала каждой станции на центре (столбец BdRX). Страница только
+# для просмотра; ссылки `?de=N` и вкладки `?da=&db=` с неё сервер не открывает. Только у центра.
+HUB_STATIONS_PAGE: Final = "/ss24"
+HUB_STATION_MODES: Final = frozenset({"MF hub"})
 
 
 def profile_pages(number: int) -> dict[str, str]:
@@ -39,6 +43,10 @@ def profile_pages(number: int) -> dict[str, str]:
         "acm": f"/ca3?da={number}",
         "return_channel_1": f"/cq3?da={number}&dA=0",
         "return_channel_2": f"/cq3?da={number}&dA=1",
+        # Вкладки MF hub, их формы отправляются на `cD3`, `cP3`, `cG3` — их не открываем.
+        "tdma_rf": f"/cd3?da={number}",
+        "tdma_protocol": f"/cp3?da={number}",
+        "tdma_acm": f"/cg3?da={number}",
     }
 
 
@@ -51,11 +59,15 @@ MODE_TABS: Final[dict[str, tuple[str, ...]]] = {
     "DAMA station": ("rx",),
     # У inroute нет передачи: только приём и Return channel станции (fixtures/rm2_inroute).
     "DAMA inroute": ("rx", "return_channel_1", "return_channel_2"),
+    # РМ № 3 (fixtures/rm3_*): у центра ещё вкладки TDMA, у станции вкладки передачи TX нет, её
+    # частоту задаёт центр в TDMA RF; уровень и TLC у станции свои.
+    "MF hub": ("rx", "tx", "modulator", "tlc", "tdma_rf", "tdma_protocol", "tdma_acm"),
+    "Star station": ("rx", "modulator", "tlc"),
 }
 DEFAULT_TABS: Final = ("rx", "tx", "modulator")
 # Необязательные вкладки: в старых снимках модемов (tests/fixtures/uhp20x) их нет. Если модем
-# отвечает на них 404, профиль читается без них, а флаги tlc_enabled/acm_enabled остаются None.
-OPTIONAL_TABS: Final = frozenset({"tlc", "acm"})
+# отвечает на них 404, профиль читается без них, а значения этих вкладок остаются None.
+OPTIONAL_TABS: Final = frozenset({"tlc", "acm", "tdma_rf", "tdma_protocol", "tdma_acm"})
 
 
 READ_ONLY_PATHS: Final[frozenset[str]] = frozenset(
@@ -63,6 +75,7 @@ READ_ONLY_PATHS: Final[frozenset[str]] = frozenset(
         *STATUS_PAGES.values(),
         *CONFIG_PAGES.values(),
         LOG_PAGE,
+        HUB_STATIONS_PAGE,
         *(path for number in PROFILE_NUMBERS for path in profile_pages(number).values()),
     ]
 )

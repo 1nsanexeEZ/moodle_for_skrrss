@@ -36,7 +36,12 @@ class ApiHandler(BaseHTTPRequestHandler):
 
 
 class LabApiHandler(ApiHandler):
+    def _remember_device(self):
+        self.server.device_id = self.headers.get("X-Heimdall-Device-Id")
+        self.server.device_name = self.headers.get("X-Heimdall-Device-Name")
+
     def do_GET(self):
+        self._remember_device()
         self.server.path = self.path
         self.server.authorization = self.headers.get("Authorization")
         body = json.dumps(
@@ -54,6 +59,7 @@ class LabApiHandler(ApiHandler):
         self.wfile.write(body)
 
     def do_POST(self):
+        self._remember_device()
         self.server.path = self.path
         self.server.authorization = self.headers.get("Authorization")
         length = int(self.headers.get("Content-Length", "0"))
@@ -230,6 +236,28 @@ def test_uhp20x_client_reads_only_captured_status_pages():
         assert data["profile_state"] == "UP"
         assert data["inroute"] == "0"
         assert set(server.paths) == {"/ss40?dJ=1", "/ss37"}
+        client.deleteLater()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+
+
+def test_lab_requests_carry_this_computer_and_others_do_not():
+    server = ThreadingHTTPServer(("127.0.0.1", 0), LabApiHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        client = ApiClient(f"http://127.0.0.1:{server.server_port}")
+        client.set_device("abc123", "КЛАСС-1")
+        _run_request(client.get_lab_command)
+        assert server.device_id == "abc123"
+        assert server.device_name == "%D0%9A%D0%9B%D0%90%D0%A1%D0%A1-1"
+
+        _run_request(lambda callback: client.select_lab_seat(3, callback))
+        assert server.path == "/api/student/labs/seat"
+        assert server.payload == {"position": 3}
+        assert server.device_id == "abc123"
         client.deleteLater()
     finally:
         server.shutdown()

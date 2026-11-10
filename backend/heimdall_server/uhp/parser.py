@@ -20,6 +20,7 @@ from heimdall_server.uhp.html import (
 from heimdall_server.uhp.models import (
     UhpConfigBank,
     UhpDemodulatorStatus,
+    UhpHubStation,
     UhpInterface,
     UhpLogEntry,
     UhpModulatorStatus,
@@ -33,6 +34,10 @@ from heimdall_server.uhp.models import (
     UhpRfInterface,
     UhpRoute,
     UhpSiteSetup,
+    UhpTdmaAcm,
+    UhpTdmaChannel,
+    UhpTdmaProtocol,
+    UhpTdmaRf,
     UhpUnitState,
 )
 from heimdall_server.uhp.variants import (
@@ -156,7 +161,38 @@ def parse_unit_state(html: str) -> UhpUnitState:
         # До конца строки: у станции бывает «No RX».
         state=_search(r"(?m)State:[ \t]*(\S.*?)[ \t]*$", pre, "State"),
         inroute=_optional(r"Inroute:\s*(\S+)", pre),
+        # 0 — центр ещё не дал станции номер.
+        station_number=_int_or_none(_optional(r"(?m)^Number:\s*(\d+)", pre)) or None,
     )
+
+
+def parse_hub_stations(html: str) -> list[UhpHubStation]:
+    """Network → Stations центра (`/ss24`): псевдотаблица в <PRE>, колонки разделены «|».
+
+    Секции ищутся по заголовкам. BdRX — первое значение своей секции, «-» значит, что станцию не
+    принимают, состояние — первое значение последней секции.
+    """
+    lines = [_pre_cells(line) for line in parse_page(html).pre.splitlines()]
+    header = next((cells for cells in lines if cells[0] == "Stn"), None)
+    if header is None:
+        return []
+    burst = next((i for i, cell in enumerate(header) if cell.startswith("BdRX")), None)
+    if burst is None:
+        return []
+    stations = []
+    for cells in lines:
+        if len(cells) != len(header) or not cells[0].isdigit():
+            continue
+        burst_values = cells[burst].split()
+        state_values = cells[-1].split()
+        stations.append(
+            UhpHubStation(
+                number=int(cells[0]),
+                state=state_values[0] if state_values else "",
+                cn_db=_float_or_none(burst_values[0]) if burst_values else None,
+            )
+        )
+    return stations
 
 
 def _pre_cells(line: str) -> list[str]:
@@ -397,6 +433,72 @@ def parse_profile_acm(html: str) -> bool:
     return parse_page(html).fields.flag("db")
 
 
+def _number_field(fields: FormFields, name: str) -> str | None:
+    """Текст поля, которого у режима может не быть (Desired C/N есть только у центра)."""
+    value = fields.values.get(name)
+    return value.strip() if isinstance(value, str) else None
+
+
+def parse_tlc_levels(html: str) -> tuple[int | None, float | None, float | None]:
+    """Вкладка TLC: Max TLC TX level и Desired C/N на стороне центра и на стороне станций."""
+    fields = parse_page(html).fields
+    return (
+        _int_or_none(_number_field(fields, "di")),
+        _float_or_none(_number_field(fields, "td")),
+        _float_or_none(_number_field(fields, "te")),
+    )
+
+
+# Поля таблицы каналов TDMA RF, по строкам 1–16. Галка канала 1 на модеме не отключается: у неё нет
+# имени и она всегда отмечена.
+TDMA_CHANNEL_ON = (None, *"dg dh di dj dk dl dm dn do dp dq dr ds dt du".split())
+TDMA_CHANNEL_RX = "dv dw dx dy dz dA dB dC dD dE dF dG dH dI dJ dK".split()
+TDMA_CHANNEL_TX = "dL dM dN dO dP dQ dR dS dT dU dV dW dX dY d0 d1".split()
+
+
+def parse_tdma_rf(html: str) -> UhpTdmaRf:
+    fields = parse_page(html).fields
+    return UhpTdmaRf(
+        symbol_rate_ksps=fields.integer("db"),
+        modcod=_choice_label(fields, "dc"),
+        channels=[
+            UhpTdmaChannel(
+                number=number,
+                enabled=on is None or fields.flag(on),
+                rx_khz=fields.integer(rx),
+                tx_khz=fields.integer(tx),
+            )
+            for number, (on, rx, tx) in enumerate(
+                zip(TDMA_CHANNEL_ON, TDMA_CHANNEL_RX, TDMA_CHANNEL_TX, strict=True), start=1
+            )
+        ],
+    )
+
+
+def parse_tdma_protocol(html: str) -> UhpTdmaProtocol:
+    fields = parse_page(html).fields
+    return UhpTdmaProtocol(
+        inroute_number=fields.integer("de"),
+        frame_length=fields.integer("db"),
+        slot_size=fields.integer("dc"),
+        stations=fields.integer("dd"),
+        do_not_check_stations=fields.flag("dg"),
+    )
+
+
+def parse_tdma_acm(html: str) -> UhpTdmaAcm:
+    """Строка таблицы — галка Active в первой ячейке и подпись MODCOD во второй."""
+    page = parse_page(html)
+    return UhpTdmaAcm(
+        enabled=page.fields.flag("db"),
+        active_modcods=[
+            row[1].text
+            for row in page.rows
+            if len(row) > 1 and any(row[0].checkboxes.values()) and row[1].text
+        ],
+    )
+
+
 def parse_profile(
     basic_html: str,
     rx_html: str,
@@ -406,6 +508,9 @@ def parse_profile(
     tlc_html: str | None = None,
     acm_html: str | None = None,
     variant: UhpVariant = DEFAULT_VARIANT,
+    tdma_rf_html: str | None = None,
+    tdma_protocol_html: str | None = None,
+    tdma_acm_html: str | None = None,
 ) -> UhpProfileConfig:
     """Вкладки профиля. Каких-то нет в этом режиме (у DAMA station нет передачи) или их не
     читали (TLC и TDM ACM у старых снимков) — None. Выбора входа RX-1/RX-2 и напряжения LNB в
@@ -418,6 +523,7 @@ def parse_profile(
         lnb = rx.choice("dl")
         lnb_voltage = {"1": 13, "0": 18}.get(lnb.value) if isinstance(lnb, Choice) else None
     timeout = basic.fields.text("de")
+    tlc_max, cn_hub, cn_stations = parse_tlc_levels(tlc_html) if tlc_html else (None, None, None)
     return UhpProfileConfig(
         number=_profile_number(basic),
         mode=_choice_label(basic.fields, "dd") or "none",
@@ -437,6 +543,14 @@ def parse_profile(
         return_channels=[parse_return_channel(html) for html in return_channel_htmls],
         tlc_enabled=parse_profile_tlc(tlc_html) if tlc_html is not None else None,
         acm_enabled=parse_profile_acm(acm_html) if acm_html is not None else None,
+        tlc_max_level_db=tlc_max,
+        tlc_desired_cn_hub_db=cn_hub,
+        tlc_desired_cn_stations_db=cn_stations,
+        tdma_rf=parse_tdma_rf(tdma_rf_html) if tdma_rf_html is not None else None,
+        tdma_protocol=(
+            parse_tdma_protocol(tdma_protocol_html) if tdma_protocol_html is not None else None
+        ),
+        tdma_acm=parse_tdma_acm(tdma_acm_html) if tdma_acm_html is not None else None,
     )
 
 

@@ -145,6 +145,7 @@ const ROLES_HINT: Partial<Record<LabTopology, string>> = {
   r448tn:
     " В каждой паре выберите станцию № 1 и станцию № 2 справа в «Парах» — по номеру станции студент берёт частоты и адреса из задания.",
   p2mp: " Соединяйте модемы группы по одному от любого её модема. Роль каждого модема выбирается справа в «Группах».",
+  star: " Соединяйте модемы группы по одному от любого её модема. Роль каждого модема выбирается справа в «Группах»: первый — центр, остальные — станции.",
 }
 
 const STUDENT_X = 0
@@ -161,7 +162,14 @@ function parseNodeId(id: string): { kind: "student" | "modem"; id: number } {
 }
 
 // Режимы профиля, которые студенты настраивают в лабораторных СКРРСС (Р-448ТН — тоже SCPC modem).
-const LAB_MODES = new Set(["SCPC modem", "DAMA hub", "DAMA inroute", "DAMA station"])
+const LAB_MODES = new Set([
+  "SCPC modem",
+  "DAMA hub",
+  "DAMA inroute",
+  "DAMA station",
+  "MF hub",
+  "Star station",
+])
 
 /**
  * Модем не сброшен после прошлой группы: запущен профиль SCPC или DAMA, заведены маршруты SVLAN
@@ -317,13 +325,14 @@ export function ModemLabSetupPage() {
   const { data: catalog, isPending: catalogPending } = useLabCatalog()
   const lab = catalog?.find((item) => item.key === labKey)
   // Роли по месту в паре или группе — из каталога: DAMA — центр (DAMA hub) и станция (DAMA station),
-  // Р-448ТН — станции № 1 и № 2, РМ № 2 — четыре роли группы. У scpc ролей нет.
+  // Р-448ТН — станции № 1 и № 2, РМ № 2 и РМ № 3 — четыре роли группы. У scpc ролей нет.
   const roles = lab?.modem_roles.length ? lab.modem_roles : undefined
-  // РМ № 2: не пара, а группа из нескольких модемов.
+  // РМ № 2 и РМ № 3: не пара, а группа из нескольких модемов.
   const size = groupSize(roles)
   const isGroup = size > 2
   const pairWord = isGroup ? "Группа" : "Пара"
   const isDama = lab?.topology === "dama"
+  const isStar = lab?.topology === "star"
   // Р-448ТН: частоты и адреса станций заданы заданием, среду связи выбирать не нужно.
   const fixedPlan = lab?.topology === "r448tn"
   // Занятие-заготовка: схему собрать можно, запустить нельзя.
@@ -760,6 +769,12 @@ export function ModemLabSetupPage() {
                   Частоты, адреса и SVLAN станций подставляются из частотного плана, их можно
                   поправить в паре справа. Среду связи выбирать не нужно: сервер сверяет настройки
                   модема с заданием для его номера станции.
+                </p>
+              ) : isStar ? (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Частоты, адреса и SVLAN заданы эталонным планом, среду связи выбирать не нужно.
+                  Один курсант ведёт центр, другой — все три станции: приложение само определит, за
+                  каким компьютером какая станция.
                 </p>
               ) : isGroup ? (
                 <p className="mt-1 text-xs text-muted-foreground">

@@ -99,11 +99,6 @@ def seating_error(student_of_role: Mapping[str | None, int | None]) -> str | Non
     return None
 
 
-def modems_in_group(topology: str | None) -> int:
-    """Сколько модемов в группе: 4 у РМ № 2, у остальных лабораторных пара."""
-    return len(ROLES) if topology == TOPOLOGY else 2
-
-
 def roles_of(stored: Sequence[str | None]) -> list[Rm2Role]:
     """Роль каждого модема группы: как сохранена, а если состав неполный — по порядку в группе."""
     by_key = {role.key: role for role in ROLES}

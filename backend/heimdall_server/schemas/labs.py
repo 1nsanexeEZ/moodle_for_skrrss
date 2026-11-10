@@ -20,12 +20,14 @@ LabKey = Literal[
     "uhp-200-link-setup",
     "radio-net-basic",
     "rm2",
+    "rm3",
 ]
 # Как устроена пара модемов: scpc — два равных модема «точка-точка»; dama — центр (DAMA hub)
 # и станция (DAMA station), роли выбирает преподаватель; r448tn — станции № 1 и № 2 Р-448ТН с
 # заданными в задании частотами и адресами, номер станции тоже выбирает преподаватель; p2mp — РМ № 2
-# «точка-многоточка», группа из 4 модемов (состав — services/rm2_progress.ROLES).
-LabTopology = Literal["scpc", "dama", "r448tn", "p2mp"]
+# «точка-многоточка», группа из 4 модемов (состав — services/rm2_progress.ROLES); star — РМ № 3
+# «звезда», центр и три станции (services/rm3_progress.ROLES).
+LabTopology = Literal["scpc", "dama", "r448tn", "p2mp", "star"]
 ModemRole = Literal[
     "hub",
     "station",
@@ -35,6 +37,10 @@ ModemRole = Literal[
     "rm2_inroute",
     "rm2_station1",
     "rm2_station2",
+    "rm3_hub",
+    "rm3_station1",
+    "rm3_station2",
+    "rm3_station3",
 ]
 # collect_observation — клиент читает устройство и шлёт отчёт; operate_station — эмулятор
 # радиостанции; configure_modem — студент настраивает модем сам, сервер опрашивает его.
@@ -252,6 +258,8 @@ class LabPairModemOut(BaseModel):
     student_name: StudentName | None
     role: ModemRole | None = None
     status: UhpStatus | None
+    # РМ № 3: компьютер, с которого настраивают этот модем, если он определён.
+    device_name: str | None = None
 
 
 class LabPairOut(BaseModel):
@@ -332,6 +340,36 @@ class LabCommandModemOut(BaseModel):
     role: ModemRole | None = None  # роль модема, если у занятия они есть
 
 
+class LabSeatOut(BaseModel):
+    """Место курсанта, которое можно занять с этого компьютера (РМ № 3)."""
+
+    position: int  # место модема в группе: его значение отправляется в /student/labs/seat
+    pc_number: int  # номер ПК, он же номер станции
+    title: str
+    web_url: str | None
+    role: ModemRole | None = None
+    is_current: bool  # на этом месте сидит этот компьютер
+    device_name: str | None = None  # какой компьютер занял место
+
+
+class LabComputerOut(BaseModel):
+    """Что делать именно на этом компьютере (РМ № 3, курсант со станциями)."""
+
+    # Нет номера и модема — компьютеров больше, чем станций; тогда есть message.
+    pc_number: int | None
+    modem_position: int | None
+    modem_title: str | None
+    web_url: str | None
+    message: str | None = None
+    seats: list[LabSeatOut]
+
+
+class LabSeatIn(BaseModel):
+    """Какое место занять с этого компьютера."""
+
+    position: int
+
+
 class LabTaskParam(BaseModel):
     name: str
     value: str
@@ -370,6 +408,8 @@ class LabCommandOut(BaseModel):
     # Процент самого студента — по проверкам его модемов.
     my_progress_percent: int = 0
     stage_title: str | None = None
+    # РМ № 3, курсант со станциями и известный компьютер; иначе None, и всё как раньше.
+    computer: LabComputerOut | None = None
 
 
 class LabGradeIn(BaseModel):

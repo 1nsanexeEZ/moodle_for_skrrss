@@ -17,6 +17,7 @@ from heimdall_server.uhp import parser
 from heimdall_server.uhp.html import UhpPageError
 from heimdall_server.uhp.models import (
     UhpConfig,
+    UhpHubStation,
     UhpLogEntry,
     UhpProfileConfig,
     UhpProfileSlot,
@@ -26,6 +27,8 @@ from heimdall_server.uhp.models import (
 from heimdall_server.uhp.pages import (
     CONFIG_PAGES,
     DEFAULT_TABS,
+    HUB_STATION_MODES,
+    HUB_STATIONS_PAGE,
     LOG_PAGE,
     MODE_TABS,
     OPTIONAL_TABS,
@@ -126,12 +129,21 @@ class UhpClient:
         pages = {name: await self._get(http, path) for name, path in STATUS_PAGES.items()}
         overview = parser.parse_overview(pages["overview"])
         self.variant = variant_by_key(overview.variant)
+        unit = parser.parse_unit_state(pages["unit"])
         return UhpStatus(
             overview=overview,
-            unit=parser.parse_unit_state(pages["unit"]),
+            unit=unit,
             demodulator=parser.parse_demodulator_status(pages["demodulator"]),
             modulator=parser.parse_modulator_status(pages["modulator"]),
+            hub_stations=await self._hub_stations(http, unit.mode),
         )
+
+    async def _hub_stations(self, http: httpx.AsyncClient, mode: str) -> list[UhpHubStation]:
+        """Станции глазами центра. Страница есть только у центра, у других режимов не открываем."""
+        if mode not in HUB_STATION_MODES:
+            return []
+        html = await self._get_optional(http, HUB_STATIONS_PAGE)
+        return parser.parse_hub_stations(html) if html is not None else []
 
     async def _profile(self, http: httpx.AsyncClient, number: int) -> UhpProfileConfig:
         """Basic, а за ней только вкладки, которые есть у профиля в его режиме."""
@@ -153,6 +165,9 @@ class UhpClient:
             tlc_html=optional.get("tlc"),
             acm_html=optional.get("acm"),
             variant=variant,
+            tdma_rf_html=optional.get("tdma_rf"),
+            tdma_protocol_html=optional.get("tdma_protocol"),
+            tdma_acm_html=optional.get("tdma_acm"),
         )
 
     async def _config(self, http: httpx.AsyncClient) -> UhpConfig:

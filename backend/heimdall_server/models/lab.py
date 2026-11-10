@@ -95,6 +95,9 @@ class LabPairModem(CreatedAtMixin, Base):
     role: Mapped[str | None] = mapped_column(String(20))
     # Номер сохранённой конфигурации на момент запуска: Save config после старта его увеличит.
     baseline_sequence: Mapped[int | None]
+    # РМ № 3: компьютер, за которым настраивают этот модем (services/lab_seats). None — ещё никто.
+    device_id: Mapped[str | None] = mapped_column(String(100))
+    device_name: Mapped[str | None] = mapped_column(String(100))
 
     pair: Mapped[LabPair] = relationship(back_populates="modems")
     modem: Mapped["LabModem | None"] = relationship()

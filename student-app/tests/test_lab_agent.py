@@ -1,4 +1,9 @@
+from PySide6.QtWidgets import QPushButton
+
+from app.labs.agent import ROLE_TITLES as AGENT_TITLES
 from app.labs.agent import LabAgent, describe_modem_task
+from app.ui.lab_task_card import ROLE_TITLES as CARD_TITLES
+from app.ui.lab_task_card import LabTaskCard
 
 MODEM_TASK = {
     "launch_id": 9,
@@ -236,3 +241,141 @@ def test_modem_task_names_dama_roles():
 
     assert "Ваш модем «Место 1 — A» (станция, DAMA station) — http://10.0.0.191." in text
     assert "Напарник: Петров Пётр, модем «Место 1 — B» (центр, DAMA hub)." in text
+
+
+STAR_COMMAND = {
+    "launch_id": 11,
+    "lab_title": "РМ № 3. Звезда",
+    "action": "configure_modem",
+    "next_poll_after_seconds": 10,
+    "progress_percent": 10,
+    "my_progress_percent": 10,
+    "modems": [
+        {
+            "title": "Центр",
+            "web_url": "http://10.215.17.31",
+            "student_name": "Петров Пётр",
+            "is_yours": False,
+            "role": "rm3_hub",
+        },
+        {
+            "title": "Стол 2",
+            "web_url": "http://10.215.17.32",
+            "student_name": "Иванов Иван",
+            "is_yours": True,
+            "role": "rm3_station1",
+        },
+        {
+            "title": "Стол 3",
+            "web_url": "http://10.215.17.33",
+            "student_name": "Иванов Иван",
+            "is_yours": True,
+            "role": "rm3_station2",
+        },
+    ],
+    "task": {
+        "goal": "Группа 1: звезда",
+        "sections": [{"title": "Модем «Стол 3»", "params": [], "steps": []}],
+    },
+    "computer": {
+        "pc_number": 2,
+        "modem_position": 3,
+        "modem_title": "Стол 3",
+        "web_url": "http://10.215.17.33",
+        "message": None,
+        "seats": [
+            {
+                "position": 2,
+                "pc_number": 1,
+                "title": "Стол 2",
+                "web_url": "http://10.215.17.32",
+                "role": "rm3_station1",
+                "is_current": False,
+                "device_name": "КЛАСС-1",
+            },
+            {
+                "position": 3,
+                "pc_number": 2,
+                "title": "Стол 3",
+                "web_url": "http://10.215.17.33",
+                "role": "rm3_station2",
+                "is_current": True,
+                "device_name": "КЛАСС-2",
+            },
+        ],
+    },
+}
+
+
+def _card_texts(card):
+    return [widget.text() for widget in card.findChildren(type(card.title)) if widget.text()]
+
+
+def test_status_names_only_this_computer():
+    text = describe_modem_task(STAR_COMMAND)
+    assert "Этот компьютер — ПК № 2" in text
+    assert "http://10.215.17.33" in text
+    assert "http://10.215.17.32" not in text
+
+
+def test_status_of_an_extra_computer_shows_the_message():
+    extra = {"pc_number": None, "web_url": None, "message": "Мест нет"}
+    computer = STAR_COMMAND["computer"] | extra
+    assert "Мест нет" in describe_modem_task(STAR_COMMAND | {"computer": computer})
+
+
+def test_card_shows_this_computer_and_offers_to_switch(qapp):
+    card = LabTaskCard()
+    picked = []
+    card.seat_selected.connect(picked.append)
+    card.show_task(STAR_COMMAND)
+
+    assert not card.computer_box.isHidden()
+    texts = _card_texts(card)
+    assert "Этот компьютер — ПК № 2. Настройте модем «Стол 3» (станция № 2)" in texts
+    assert any("http://10.215.17.33" in text for text in texts)
+    # Веб-интерфейс другой станции и «напарник» из самого себя не показываются.
+    assert not any('href="http://10.215.17.32"' in text for text in texts)
+    assert not any("Иванов" in text for text in texts)
+    assert any("Петров" in text for text in texts)
+
+    (button,) = card.computer_box.findChildren(QPushButton)
+    assert "ПК № 1" in button.text() and "КЛАСС-1" in button.text()
+    button.click()
+    assert picked == [2]
+
+
+def test_card_without_computer_is_as_before(qapp):
+    card = LabTaskCard()
+    card.show_task({key: value for key, value in STAR_COMMAND.items() if key != "computer"})
+    assert card.computer_box.isHidden()
+    assert any("Стол 2" in text for text in _card_texts(card))
+
+
+def test_role_titles_cover_rm3():
+    for titles in (AGENT_TITLES, CARD_TITLES):
+        assert titles["rm3_hub"] == "центр, MF hub"
+        assert titles["rm3_station3"] == "станция № 3, Star station"
+
+
+class StubSeatApi(StubModemTaskApi):
+    def __init__(self):
+        self.chosen = None
+
+    def select_lab_seat(self, position, callback):
+        self.chosen = position
+        callback(STAR_COMMAND, None)
+
+
+def test_agent_changes_seat_and_shows_the_new_task(qapp):
+    api = StubSeatApi()
+    agent = LabAgent(api, router=UnusedRouter())
+    tasks, statuses = [], []
+    agent.start()
+    agent.task_changed.connect(tasks.append)
+    agent.status_changed.connect(statuses.append)
+    agent.select_seat(3)
+    agent.stop()
+    assert api.chosen == 3
+    assert tasks == [STAR_COMMAND]
+    assert any("ПК № 2" in status for status in statuses)

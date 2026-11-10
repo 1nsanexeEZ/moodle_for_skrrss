@@ -11,7 +11,25 @@ ROLE_TITLES = {
     "rm2_inroute": "inroute, DAMA inroute",
     "rm2_station1": "станция № 1, DAMA station",
     "rm2_station2": "станция № 2, DAMA station",
+    "rm3_hub": "центр, MF hub",
+    "rm3_station1": "станция № 1, Star station",
+    "rm3_station2": "станция № 2, Star station",
+    "rm3_station3": "станция № 3, Star station",
 }
+
+
+def _describe_computer(command: dict, computer: dict) -> str:
+    """РМ № 3, курсант со станциями: только то, что делать на этом компьютере."""
+    parts = [f"Идёт практическое занятие «{command.get('lab_title', '')}»."]
+    if computer.get("pc_number"):
+        where = f"«{computer.get('modem_title', 'модем')}»"
+        if url := computer.get("web_url"):
+            where += f" — {url}"
+        parts.append(f"Этот компьютер — ПК № {computer['pc_number']}, модем {where}.")
+    elif message := computer.get("message"):
+        parts.append(str(message))
+    parts.append("Настраивайте модем по этому адресу, не по 192.168.222.222.")
+    return " ".join(parts)
 
 
 def describe_modem_task(command: dict) -> str:
@@ -20,6 +38,9 @@ def describe_modem_task(command: dict) -> str:
     Модемы опрашивает сервер, а студент работает в браузере. Адрес из справочника у каждого
     модема свой, а заводской 192.168.222.222 одинаковый у всех модемов на коммутаторе.
     """
+    computer = command.get("computer")
+    if isinstance(computer, dict):
+        return _describe_computer(command, computer)
     modems = [modem for modem in command.get("modems") or [] if isinstance(modem, dict)]
 
     def name(modem: dict) -> str:
@@ -91,6 +112,24 @@ class LabAgent(QObject):
         self._timer.stop()
         self._request_inflight = False
         self.status_changed.emit("Клиент практических занятий остановлен.")
+
+    def select_seat(self, position: int) -> None:
+        """Курсант выбрал другое место: этот компьютер берётся за другую станцию."""
+        if not self._running:
+            return
+        generation = self._generation
+        self.api.select_lab_seat(
+            position, lambda data, error: self._handle_seat(generation, data, error)
+        )
+
+    def _handle_seat(self, generation: int, data: object | None, error: str | None) -> None:
+        if generation != self._generation or not self._running:
+            return
+        if error:
+            self.status_changed.emit(f"Не удалось сменить компьютер: {error}")
+        elif isinstance(data, dict):
+            self.task_changed.emit(data)
+            self.status_changed.emit(describe_modem_task(data))
 
     def _poll(self) -> None:
         if not self._running or self._request_inflight:
