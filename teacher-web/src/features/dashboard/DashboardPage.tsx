@@ -4,9 +4,7 @@ import {
   CalendarRange,
   ClipboardList,
   FileSpreadsheet,
-  FlaskConical,
   GraduationCap,
-  MonitorPlay,
   Play,
   Plus,
   Star,
@@ -78,18 +76,8 @@ function StatCard({
 const ROADMAP: { icon: LucideIcon; title: string; text: string }[] = [
   {
     icon: ClipboardList,
-    title: "Тесты",
-    text: "Редактор с картинками, один или несколько ответов, оценка 2–5",
-  },
-  {
-    icon: MonitorPlay,
-    title: "Монитор теста",
-    text: "Кто пишет, кто сдал, кто пытался списать — в реальном времени",
-  },
-  {
-    icon: FlaskConical,
-    title: "Практические занятия",
-    text: "Студент вводит измеренную частоту или КСВ — система сразу проверяет с допуском",
+    title: "Картинки в тестах",
+    text: "Схемы и изображения в вопросах теста",
   },
   {
     icon: CalendarRange,

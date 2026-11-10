@@ -127,7 +127,8 @@ class Rm3Plan:
     station_subnets: tuple[int, ...]
 
 
-# Снят с настроенного рабочего места (tests/fixtures/rm3_*).
+# Снят с настроенного рабочего места (tests/fixtures/rm3_*). Отличие одно: на эталоне у станции № 3
+# сеть 192.168.4.0/24 и SVLAN 4, но они заняты планом № 1 РМ № 2, а занятия идут одновременно.
 REFERENCE_PLAN: Final = Rm3Plan(
     rx_lo_khz=10_000_000,
     tx_lo_khz=12_800_000,
@@ -156,7 +157,7 @@ REFERENCE_PLAN: Final = Rm3Plan(
     tdma_stations=10,
     tdma_acm_modcods=("QPSK 1/2", "QPSK 2/3", "QPSK 3/4", "QPSK 5/6"),
     hub_subnet=1,
-    station_subnets=(2, 3, 4),
+    station_subnets=(2, 3, 33),
 )
 
 
