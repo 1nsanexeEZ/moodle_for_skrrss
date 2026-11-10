@@ -59,8 +59,8 @@ async def test_demo_data_migration_seeds_once_and_rolls_back(
     assert status.json() == {"setup_required": False}
     async with app.state.sessionmaker() as db:
         assert sorted(await db.scalars(select(Group.name))) == ["332", "333"]
-        assert list(await db.scalars(select(Teacher.login))) == ["2026"]
-        teacher = await db.scalar(select(Teacher).where(Teacher.login == "2026"))
+        assert list(await db.scalars(select(Teacher.login))) == ["Vdovin"]
+        teacher = await db.scalar(select(Teacher).where(Teacher.login == "Vdovin"))
         assert teacher is not None and teacher.is_admin
         assert teacher.full_name == "Вдовин Александр Владимирович"
         roster = await db.scalars(
