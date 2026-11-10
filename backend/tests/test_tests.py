@@ -80,6 +80,22 @@ async def _create_published_test(teacher_client: AsyncClient) -> dict:
     return updated.json()
 
 
+async def test_create_publishes_and_draft_returns_to_draft(teacher_client: AsyncClient) -> None:
+    draft = await teacher_client.post("/api/tests", json=TEST_BODY)
+    assert draft.status_code == 201, draft.text
+    assert draft.json()["status"] == "draft"
+
+    created = await teacher_client.post("/api/tests", json={**TEST_BODY, "status": "published"})
+    assert created.status_code == 201, created.text
+    assert created.json()["status"] == "published"
+
+    back = await teacher_client.put(
+        f"/api/tests/{created.json()['id']}", json={**TEST_BODY, "status": "draft"}
+    )
+    assert back.status_code == 200, back.text
+    assert back.json()["status"] == "draft"
+
+
 async def test_test_validation_rejects_bad_questions(teacher_client: AsyncClient) -> None:
     bad = {**TEST_BODY, "questions": [{"type": "single", "text": "?", "options": []}]}
     response = await teacher_client.post("/api/tests", json=bad)

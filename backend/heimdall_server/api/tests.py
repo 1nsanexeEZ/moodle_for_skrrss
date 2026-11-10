@@ -22,6 +22,7 @@ from heimdall_server.schemas.tests import (
     AttemptBrief,
     QuestionIn,
     TestCreate,
+    TestCreateIn,
     TestImportedItem,
     TestListItem,
     TestOut,
@@ -131,8 +132,9 @@ async def list_tests(db: DbSession, discipline: Discipline | None = None) -> lis
 
 
 @router.post("", response_model=TestOut, status_code=status.HTTP_201_CREATED)
-async def create_test(body: TestCreate, db: DbSession) -> TestOut:
+async def create_test(body: TestCreateIn, db: DbSession) -> TestOut:
     test = _build_test(body)
+    test.status = body.status
     db.add(test)
     await db.commit()
     await db.refresh(test)

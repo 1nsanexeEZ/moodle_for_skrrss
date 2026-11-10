@@ -2541,8 +2541,11 @@ export interface components {
              */
             created_at: string;
         };
-        /** TestCreate */
-        TestCreate: {
+        /**
+         * TestCreateIn
+         * @description Создание теста из редактора. У загрузки из файла статуса нет: там всегда черновик.
+         */
+        TestCreateIn: {
             /** Title */
             title: string;
             /**
@@ -2580,6 +2583,12 @@ export interface components {
             lab_key?: ("uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic" | "rm2" | "rm3") | null;
             /** Questions */
             questions?: components["schemas"]["QuestionIn"][];
+            /**
+             * Status
+             * @default draft
+             * @enum {string}
+             */
+            status: "draft" | "published";
         };
         /** TestImportedItem */
         TestImportedItem: {
@@ -4650,7 +4659,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["TestCreate"];
+                "application/json": components["schemas"]["TestCreateIn"];
             };
         };
         responses: {
