@@ -787,7 +787,7 @@ async def test_catalog_offers_roles_without_plans(teacher_client: AsyncClient, a
     assert rm3["team_size"] == 4 and rm3["topology"] == "star"
     assert rm3["frequency_plans"] == [] and rm3["rm2_plans"] == []
     # У РМ № 2 всё как было.
-    assert [plan["number"] for plan in catalog["rm2"]["rm2_plans"]] == [1, 2, 3]
+    assert [plan["number"] for plan in catalog["rm2"]["rm2_plans"]] == [1, 2, 3, 4, 5, 6]
 
 
 async def test_launch_shows_group_and_seating_rejected(
