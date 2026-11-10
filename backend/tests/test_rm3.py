@@ -25,6 +25,8 @@ from heimdall_server.services.modem_checks import (
     member_percent,
 )
 from heimdall_server.services.modem_poller import ModemPoller
+from heimdall_server.services.r448tn_progress import PLAN_SUBNETS as RM1_SUBNETS
+from heimdall_server.services.rm2_progress import PLAN_SUBNETS as RM2_SUBNETS
 from heimdall_server.services.rm3_progress import (
     CN_ON_HUB_MAX_DB,
     CN_ON_HUB_MIN_DB,
@@ -71,7 +73,15 @@ def _page(folder: str, request: httpx.Request) -> httpx.Response:
     path = FIXTURES / folder / f"{name}.html"
     if not path.is_file():
         return httpx.Response(404)
-    return httpx.Response(200, text=path.read_text("utf-8"))
+    text = path.read_text("utf-8")
+    if name == "cc4":
+        # На снятом эталоне у станции № 3 сеть и SVLAN 4, в задании их заменяют 33.
+        text = (
+            text.replace("192.168.4.", "192.168.33.")
+            .replace("Svlan-4", "Svlan-33")
+            .replace("<TD>*<TD>4<TD>", "<TD>*<TD>33<TD>")
+        )
+    return httpx.Response(200, text=text)
 
 
 def _modem(folder: str, requested: list[str] | None = None) -> httpx.MockTransport:
@@ -569,11 +579,11 @@ async def test_routing_breakages(ready: dict[str, ModemView]):
     routes = [
         route.model_copy(update={"svlan": 9}) if route.network.startswith("192.168.3.0") else route
         for route in hub.config.routes
-        if route.network != "Svlan-4"
+        if route.network != "Svlan-33"
     ]
     view = _view(hub.title, hub.status, hub.config.model_copy(update={"routes": routes}))
     bad = failed(evaluate_rm3({**ready, HUB_KEY: view}))
-    assert set(bad) == {f"txmap2_{HUB_KEY}", f"svlanrx4_{HUB_KEY}"}
+    assert set(bad) == {f"txmap2_{HUB_KEY}", f"svlanrx33_{HUB_KEY}"}
     assert "SVLAN 1" in (bad[f"txmap2_{HUB_KEY}"] or "")
 
 
@@ -648,11 +658,11 @@ def test_hub_task_has_every_value():
         "ACM enable",
         "Ссылка «Add IPv4 address»: 192.168.1.1",
         "сеть 192.168.2.0, маска 24, SVLAN 1",
-        "сеть 192.168.4.0, маска 24, SVLAN 1",
+        "сеть 192.168.33.0, маска 24, SVLAN 1",
         "Ссылка «Add SVLAN RX»: SVLAN 3",
         "Адрес 10.215.17.31 в таблице не удаляйте",
         "IP 192.168.1.2, маска 255.255.255.0, шлюз 192.168.1.1",
-        "ping 192.168.2.2, ping 192.168.3.2, ping 192.168.4.2",
+        "ping 192.168.2.2, ping 192.168.3.2, ping 192.168.33.2",
     ):
         assert value in text, value
     assert "управляющий адрес" not in text.lower()
@@ -663,7 +673,7 @@ def test_hub_task_has_every_value():
 @pytest.mark.parametrize(("key", "number"), [(ST1, 1), (ST2, 2), (ST3, 3)])
 def test_station_task_has_its_own_values(key: str, number: int):
     text = _task_text(key)
-    subnet = number + 1
+    subnet = REFERENCE_PLAN.station_subnets[number - 1]
     assert f"станция № {number}" in text and "Star station" in text
     for value in (
         "Frequency (kHz): впишите 11350000",
@@ -685,9 +695,18 @@ def test_station_task_has_its_own_values(key: str, number: int):
 
 def test_values_come_from_one_plan():
     values = role_values(STATIONS[2], REFERENCE_PLAN)
-    assert (values.ip_address, values.svlan_rx) == ("192.168.4.1", (1,))
-    assert values.tx_maps == (("192.168.1.0", 4),)
-    assert role_values(HUB, REFERENCE_PLAN).svlan_rx == (2, 3, 4)
+    assert (values.ip_address, values.svlan_rx) == ("192.168.33.1", (1,))
+    assert values.tx_maps == (("192.168.1.0", 33),)
+    assert role_values(HUB, REFERENCE_PLAN).svlan_rx == (2, 3, 33)
+
+
+def test_networks_differ_from_other_workplaces():
+    """Занятия идут одновременно: сети и SVLAN всех планов всех РМ разные."""
+    rm3 = [REFERENCE_PLAN.hub_subnet, *REFERENCE_PLAN.station_subnets]
+    rm2 = [net for plan in RM2_SUBNETS for net in plan]
+    rm1 = [net for plan in RM1_SUBNETS for net in plan]
+    everything = [*rm1, *rm2, *rm3]
+    assert len(set(everything)) == len(everything)
 
 
 def test_task_of_a_wrong_size_group_is_none():
