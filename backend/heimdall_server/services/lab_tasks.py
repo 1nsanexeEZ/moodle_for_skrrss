@@ -446,8 +446,8 @@ def _r448tn_section(
                 f"Ссылка «Add TX map»: сеть {station.tx_map_network}, маска {prefix}, "
                 f"SVLAN {station.tx_map_svlan}. {APPLY}",
                 f"Ссылка «Add SVLAN RX»: SVLAN {station.svlan_rx}. {APPLY}",
-                f"Адрес {station.server_address} (10.0.0.x) не удаляйте: по нему сервер "
-                "опрашивает модем.",
+                f"Адрес {modem.address or station.server_address} в таблице не удаляйте: по "
+                "нему сервер опрашивает модем и открывается его веб-интерфейс.",
             ),
             _step(
                 "Адрес ПК курсанта",
@@ -544,7 +544,8 @@ def _rm2_routing_step(values: rm2.RoleValues) -> str:
             for network, svlan in values.tx_maps
         ),
         f"Ссылка «Add SVLAN RX»: SVLAN {values.svlan_rx}. {APPLY}",
-        f"Адрес из {rm2.MANAGEMENT_SUBNET} не удаляйте: это управляющий адрес модема.",
+        f"Адрес из {rm2.MANAGEMENT_SUBNET} не удаляйте: это управляющий адрес модема, по нему "
+        "сервер опрашивает модем и открывается его веб-интерфейс.",
     )
 
 
@@ -562,7 +563,7 @@ def _rm2_section(
         LabTaskParam(name="Профиль", value=f"{RM2_PROFILE}, {role.mode}"),
         LabTaskParam(
             name="Управляющий адрес",
-            value=f"из {rm2.MANAGEMENT_SUBNET}, стоит по умолчанию — не удаляйте",
+            value=f"из {rm2.MANAGEMENT_SUBNET}, уже стоит на модеме — не удаляйте",
         ),
         LabTaskParam(name="Rx1 LO", value=f"{fmt_khz(r448tn.RX_LO_KHZ)}, SpInv отмечен"),
         LabTaskParam(name="Carrier search bw", value=f"{r448tn.SEARCH_BW_KHZ} кГц"),
@@ -786,7 +787,7 @@ def _rm3_routing_step(values: rm3.RoleValues, modem: TaskModem) -> str:
             for network, svlan in values.tx_maps
         ),
         *(f"Ссылка «Add SVLAN RX»: SVLAN {svlan}. {APPLY}" for svlan in values.svlan_rx),
-        f"Адрес {modem.address or '10.215.17.x'} в таблице не удаляйте: по нему сервер опрашивает "
+        f"Адрес {modem.address or '10.10.10.x'} в таблице не удаляйте: по нему сервер опрашивает "
         "модем и открывается его веб-интерфейс.",
     )
 

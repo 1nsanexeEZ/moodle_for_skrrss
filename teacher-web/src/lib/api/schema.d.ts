@@ -938,6 +938,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/labs/modem-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Classroom Modem Groups
+         * @description Модемы справочника, собранные по рабочим местам аудитории в пары или группы занятия: id
+         *     модемов каждой группы по местам ролей. Модемы точка-точка (РМ № 1) — только парами.
+         */
+        get: operations["classroom_modem_groups_api_labs_modem_groups_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/labs/modem-layout": {
         parameters: {
             query?: never;
@@ -5355,6 +5376,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LabLaunchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    classroom_modem_groups_api_labs_modem_groups_get: {
+        parameters: {
+            query: {
+                lab_key: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": number[][];
                 };
             };
             /** @description Validation Error */

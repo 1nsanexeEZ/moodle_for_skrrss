@@ -47,6 +47,7 @@ import { cn } from "@/lib/utils"
 
 import {
   groupStudentsQuery,
+  modemGroupsQuery,
   modemLayoutQuery,
   useLabCatalog,
   useLabGroupStudents,
@@ -91,6 +92,7 @@ import {
   fromLayout,
   groupSize,
   link,
+  linkGroups,
   linkInOrder,
   linkOf,
   modemsOf,
@@ -435,6 +437,20 @@ export function ModemLabSetupPage() {
     }
   }
 
+  /**
+   * Модемы по рабочим местам аудитории: РМ № 1 — парами, РМ № 2 и № 3 — группами по 4, роли по
+   * названиям модемов. Если сервер не ответил — по порядку справочника.
+   */
+  async function linkByWorkplaces() {
+    try {
+      if (!labKey) throw new Error("нет занятия")
+      const groups = await queryClient.fetchQuery(modemGroupsQuery(labKey))
+      setWiring((current) => linkGroups(current, groups, modemIds))
+    } catch {
+      setWiring((current) => linkInOrder(current, modemIds, size))
+    }
+  }
+
   const pairLabels = useMemo(() => {
     const labels = new Map<number, string>()
     wiring.links.forEach((group, index) => {
@@ -708,11 +724,7 @@ export function ModemLabSetupPage() {
                 <History />
                 Как в прошлый раз
               </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setWiring((current) => linkInOrder(current, modemIds, size))}
-              >
+              <Button variant="outline" size="sm" onClick={() => void linkByWorkplaces()}>
                 <Link2 />
                 {isGroup ? `Модемы группами по ${size}` : "Модемы попарно"}
               </Button>

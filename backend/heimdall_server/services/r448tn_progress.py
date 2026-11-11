@@ -65,7 +65,9 @@ class StationPlan:
     tx_map_svlan: int  # свой SVLAN: в него уходят данные корреспонденту
     svlan_rx: int  # SVLAN корреспондента
     pc_address: str  # ПК курсанта, /24; шлюз — адрес модема
-    server_address: str  # адрес модема по умолчанию: по нему сервер опрашивает модем
+    # Адрес модема станции в управляющей сети аудитории: по нему сервер опрашивает модем. Станция
+    # № 1 — левый модем РМ № 1, № 2 — правый (миграция 0029).
+    server_address: str
 
 
 STATIONS: Final[dict[int, StationPlan]] = {
@@ -78,7 +80,7 @@ STATIONS: Final[dict[int, StationPlan]] = {
         tx_map_svlan=29,
         svlan_rx=34,
         pc_address="192.168.29.229",
-        server_address="10.0.0.191",
+        server_address="10.10.10.101",
     ),
     2: StationPlan(
         number=2,
@@ -89,7 +91,7 @@ STATIONS: Final[dict[int, StationPlan]] = {
         tx_map_svlan=34,
         svlan_rx=29,
         pc_address="192.168.34.234",
-        server_address="10.0.0.188",
+        server_address="10.10.10.102",
     ),
 }
 

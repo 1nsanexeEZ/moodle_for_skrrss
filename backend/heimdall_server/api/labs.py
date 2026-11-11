@@ -58,6 +58,7 @@ from heimdall_server.services.lab_stages import (
     is_fresh,
     pair_stage,
 )
+from heimdall_server.services.modem_groups import ModemEntry, suggest_groups
 from heimdall_server.services.modem_poller import modem_base_url, modem_state
 from heimdall_server.services.r448tn_progress import (
     FREQUENCY_PLANS,
@@ -622,6 +623,22 @@ async def start_lab(body: LabLaunchCreate, db: DbSession, settings: AppSettings)
     await db.flush()
     await db.commit()
     return await _load_launch(db, launch.id, settings)
+
+
+@router.get("/modem-groups", response_model=list[list[int]])
+async def classroom_modem_groups(lab_key: str, db: DbSession) -> list[list[int]]:
+    """Модемы справочника, собранные по рабочим местам аудитории в пары или группы занятия: id
+    модемов каждой группы по местам ролей. Модемы точка-точка (РМ № 1) — только парами."""
+    lab = LABS_BY_KEY.get(lab_key)
+    if lab is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Практическое занятие не найдено")
+    modems = await db.execute(select(LabModem.id, LabModem.title).order_by(LabModem.id))
+    rule = MODEM_ROLES.get(lab.topology or "")
+    return suggest_groups(
+        [ModemEntry(id=modem_id, title=title) for modem_id, title in modems],
+        lab.team_size,
+        rule[0] if rule else [],
+    )
 
 
 @router.get("/modem-layout", response_model=LabModemLayoutOut)
