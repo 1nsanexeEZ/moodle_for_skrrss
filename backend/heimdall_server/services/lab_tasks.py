@@ -21,8 +21,9 @@
 № 1 снят с настроенного рабочего места (services/rm2_progress). Названия полей — как на UHP-20X 3.5
 (tests/fixtures/rm2_*).
 
-У РМ № 3 значения — эталонный план (services/rm3_progress), названия полей — как на CEL-20X 3.8.1.40
-(tests/fixtures/rm3_*). Курсант со станциями видит разделы только модема своего компьютера.
+У РМ № 3 значения тоже берутся из задания группы: пул из 6 планов, значения правит преподаватель,
+план № 1 снят с настроенного рабочего места (services/rm3_progress). Названия полей — как на CEL-20X
+3.8.1.40 (tests/fixtures/rm3_*). Курсант со станциями видит разделы только модема своего компьютера.
 """
 
 from collections.abc import Mapping, Sequence
@@ -937,7 +938,7 @@ def _rm3_section(modem: TaskModem, role: rm3.Rm3Role, plan: rm3.Rm3Plan) -> LabT
     )
 
 
-def _rm3_task(position: int, modems: Sequence[TaskModem]) -> LabTaskOut:
+def _rm3_task(position: int, modems: Sequence[TaskModem], plan: rm3.Rm3Plan) -> LabTaskOut:
     roles = rm3.roles_of([modem.role for modem in modems])
     return LabTaskOut(
         goal=(
@@ -949,7 +950,7 @@ def _rm3_task(position: int, modems: Sequence[TaskModem]) -> LabTaskOut:
             + ". Сначала настраивается центр. Делайте шаги по порядку, после каждого — Apply."
         ),
         sections=[
-            _rm3_section(modem, role, rm3.REFERENCE_PLAN)
+            _rm3_section(modem, role, plan)
             for modem, role in zip(modems, roles, strict=True)
             if modem.is_yours
         ],
@@ -962,7 +963,7 @@ def build_task(
     modems: Sequence[TaskModem],
     link: Link,
     frequency_plan: int | None = None,
-    assignment: r448tn.PairAssignment | rm2.Rm2Assignment | None = None,
+    assignment: r448tn.PairAssignment | rm2.Rm2Assignment | rm3.Rm3Assignment | None = None,
 ) -> LabTaskOut | None:
     """Задание для студента: разделы только по его модемам. `modems` — модемы пары по порядку."""
     if topology not in ("scpc", "dama", "r448tn", rm2.TOPOLOGY, rm3.TOPOLOGY):
@@ -970,7 +971,9 @@ def build_task(
     if len(modems) != modems_in_group(topology):
         return None
     if topology == rm3.TOPOLOGY:
-        return _rm3_task(position, modems)
+        assert assignment is None or isinstance(assignment, rm3.Rm3Assignment)
+        assigned = assignment or rm3.pool_assignment(frequency_plan or 1)
+        return _rm3_task(position, modems, rm3.assigned_plan(assigned))
     if topology == rm2.TOPOLOGY:
         assert assignment is None or isinstance(assignment, rm2.Rm2Assignment)
         return _rm2_task(position, modems, assignment or rm2.pool_assignment(frequency_plan or 1))
