@@ -33,7 +33,7 @@ QProgressBar::chunk { background: #138d85; border-radius: 4px; }
 
 COMPUTER_STYLE = """
 QFrame#labComputer { background: #e7f4f2; border-radius: 8px; }
-QLabel#labComputerTitle { color: #20324b; font-size: 18px; font-weight: 800; }
+QLabel#labComputerTitle { color: #20324b; font-size: 18px; font-weight: 700; }
 """
 
 

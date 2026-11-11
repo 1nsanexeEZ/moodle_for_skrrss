@@ -1,7 +1,7 @@
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QFormLayout,
     QFrame,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -14,16 +14,39 @@ from app.config import DEFAULT_SERVER_PORT
 from app.ui.styles import APP_STYLES
 
 
+def _form_grid(rows: list[tuple[str, QWidget]]) -> tuple[QGridLayout, list[QLabel]]:
+    """Подписи слева, поля справа; подпись по центру поля по вертикали.
+
+    QFormLayout прижимает подпись к верху строки, и рядом с полем высотой 44 px она «съезжала»
+    вверх; в сетке выравнивание по центру ячейки работает при любом шрифте и масштабе.
+    """
+    grid = QGridLayout()
+    grid.setHorizontalSpacing(14)
+    grid.setVerticalSpacing(8)
+    grid.setColumnStretch(1, 1)
+    labels = []
+    for row, (text, field) in enumerate(rows):
+        label = QLabel(text)
+        grid.addWidget(label, row, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        grid.addWidget(field, row, 1)
+        labels.append(label)
+    return grid, labels
+
+
 class LoginScreen(QWidget):
     def __init__(self, app_window):
         super().__init__()
         self.app_window = app_window
         self.setStyleSheet(APP_STYLES)
         self.setObjectName("loginRoot")
+        # Без этого корень экрана не рисует фон из стилей, и под ним видна палитра ОС.
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
 
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(42, 30, 42, 32)
-        outer.setSpacing(18)
+        # Плотнее, чем остальные экраны: форма входа целиком влезает в окно при масштабе 125 %
+        # на Full HD (около 800 логических пикселей по высоте) без полосы прокрутки.
+        outer.setContentsMargins(42, 24, 42, 24)
+        outer.setSpacing(14)
 
         brand_row = QHBoxLayout()
         self.brand_icon = QLabel()
@@ -42,33 +65,32 @@ class LoginScreen(QWidget):
         hero_layout.setContentsMargins(25, 20, 25, 20)
         hero_layout.setSpacing(7)
         hero_layout.addWidget(QLabel("Готов к занятию?", objectName="heroTitle"))
-        hero_layout.addWidget(
-            QLabel(
-                "Подключитесь к серверу преподавателя, затем войдите по своему коду доступа.",
-                objectName="heroSubtitle",
-            )
+        hero_subtitle = QLabel(
+            "Подключитесь к серверу преподавателя, затем войдите по своему коду доступа.",
+            objectName="heroSubtitle",
         )
+        hero_subtitle.setWordWrap(True)
+        hero_layout.addWidget(hero_subtitle)
         outer.addWidget(hero)
 
         card = QFrame(objectName="formCard")
         card_layout = QVBoxLayout(card)
-        card_layout.setContentsMargins(24, 20, 24, 22)
-        card_layout.setSpacing(14)
+        card_layout.setContentsMargins(24, 18, 24, 18)
+        card_layout.setSpacing(12)
         card_layout.addWidget(QLabel("Подключение к серверу", objectName="sectionTitle"))
-        card_layout.addWidget(
-            QLabel("Введите IP-адрес и порт, указанные преподавателем.", objectName="subtitle")
+        connection_hint = QLabel(
+            "Введите IP-адрес и порт, указанные преподавателем.", objectName="subtitle"
         )
+        connection_hint.setWordWrap(True)
+        card_layout.addWidget(connection_hint)
 
-        address_form = QFormLayout()
-        address_form.setHorizontalSpacing(14)
-        address_form.setVerticalSpacing(10)
-        address_form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
         self.host_edit = QLineEdit()
         self.host_edit.setPlaceholderText("Например, 192.168.1.15")
         self.port_edit = QLineEdit(str(DEFAULT_SERVER_PORT))
         self.port_edit.setPlaceholderText(str(DEFAULT_SERVER_PORT))
-        address_form.addRow("IP-адрес сервера", self.host_edit)
-        address_form.addRow("Порт", self.port_edit)
+        address_form, address_labels = _form_grid(
+            [("IP-адрес сервера", self.host_edit), ("Порт", self.port_edit)]
+        )
         card_layout.addLayout(address_form)
 
         self.connect_button = QPushButton("Подключиться")
@@ -84,17 +106,13 @@ class LoginScreen(QWidget):
 
         self.student_form = QWidget()
         student_layout = QVBoxLayout(self.student_form)
-        student_layout.setContentsMargins(0, 8, 0, 0)
+        student_layout.setContentsMargins(0, 4, 0, 0)
         student_layout.setSpacing(12)
         student_layout.addWidget(QFrame(objectName="divider"))
         student_layout.addWidget(QLabel("Вход студента", objectName="sectionTitle"))
         student_layout.addWidget(
             QLabel("Данные для входа выдаёт преподаватель.", objectName="subtitle")
         )
-        form = QFormLayout()
-        form.setHorizontalSpacing(14)
-        form.setVerticalSpacing(10)
-        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
         self.group_edit = QLineEdit()
         self.group_edit.setPlaceholderText("Например, 333")
         self.name_edit = QLineEdit()
@@ -103,16 +121,20 @@ class LoginScreen(QWidget):
         self.code_edit.setPlaceholderText("Код из 4 символов")
         self.code_edit.setMaxLength(20)
         self.code_edit.setEchoMode(QLineEdit.EchoMode.Password)
-        form.addRow("Группа", self.group_edit)
-        form.addRow("ФИО", self.name_edit)
-        form.addRow("Код доступа", self.code_edit)
+        form, student_labels = _form_grid(
+            [("Группа", self.group_edit), ("ФИО", self.name_edit), ("Код доступа", self.code_edit)]
+        )
+        # Поля обеих форм начинаются с одной вертикали, какой бы ни была ширина подписей.
+        label_width = max(label.sizeHint().width() for label in address_labels + student_labels)
+        for grid in (address_form, form):
+            grid.setColumnMinimumWidth(0, label_width)
         student_layout.addLayout(form)
 
         action_row = QHBoxLayout()
         self.server_badge = QLabel()
         self.server_badge.setObjectName("fieldHint")
-        action_row.addWidget(self.server_badge)
-        action_row.addStretch()
+        self.server_badge.setWordWrap(True)
+        action_row.addWidget(self.server_badge, 1)
         self.change_server_button = QPushButton("Изменить сервер")
         self.change_server_button.setObjectName("linkButton")
         self.change_server_button.clicked.connect(self.reset_server)

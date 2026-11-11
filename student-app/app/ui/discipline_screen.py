@@ -27,6 +27,7 @@ class DisciplineScreen(QWidget):
         super().__init__()
         self.setStyleSheet(APP_STYLES)
         self.setObjectName("disciplineRoot")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self._material_buttons: list[QPushButton] = []
         self._material_busy = False
 
@@ -41,14 +42,13 @@ class DisciplineScreen(QWidget):
         heading = QVBoxLayout()
         heading.setSpacing(1)
         heading.addWidget(QLabel("Выбор дисциплины", objectName="pageTitle"))
-        heading.addWidget(
-            QLabel(
-                "Тесты и практические занятия будут относиться к выбранной дисциплине",
-                objectName="subtitle",
-            )
+        heading_hint = QLabel(
+            "Тесты и практические занятия будут относиться к выбранной дисциплине",
+            objectName="subtitle",
         )
-        header.addLayout(heading)
-        header.addStretch()
+        heading_hint.setWordWrap(True)
+        heading.addWidget(heading_hint)
+        header.addLayout(heading, 1)
         self.logout_button = QPushButton("Выйти")
         self.logout_button.setObjectName("secondary")
         self.logout_button.clicked.connect(self.logout_requested.emit)
@@ -63,7 +63,9 @@ class DisciplineScreen(QWidget):
             details = QVBoxLayout()
             details.setSpacing(3)
             details.addWidget(QLabel(DISCIPLINE_TITLES[discipline], objectName="sectionTitle"))
-            details.addWidget(QLabel(DISCIPLINE_HINTS[discipline], objectName="subtitle"))
+            hint = QLabel(DISCIPLINE_HINTS[discipline], objectName="subtitle")
+            hint.setWordWrap(True)
+            details.addWidget(hint)
             row.addLayout(details, 1)
             button = QPushButton("Выбрать")
             button.clicked.connect(
@@ -96,6 +98,7 @@ class DisciplineScreen(QWidget):
         self.set_materials([])
 
         self.status_label = QLabel("Готово", objectName="subtitle")
+        self.status_label.setWordWrap(True)
         outer.addWidget(self.status_label)
 
     def set_icon(self, pixmap) -> None:
