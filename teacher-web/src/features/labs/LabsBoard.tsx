@@ -63,7 +63,7 @@ export function LabsBoard() {
           Обновляется автоматически каждые 2 секунды
         </span>
       </div>
-      <div className={cn("grid gap-4", data.launches.length > 1 && "2xl:grid-cols-2")}>
+      <div className="grid gap-4">
         {data.launches.map((launch) => (
           <LaunchCard key={launch.id} launch={launch} now={data.now} />
         ))}
@@ -182,7 +182,7 @@ function PairRow({ pair, launch, title }: { pair: BoardPair; launch: BoardLaunch
   const withModems = launch.setup === "modems"
   const done = !!pair.completed_at || pair.status === "completed"
   return (
-    <li className="grid gap-x-5 gap-y-2 px-5 py-3 sm:grid-cols-[7.5rem_minmax(0,1fr)_auto] sm:items-center">
+    <li className="grid gap-x-5 gap-y-2 px-5 py-3 sm:grid-cols-[6rem_minmax(0,1fr)_auto] sm:items-center">
       <div className="flex items-center gap-2 sm:block">
         <div className="font-semibold">{title}</div>
         {pair.frequency_plan != null && (
