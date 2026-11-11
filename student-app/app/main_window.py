@@ -3,7 +3,7 @@ from urllib.parse import urlsplit
 
 from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFrame, QScrollArea, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget
 
 from app.api_client import ApiClient
 from app.config import DEFAULT_SERVER_PORT
@@ -20,6 +20,14 @@ from app.ui.exam_screen import ExamScreen
 from app.ui.login_screen import LoginScreen
 from app.ui.radio_screen import RadioScreen
 from app.ui.resources import app_icon, app_pixmap
+from app.ui.styles import SCROLLBAR_STYLES
+
+# Размеры окна в логических пикселях: Qt сам умножает их на масштаб Windows.
+PREFERRED_SIZE = (760, 780)
+MINIMUM_SIZE = (560, 480)
+SCREEN_MARGIN = 24
+# Заголовок окна Windows не входит в resize(): оставляем под него место.
+TITLE_BAR_RESERVE = 40
 
 
 class HeimdallStudentWindow(QWidget):
@@ -37,10 +45,9 @@ class HeimdallStudentWindow(QWidget):
 
         self.setWindowTitle("Heimdall — студент")
         self.setWindowIcon(app_icon())
-        self.setMinimumSize(620, 660)
-        self.resize(760, 780)
+        self.setMinimumSize(*MINIMUM_SIZE)
 
-        self.stack = QStackedWidget(self)
+        self.stack = QStackedWidget()
         self.login_screen = LoginScreen(self)
         self.discipline_screen = DisciplineScreen()
         self.dashboard_screen = DashboardScreen()
@@ -76,10 +83,45 @@ class HeimdallStudentWindow(QWidget):
         self.dashboard_refresh_timer.setInterval(15_000)
         self.dashboard_refresh_timer.timeout.connect(self.refresh_dashboard)
 
+        # Если экран не вмещает содержимое (ноутбук 1366×768, масштаб 150 % на Full HD), окно
+        # прокручивается, а не сжимает поля и кнопки друг на друга.
+        self.scroll = QScrollArea()
+        self.scroll.setStyleSheet(SCROLLBAR_STYLES)
+        self.scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setWidget(self.stack)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self.stack)
+        layout.addWidget(self.scroll)
+        self.stack.currentChanged.connect(self._fit_stack_to_current)
         self.stack.setCurrentWidget(self.login_screen)
+        self._fit_stack_to_current()
+        self._fit_to_screen()
+
+    def _fit_stack_to_current(self, _index: int = -1) -> None:
+        """Минимальный размер окна — по открытому экрану, а не по самому большому из всех."""
+        current = self.stack.currentWidget()
+        for index in range(self.stack.count()):
+            page = self.stack.widget(index)
+            policy = QSizePolicy.Policy.Preferred if page is current else QSizePolicy.Policy.Ignored
+            page.setSizePolicy(policy, policy)
+
+    def _fit_to_screen(self) -> None:
+        """Окно не больше свободной части экрана: заголовок и кнопки не уходят за край."""
+        screen = self.screen()
+        if screen is None:
+            self.resize(*PREFERRED_SIZE)
+            return
+        available = screen.availableGeometry()
+        width = min(PREFERRED_SIZE[0], available.width() - SCREEN_MARGIN)
+        height = min(PREFERRED_SIZE[1], available.height() - SCREEN_MARGIN - TITLE_BAR_RESERVE)
+        width = max(width, MINIMUM_SIZE[0])
+        height = max(height, MINIMUM_SIZE[1])
+        self.resize(width, height)
+        self.move(
+            available.x() + max(0, (available.width() - width) // 2),
+            available.y() + max(0, (available.height() - height - TITLE_BAR_RESERVE) // 2),
+        )
 
     def _connect_api(self, base_url: str) -> None:
         self._request_generation += 1

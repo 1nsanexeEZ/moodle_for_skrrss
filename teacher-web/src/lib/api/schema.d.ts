@@ -938,6 +938,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/labs/modem-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Classroom Modem Groups
+         * @description Модемы справочника, собранные по рабочим местам аудитории в пары или группы занятия: id
+         *     модемов каждой группы по местам ролей. Модемы точка-точка (РМ № 1) — только парами.
+         */
+        get: operations["classroom_modem_groups_api_labs_modem_groups_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/labs/modem-layout": {
         parameters: {
             query?: never;
@@ -1010,6 +1031,28 @@ export interface paths {
          * @description Записать оценки участникам запуска в журнал. Повторно — заменить прежние.
          */
         post: operations["grade_launch_api_labs_launches__launch_id__grades_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/labs/board": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Labs Board
+         * @description Все идущие практические занятия: группы, кто за каким модемом, процент и этап каждой пары.
+         *
+         *     Без `discipline` — занятия всех дисциплин: преподаватель видит всё, что идёт в аудитории.
+         */
+        get: operations["labs_board_api_labs_board_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1469,6 +1512,146 @@ export interface components {
             /** Ip Address */
             ip_address: string;
         };
+        /** LabBoardLaunchOut */
+        LabBoardLaunchOut: {
+            /** Id */
+            id: number;
+            /**
+             * Lab Key
+             * @enum {string}
+             */
+            lab_key: "uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic" | "rm2" | "rm3";
+            /** Lab Title */
+            lab_title: string;
+            /**
+             * Discipline
+             * @enum {string}
+             */
+            discipline: "skrrss" | "skrs";
+            /** Group Name */
+            group_name: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Setup
+             * @enum {string}
+             */
+            setup: "students" | "modems";
+            /** Pairs */
+            pairs: components["schemas"]["LabBoardPairOut"][];
+        };
+        /** LabBoardMemberOut */
+        LabBoardMemberOut: {
+            /** Student Id */
+            student_id: number;
+            /** Short Name */
+            short_name: string;
+            /** Is Online */
+            is_online: boolean;
+            /**
+             * Progress Percent
+             * @default 0
+             */
+            progress_percent: number;
+        };
+        /** LabBoardModemOut */
+        LabBoardModemOut: {
+            /** Position */
+            position: number;
+            /** Title */
+            title: string;
+            /** Role */
+            role?: ("hub" | "station" | "station1" | "station2" | "rm2_hub" | "rm2_inroute" | "rm2_station1" | "rm2_station2" | "rm3_hub" | "rm3_station1" | "rm3_station2" | "rm3_station3") | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "unknown" | "online" | "offline" | "wrong_device";
+            /** Student Name */
+            student_name: string | null;
+            /** Device Name */
+            device_name?: string | null;
+            /** Error */
+            error?: string | null;
+        };
+        /** LabBoardOut */
+        LabBoardOut: {
+            /**
+             * Now
+             * Format: date-time
+             */
+            now: string;
+            /** Launches */
+            launches: components["schemas"]["LabBoardLaunchOut"][];
+        };
+        /** LabBoardPairOut */
+        LabBoardPairOut: {
+            /** Id */
+            id: number;
+            /** Position */
+            position: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "waiting" | "monitoring" | "completed";
+            /** Stage */
+            stage: string;
+            /** Stage Title */
+            stage_title?: string | null;
+            /**
+             * Stages
+             * @default []
+             */
+            stages: components["schemas"]["LabBoardStageOut"][];
+            /**
+             * Percent
+             * @default 0
+             */
+            percent: number;
+            /**
+             * Best Percent
+             * @default 0
+             */
+            best_percent: number;
+            /**
+             * Start Percent
+             * @default 0
+             */
+            start_percent: number;
+            /** Completed At */
+            completed_at?: string | null;
+            /** Link State */
+            link_state?: ("task" | "off_task" | "carrier") | null;
+            /**
+             * Jammed
+             * @default false
+             */
+            jammed: boolean;
+            /** Frequency Plan */
+            frequency_plan?: number | null;
+            /** Members */
+            members: components["schemas"]["LabBoardMemberOut"][];
+            /**
+             * Modems
+             * @default []
+             */
+            modems: components["schemas"]["LabBoardModemOut"][];
+        };
+        /** LabBoardStageOut */
+        LabBoardStageOut: {
+            /** Key */
+            key: string;
+            /** Title */
+            title: string;
+            /** Passed */
+            passed: number;
+            /** Total */
+            total: number;
+        };
         /** LabCatalogEntryOut */
         LabCatalogEntryOut: {
             /**
@@ -1513,6 +1696,8 @@ export interface components {
             frequency_plans: components["schemas"]["FrequencyPlanOut"][];
             /** Rm2 Plans */
             rm2_plans: components["schemas"]["Rm2PlanOut"][];
+            /** Rm3 Plans */
+            rm3_plans: components["schemas"]["Rm3PlanOut"][];
             /** Modem Roles */
             modem_roles: ("hub" | "station" | "station1" | "station2" | "rm2_hub" | "rm2_inroute" | "rm2_station1" | "rm2_station2" | "rm3_hub" | "rm3_station1" | "rm3_station2" | "rm3_station3")[];
         };
@@ -1703,6 +1888,7 @@ export interface components {
             frequency_plan?: number | null;
             assignment?: components["schemas"]["PairAssignment"] | null;
             rm2_assignment?: components["schemas"]["Rm2Assignment"] | null;
+            rm3_assignment?: components["schemas"]["Rm3Assignment"] | null;
         };
         /**
          * LabLinkSettings
@@ -1816,6 +2002,7 @@ export interface components {
             frequency_plan?: number | null;
             assignment?: components["schemas"]["PairAssignment"] | null;
             rm2_assignment?: components["schemas"]["Rm2Assignment"] | null;
+            rm3_assignment?: components["schemas"]["Rm3Assignment"] | null;
         };
         /**
          * LabModemSlotIn
@@ -1908,6 +2095,7 @@ export interface components {
             frequency_plan?: number | null;
             assignment?: components["schemas"]["PairAssignment"] | null;
             rm2_assignment?: components["schemas"]["Rm2Assignment"] | null;
+            rm3_assignment?: components["schemas"]["Rm3Assignment"] | null;
             /**
              * Plan Edited
              * @default false
@@ -2289,6 +2477,58 @@ export interface components {
             inroute: components["schemas"]["InrouteAssignment"];
             station1: components["schemas"]["TransmitterAssignment"];
             station2: components["schemas"]["TransmitterAssignment"];
+            /** Number */
+            number: number;
+        };
+        /**
+         * Rm3Assignment
+         * @description Задание группы: значения плана из пула или введённые преподавателем. Сети TX map и SVLAN RX
+         *     не задаются отдельно — они следуют из сетей и SVLAN других модемов, поэтому задание всегда
+         *     согласовано. Остальное (LO, SymRate, MODCOD, TDMA prot, уровни) у всех планов одно.
+         */
+        Rm3Assignment: {
+            forward: components["schemas"]["Rm3Carrier"];
+            tdma1: components["schemas"]["Rm3Carrier"];
+            tdma2: components["schemas"]["Rm3Carrier"];
+            hub: components["schemas"]["Rm3Node"];
+            station1: components["schemas"]["Rm3Node"];
+            station2: components["schemas"]["Rm3Node"];
+            station3: components["schemas"]["Rm3Node"];
+        };
+        /**
+         * Rm3Carrier
+         * @description Несущая: RF приёма и передачи, кГц. На ПЧ это одна частота, если TX − RX = TX LO − RX LO.
+         */
+        Rm3Carrier: {
+            /** Rx Khz */
+            rx_khz: number;
+            /** Tx Khz */
+            tx_khz: number;
+        };
+        /**
+         * Rm3Node
+         * @description Модем группы: адрес /24, свой SVLAN (в него модем отправляет данные) и ПК курсанта.
+         */
+        Rm3Node: {
+            /** Ip Address */
+            ip_address: string;
+            /** Svlan */
+            svlan: number;
+            /** Pc Address */
+            pc_address: string;
+        };
+        /**
+         * Rm3PlanOut
+         * @description План РМ № 3: значения из пула, которые подставляются в задание группы.
+         */
+        Rm3PlanOut: {
+            forward: components["schemas"]["Rm3Carrier"];
+            tdma1: components["schemas"]["Rm3Carrier"];
+            tdma2: components["schemas"]["Rm3Carrier"];
+            hub: components["schemas"]["Rm3Node"];
+            station1: components["schemas"]["Rm3Node"];
+            station2: components["schemas"]["Rm3Node"];
+            station3: components["schemas"]["Rm3Node"];
             /** Number */
             number: number;
         };
@@ -5368,6 +5608,37 @@ export interface operations {
             };
         };
     };
+    classroom_modem_groups_api_labs_modem_groups_get: {
+        parameters: {
+            query: {
+                lab_key: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": number[][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     last_modem_layout_api_labs_modem_layout_get: {
         parameters: {
             query: {
@@ -5484,6 +5755,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LabLaunchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    labs_board_api_labs_board_get: {
+        parameters: {
+            query?: {
+                discipline?: ("skrrss" | "skrs") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabBoardOut"];
                 };
             };
             /** @description Validation Error */

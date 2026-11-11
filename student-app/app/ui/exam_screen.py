@@ -3,6 +3,7 @@ from datetime import datetime
 from PySide6.QtCore import QElapsedTimer, Qt, QTimer, Signal
 from PySide6.QtGui import QDoubleValidator
 from PySide6.QtWidgets import (
+    QAbstractButton,
     QButtonGroup,
     QCheckBox,
     QFrame,
@@ -29,6 +30,9 @@ class ExamScreen(QWidget):
     def __init__(self):
         super().__init__()
         self.setStyleSheet(APP_STYLES)
+        self.setObjectName("examRoot")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self._option_buttons: list[QAbstractButton] = []
         self._state: AttemptState | None = None
         self._question_index = 0
         self.is_locked = False
@@ -42,11 +46,11 @@ class ExamScreen(QWidget):
         header = QHBoxLayout()
         title_stack = QVBoxLayout()
         self.test_title = QLabel("Тест", objectName="pageTitle")
+        self.test_title.setWordWrap(True)
         self.progress_label = QLabel("", objectName="subtitle")
         title_stack.addWidget(self.test_title)
         title_stack.addWidget(self.progress_label)
-        header.addLayout(title_stack)
-        header.addStretch()
+        header.addLayout(title_stack, 1)
         self.timer_label = QLabel("00:00", objectName="gradeValue")
         self.timer_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.timer_label.setMinimumWidth(100)
@@ -65,13 +69,15 @@ class ExamScreen(QWidget):
         question_layout.setSpacing(20)
         self.question_text = QLabel()
         self.question_text.setWordWrap(True)
-        self.question_text.setStyleSheet("font-size: 21px; font-weight: 650; color: #17253a;")
+        self.question_text.setStyleSheet("font-size: 21px; font-weight: 700; color: #17253a;")
         question_layout.addWidget(self.question_text)
         self.answer_area = QWidget()
         self.answer_layout = QVBoxLayout(self.answer_area)
         self.answer_layout.setContentsMargins(0, 0, 0, 0)
         self.answer_layout.setSpacing(12)
         question_layout.addWidget(self.answer_area)
+        # Вопрос и варианты — сверху карточки; свободное место остаётся внизу, а не между ними.
+        question_layout.addStretch(1)
         root.addWidget(self.question_card, 1)
 
         footer = QHBoxLayout()
@@ -154,7 +160,7 @@ class ExamScreen(QWidget):
         )
         self.status_banner.setStyleSheet(
             "background: #fee2e2; color: #991b1b; border-radius: 16px; "
-            "font-size: 25px; font-weight: 800; padding: 40px;"
+            "font-size: 25px; font-weight: 700; padding: 40px;"
         )
         self.status_banner.show()
         self._banner_phase = False
@@ -170,7 +176,7 @@ class ExamScreen(QWidget):
         self.question_card.hide()
         self.status_banner.setStyleSheet(
             "background: #e9f5f2; color: #14534d; border-radius: 16px; "
-            "font-size: 18px; font-weight: 600; padding: 38px;"
+            "font-size: 18px; font-weight: 700; padding: 38px;"
         )
         if state.status == "annulled":
             text = "Попытка завершена преподавателем."
@@ -206,7 +212,7 @@ class ExamScreen(QWidget):
         )
         self.status_banner.setStyleSheet(
             f"background: {background}; color: {foreground}; border-radius: 16px; "
-            "font-size: 25px; font-weight: 800; padding: 40px;"
+            "font-size: 25px; font-weight: 700; padding: 40px;"
         )
 
     def _set_answer_enabled(self, enabled: bool) -> None:
@@ -236,20 +242,20 @@ class ExamScreen(QWidget):
         if question.type == "single":
             group = QButtonGroup(self.answer_area)
             for option in question.options:
-                button = QRadioButton(option.text, self.answer_area)
+                button = QRadioButton()
                 group.addButton(button, option.id)
-                self.answer_layout.addWidget(button)
+                self._add_option(button, option.text)
                 button.setChecked(option.id in question.selected_option_ids)
             group.idToggled.connect(
                 lambda option_id, checked, q=question: self._single_changed(q, option_id, checked)
             )
         elif question.type == "multiple":
             for option in question.options:
-                button = QCheckBox(option.text, self.answer_area)
+                button = QCheckBox()
                 button.setChecked(option.id in question.selected_option_ids)
                 button.toggled.connect(lambda _checked, q=question: self._multiple_changed(q))
                 button.setProperty("option_id", option.id)
-                self.answer_layout.addWidget(button)
+                self._add_option(button, option.text)
         else:
             line = QLineEdit(question.text_value)
             line.setPlaceholderText(
@@ -263,7 +269,27 @@ class ExamScreen(QWidget):
         self.previous_button.setEnabled(self._question_index > 0)
         self.next_button.setEnabled(self._question_index < len(self._state.questions) - 1)
 
+    def _add_option(self, button: QAbstractButton, text: str) -> None:
+        """Вариант ответа: переключатель и подпись, которая переносится по словам.
+
+        У QRadioButton и QCheckBox текст в одну строку: длинный вариант раздвигал экран теста
+        шире монитора, особенно при масштабе 125–150 %, где ширина в логических пикселях меньше.
+        """
+        row = QWidget(self.answer_area)
+        layout = QHBoxLayout(row)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(10)
+        label = _OptionLabel(text, button)
+        button.setAccessibleName(text)
+        # Переключатель — по центру первой строки подписи.
+        button.setMinimumHeight(label.fontMetrics().lineSpacing())
+        layout.addWidget(button, 0, Qt.AlignmentFlag.AlignTop)
+        layout.addWidget(label, 1)
+        self._option_buttons.append(button)
+        self.answer_layout.addWidget(row)
+
     def _clear_answer_widgets(self) -> None:
+        self._option_buttons = []
         while self.answer_layout.count():
             item = self.answer_layout.takeAt(0)
             widget = item.widget()
@@ -276,10 +302,9 @@ class ExamScreen(QWidget):
 
     def _multiple_changed(self, question: Question) -> None:
         selected = [
-            int(widget.property("option_id"))
-            for index in range(self.answer_layout.count())
-            if isinstance((widget := self.answer_layout.itemAt(index).widget()), QCheckBox)
-            and widget.isChecked()
+            int(button.property("option_id"))
+            for button in self._option_buttons
+            if isinstance(button, QCheckBox) and button.isChecked()
         ]
         self.answer_changed.emit(question.id, selected, None)
 
@@ -337,3 +362,22 @@ class ExamScreen(QWidget):
         if remaining == 0:
             self._clock.stop()
             self.submit_requested.emit()
+
+
+class _OptionLabel(QLabel):
+    """Подпись варианта ответа: щелчок по тексту выбирает вариант, как у обычной кнопки."""
+
+    def __init__(self, text: str, button: QAbstractButton) -> None:
+        super().__init__(text)
+        self._button = button
+        # Варианты пишет преподаватель: показываем как есть, без HTML.
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setWordWrap(True)
+        # Первая строка текста — вровень с переключателем, даже если строке дали лишнюю высоту.
+        self.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def mouseReleaseEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton and self._button.isEnabled():
+            self._button.click()
+        super().mouseReleaseEvent(event)

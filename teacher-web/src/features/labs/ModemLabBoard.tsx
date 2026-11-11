@@ -234,6 +234,51 @@ function Rm2AssignmentTable({ assignment }: { assignment: Schemas["Rm2Assignment
   )
 }
 
+/** Частоты и адреса группы РМ № 3: их сверяет сервер и видит курсант. */
+function Rm3AssignmentTable({ assignment }: { assignment: Schemas["Rm3Assignment"] }) {
+  const khz = (value: number) => value.toLocaleString("ru-RU")
+  const carriers = [
+    { title: "Прямой канал", ...assignment.forward },
+    { title: "Канал TDMA 1", ...assignment.tdma1 },
+    { title: "Канал TDMA 2", ...assignment.tdma2 },
+  ]
+  const nodes = [
+    { title: "Центр", ...assignment.hub },
+    { title: "Станция № 1", ...assignment.station1 },
+    { title: "Станция № 2", ...assignment.station2 },
+    { title: "Станция № 3", ...assignment.station3 },
+  ]
+  const head = "font-medium text-muted-foreground"
+  return (
+    <dl className="mt-3 grid grid-cols-[auto_1fr_1fr_auto] gap-x-3 gap-y-0.5 rounded-lg bg-muted/40 px-3 py-2 text-[11px] tabular-nums">
+      <span />
+      <span className={head}>TX, кГц</span>
+      <span className={head}>RX, кГц</span>
+      <span />
+      {carriers.map((row) => (
+        <Fragment key={row.title}>
+          <dt className="whitespace-nowrap text-muted-foreground">{row.title}</dt>
+          <dd>{khz(row.tx_khz)}</dd>
+          <dd>{khz(row.rx_khz)}</dd>
+          <dd />
+        </Fragment>
+      ))}
+      <span className="mt-1" />
+      <span className={cn(head, "mt-1")}>IP модема</span>
+      <span className={cn(head, "mt-1")}>IP ПК</span>
+      <span className={cn(head, "mt-1")}>SVLAN</span>
+      {nodes.map((row) => (
+        <Fragment key={row.title}>
+          <dt className="whitespace-nowrap text-muted-foreground">{row.title}</dt>
+          <dd>{row.ip_address}</dd>
+          <dd>{row.pc_address}</dd>
+          <dd>{row.svlan}</dd>
+        </Fragment>
+      ))}
+    </dl>
+  )
+}
+
 function PairCard({ pair, startedAt }: { pair: Pair; startedAt: string }) {
   const [open, setOpen] = useState(false)
   const progress = pair.progress
@@ -355,6 +400,7 @@ function PairCard({ pair, startedAt }: { pair: Pair; startedAt: string }) {
 
         {pair.assignment && <AssignmentTable assignment={pair.assignment} />}
         {pair.rm2_assignment && <Rm2AssignmentTable assignment={pair.rm2_assignment} />}
+        {pair.rm3_assignment && <Rm3AssignmentTable assignment={pair.rm3_assignment} />}
       </div>
 
       <div className="grid grid-cols-2 gap-px border-t bg-border">

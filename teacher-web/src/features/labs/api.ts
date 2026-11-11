@@ -22,6 +22,7 @@ export const labKeys = {
     ["labs", "groups", groupId, "students", labKey ?? null] as const,
   modemLayout: (groupId: number | undefined, labKey?: string) =>
     ["labs", "modem-layout", groupId, labKey ?? null] as const,
+  modemGroups: (labKey: string) => ["labs", "modem-groups", labKey] as const,
 }
 
 export function useLabCatalog() {
@@ -137,6 +138,34 @@ export function modemLayoutQuery(groupId: number, labKey?: string) {
   }
 }
 
+/**
+ * Модемы справочника, собранные по рабочим местам аудитории: РМ № 1 — только парами, РМ № 2 и
+ * № 3 — группами, каждый модем на месте своей роли.
+ */
+export function modemGroupsQuery(labKey: string) {
+  return {
+    queryKey: labKeys.modemGroups(labKey),
+    queryFn: () =>
+      unwrap(api.GET("/api/labs/modem-groups", { params: { query: { lab_key: labKey } } })),
+    staleTime: 0,
+  }
+}
+
 export function useModemLayout(groupId: number | undefined, labKey?: string) {
   return useQuery({ ...modemLayoutQuery(groupId ?? 0, labKey), enabled: groupId !== undefined })
+}
+
+export type LabBoard = Schemas["LabBoardOut"]
+
+/**
+ * Борда над каталогом: все идущие занятия всех дисциплин одним запросом. Ключ под labKeys.launches —
+ * запуск и завершение занятия сбрасывают её вместе со списками запусков. Пока занятия идут, опрос
+ * такой же, как на странице занятия; без них — реже, чтобы заметить запуск с другого компьютера.
+ */
+export function useLabBoard() {
+  return useQuery({
+    queryKey: [...labKeys.launches, "board"] as const,
+    queryFn: () => unwrap(api.GET("/api/labs/board")),
+    refetchInterval: (query) => (query.state.data?.launches.length ? 2000 : 10_000),
+  })
 }

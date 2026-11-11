@@ -3,14 +3,16 @@
     центр (MF hub) ──прямой канал TDM──▶ станции № 1–3 (Star station)
     станции № 1–3 ──обратные каналы TDMA──▶ центр
 
-Один курсант настраивает центр, другой — все три станции, по модему на компьютер. Значения сняты с
-настроенного рабочего места 2026-11-09 (tests/fixtures/rm3_*, CEL-20X 3.8.1.40) и собраны в план
-Rm3Plan: план пока один, новый — ещё один экземпляр плана, правила проверки от значений не зависят.
+Один курсант настраивает центр, другой — все три станции, по модему на компьютер. Значения задания
+собраны в Rm3Plan, правила проверки от них не зависят. План № 1 снят с настроенного рабочего места
+2026-11-09 (tests/fixtures/rm3_*, CEL-20X 3.8.1.40). Частоты, адреса и SVLAN — задание группы
+(Rm3Assignment): выбор плана подставляет значения из пула, преподаватель может их поправить.
 
 Какими проверками это отличается от РМ № 2. Станции передают в каналах, заданных на вкладке TDMA RF
 центра, поэтому вкладки TX у станции нет. Настройки «Do not check for stations» достаточно, чтобы
 центр принял станции: ни Serial number, ни Return channel нет. Питание Rx1 и служебные адреса
-(192.168.222.222, 10.0.0.x, адрес опроса 10.215.17.x) на эталонах различаются и не проверяются.
+(192.168.222.222, 10.0.0.x, адрес опроса: в аудитории 10.10.10.x, на эталонах 10.215.17.x)
+различаются и не проверяются.
 
 C/N смотрится в обе стороны и у каждой стороны своя норма (CN_*). Что на центре показывает
 Demodulator-1, то приём собственного прямого канала, а не станций: станции на центре видны только на
@@ -19,11 +21,16 @@ TLC, поэтому Desired C/N на вкладке TLC проверяется �
 именно этими полями курсант приводит C/N к норме.
 """
 
+import ipaddress
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
-from typing import Final
+from dataclasses import dataclass, replace
+from typing import Annotated, Any, Final
+
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from heimdall_server.services.modem_checks import (
+    IF_MAX_KHZ,
+    IF_MIN_KHZ,
     ModemView,
     PairProgress,
     ProgressItem,
@@ -86,6 +93,10 @@ def roles_of(stored: Sequence[str | None]) -> list[Rm3Role]:
 
 # --- задание группы ------------------------------------------------------------------------------
 
+# Гетеродины трактов Ku-диапазона, у всех планов одни. На ПЧ несущая — RF − LO, у приёма и передачи.
+RX_LO_KHZ: Final = 10_000_000
+TX_LO_KHZ: Final = 12_800_000
+
 
 @dataclass(frozen=True)
 class TdmaChannel:
@@ -94,9 +105,89 @@ class TdmaChannel:
     tx_khz: int
 
 
+def _ipv4(value: str) -> str:
+    try:
+        address = ipaddress.IPv4Address(value.strip())
+    except ValueError as error:
+        raise ValueError(f"Неверный IP-адрес: {value}") from error
+    if address.packed[-1] in (0, 255):
+        raise ValueError(f"Адрес {address} нельзя назначить узлу: это адрес сети или рассылки")
+    return str(address)
+
+
+def _network_of(address: str) -> ipaddress.IPv4Network:
+    return ipaddress.IPv4Network(f"{address}/{PREFIX}", strict=False)
+
+
+Khz = Annotated[int, Field(ge=1, le=99_999_999)]
+Svlan = Annotated[int, Field(ge=1, le=4094)]
+
+
+class Rm3Carrier(BaseModel):
+    """Несущая: RF приёма и передачи, кГц. На ПЧ это одна частота, если TX − RX = TX LO − RX LO."""
+
+    rx_khz: Khz
+    tx_khz: Khz
+
+    @model_validator(mode="after")
+    def _inside_modem_range(self) -> "Rm3Carrier":
+        for name, value, lo in (("RX", self.rx_khz, RX_LO_KHZ), ("TX", self.tx_khz, TX_LO_KHZ)):
+            if not IF_MIN_KHZ <= value - lo <= IF_MAX_KHZ:
+                raise ValueError(
+                    f"{name} {value} кГц вне диапазона модема: при LO {lo} кГц на ПЧ нужно "
+                    f"{IF_MIN_KHZ // 1000}–{IF_MAX_KHZ // 1000} МГц"
+                )
+        return self
+
+
+class Rm3Node(BaseModel):
+    """Модем группы: адрес /24, свой SVLAN (в него модем отправляет данные) и ПК курсанта."""
+
+    ip_address: str
+    svlan: Svlan
+    pc_address: str  # ПК курсанта, /24; шлюз — адрес модема
+
+    _valid_ip = field_validator("ip_address", "pc_address")(_ipv4)
+
+    @model_validator(mode="after")
+    def _pc_next_to_modem(self) -> "Rm3Node":
+        if ipaddress.IPv4Address(self.pc_address) not in _network_of(self.ip_address):
+            raise ValueError(f"ПК {self.pc_address} не в сети модема {self.ip_address}/{PREFIX}")
+        if self.pc_address == self.ip_address:
+            raise ValueError(f"У ПК и модема один адрес: {self.ip_address}")
+        return self
+
+
+class Rm3Assignment(BaseModel):
+    """Задание группы: значения плана из пула или введённые преподавателем. Сети TX map и SVLAN RX
+    не задаются отдельно — они следуют из сетей и SVLAN других модемов, поэтому задание всегда
+    согласовано. Остальное (LO, SymRate, MODCOD, TDMA prot, уровни) у всех планов одно."""
+
+    forward: Rm3Carrier  # прямой канал: TX центра и RX всех модемов группы
+    tdma1: Rm3Carrier  # каналы TDMA 1 и 2 на вкладке TDMA RF центра
+    tdma2: Rm3Carrier
+    hub: Rm3Node
+    station1: Rm3Node
+    station2: Rm3Node
+    station3: Rm3Node
+
+    @model_validator(mode="after")
+    def _consistent(self) -> "Rm3Assignment":
+        nodes = (self.hub, self.station1, self.station2, self.station3)
+        networks = [_network_of(node.ip_address) for node in nodes]
+        if len(set(networks)) != len(networks):
+            raise ValueError("У центра и станций должны быть разные сети")
+        svlans = [node.svlan for node in nodes]
+        if len(set(svlans)) != len(svlans):
+            raise ValueError("У центра и станций должны быть разные SVLAN")
+        if self.tdma1 == self.tdma2:
+            raise ValueError("У каналов TDMA 1 и 2 одни частоты, нужны разные")
+        return self
+
+
 @dataclass(frozen=True)
 class Rm3Plan:
-    """Значения задания группы. Чтобы добавить план, достаточно ещё одного экземпляра."""
+    """Все значения задания группы: общие для всех планов и взятые из задания (Rm3Assignment)."""
 
     rx_lo_khz: int
     tx_lo_khz: int
@@ -122,16 +213,22 @@ class Rm3Plan:
     tdma_slot_size: int
     tdma_stations: int
     tdma_acm_modcods: tuple[str, ...]
-    # Третий октет сети и номер SVLAN: у центра и у станций № 1–3.
-    hub_subnet: int
-    station_subnets: tuple[int, ...]
+    # Модемы центра и станций № 1–3.
+    hub: Rm3Node
+    stations: tuple[Rm3Node, ...]
 
 
-# Снят с настроенного рабочего места (tests/fixtures/rm3_*). Отличие одно: на эталоне у станции № 3
-# сеть 192.168.4.0/24 и SVLAN 4, но они заняты планом № 1 РМ № 2, а занятия идут одновременно.
+def _node(subnet: int) -> Rm3Node:
+    """Модем по правилу эталона: адрес 192.168.N.1, SVLAN N, ПК 192.168.N.2."""
+    return Rm3Node(ip_address=f"192.168.{subnet}.1", svlan=subnet, pc_address=f"192.168.{subnet}.2")
+
+
+# План № 1. Снят с настроенного рабочего места (tests/fixtures/rm3_*). Отличие одно: на эталоне у
+# станции № 3 сеть 192.168.4.0/24 и SVLAN 4, но они заняты планом № 1 РМ № 2, а занятия идут
+# одновременно.
 REFERENCE_PLAN: Final = Rm3Plan(
-    rx_lo_khz=10_000_000,
-    tx_lo_khz=12_800_000,
+    rx_lo_khz=RX_LO_KHZ,
+    tx_lo_khz=TX_LO_KHZ,
     search_bw_khz=1_800,
     rx_input="RX-1",
     forward_rx_khz=11_350_000,
@@ -156,9 +253,109 @@ REFERENCE_PLAN: Final = Rm3Plan(
     tdma_slot_size=8,
     tdma_stations=10,
     tdma_acm_modcods=("QPSK 1/2", "QPSK 2/3", "QPSK 3/4", "QPSK 5/6"),
-    hub_subnet=1,
-    station_subnets=(2, 3, 33),
+    hub=_node(1),
+    stations=(_node(2), _node(3), _node(33)),
 )
+
+# Пул планов. РМ № 1, № 2 и № 3 стоят на одной шине ПЧ и работают одновременно, поэтому у группы
+# каждого плана свой участок ПЧ. Занятая полоса несущей — SymRate × (1 + rolloff), rolloff 20 % (у
+# каналов TDMA галка Rolloff 5% снята): прямой канал 8300 кСимв/с — 9 960 кГц, канал TDMA
+# 690 кСимв/с — 828 кГц. План № 1 занимает 1 345 020–1 356 636 кГц: прямой канал с центром
+# 1 350 000 и вплотную к нему каналы TDMA 1 355 394 и 1 356 222. Группа — 11 616 кГц.
+#
+# Кто ещё на шине (сравнивается ПЧ: у РМ № 1 и № 2 тракты С-диапазона, Transmit LO 4 750 000 и
+# Rx1 LO 5 150 000 со SpInv, у РМ № 3 Ku — RX_LO_KHZ и TX_LO_KHZ): РМ № 1 — 1 360 220–1 377 176 кГц
+# по всем его планам, вверх с шагом 3 МГц; РМ № 2 — план № 1 1 356 636–1 359 936 (вплотную к каналам
+# TDMA плана № 1, так сняты эталоны), планы № 2–6 вниз до 1 316 636 кГц с зазорами 1,7 МГц. Между
+# ними группе в 11,6 МГц места нет. Выше РМ № 1, до пар занятия SCPC на общей шине (от 1 400 000
+# кГц, lab_tasks.FIRST_LOW_KHZ), с зазорами поместилась бы одна группа, а не пять. Поэтому планы
+# № 2–6 идут одним рядом вниз от РМ № 2: там шина свободна до нижней границы модема 950 МГц.
+#
+# План сдвигает все частоты группы вниз на одно и то же: прямой канал и оба канала TDMA, RX и TX,
+# поэтому на ПЧ передача и приём несущей по-прежнему совпадают. Сдвиг плана № 2 — 45 МГц: группа
+# 1 300 020–1 311 636 кГц, до плана № 6 РМ № 2 зазор 5 000 кГц. Дальше шаг 15 МГц: между группами
+# 3 384 кГц. Зазор везде больше полосы поиска несущей (Carrier search bw 1800 кГц у РМ № 3, 800 у
+# РМ № 1 и № 2), так что демодулятор не захватит чужую несущую. План № 6 занимает 1 240 020–
+# 1 251 636 кГц, внутри диапазона модема 950–2150 МГц. Сдвиги кратны 5 МГц, поэтому частоты RF
+# круглые, как у эталона: прямой канал плана № 2 — RX 11 305 000, TX 14 105 000.
+PLAN_SHIFTS_KHZ: Final[tuple[int, ...]] = (0, 45_000, 60_000, 75_000, 90_000, 105_000)
+# Третий октет сети и SVLAN центра и станций № 1–3. Ни с одним планом РМ № 1 и № 2 не пересекаются.
+# В планах № 2–6 номер легко запомнить: десяток — номер плана плюс 2, единицы — 0 у центра и номер
+# станции у станций.
+PLAN_SUBNETS: Final[tuple[tuple[int, int, int, int], ...]] = (
+    (1, 2, 3, 33),
+    (40, 41, 42, 43),
+    (50, 51, 52, 53),
+    (60, 61, 62, 63),
+    (70, 71, 72, 73),
+    (80, 81, 82, 83),
+)
+FREQUENCY_PLANS: Final = len(PLAN_SUBNETS)
+
+
+def _shifted(rx_khz: int, tx_khz: int, shift: int) -> Rm3Carrier:
+    return Rm3Carrier(rx_khz=rx_khz - shift, tx_khz=tx_khz - shift)
+
+
+def pool_assignment(frequency_plan: int = 1) -> Rm3Assignment:
+    """Значения плана `frequency_plan` (1…FREQUENCY_PLANS) из пула."""
+    shift = PLAN_SHIFTS_KHZ[frequency_plan - 1]
+    hub, station1, station2, station3 = (_node(net) for net in PLAN_SUBNETS[frequency_plan - 1])
+    plan = REFERENCE_PLAN
+    first, second = plan.tdma_channels
+    return Rm3Assignment(
+        forward=_shifted(plan.forward_rx_khz, plan.forward_tx_khz, shift),
+        tdma1=_shifted(first.rx_khz, first.tx_khz, shift),
+        tdma2=_shifted(second.rx_khz, second.tx_khz, shift),
+        hub=hub,
+        station1=station1,
+        station2=station2,
+        station3=station3,
+    )
+
+
+def default_frequency_plan(position: int) -> int:
+    """План по умолчанию: по номеру группы, дальше по кругу."""
+    return (position - 1) % FREQUENCY_PLANS + 1
+
+
+def group_assignment(frequency_plan: int | None, stored: Mapping[str, Any] | None) -> Rm3Assignment:
+    """Задание группы из базы; без него (группы, запущенные до пула планов) — план из пула."""
+    if stored:
+        return Rm3Assignment.model_validate(stored)
+    return pool_assignment(frequency_plan or 1)
+
+
+def assigned_plan(assignment: Rm3Assignment) -> Rm3Plan:
+    """Все значения задания: общие — как у плана № 1, частоты и адреса — из задания группы."""
+    return replace(
+        REFERENCE_PLAN,
+        forward_rx_khz=assignment.forward.rx_khz,
+        forward_tx_khz=assignment.forward.tx_khz,
+        tdma_channels=(
+            TdmaChannel(1, rx_khz=assignment.tdma1.rx_khz, tx_khz=assignment.tdma1.tx_khz),
+            TdmaChannel(2, rx_khz=assignment.tdma2.rx_khz, tx_khz=assignment.tdma2.tx_khz),
+        ),
+        hub=assignment.hub,
+        stations=(assignment.station1, assignment.station2, assignment.station3),
+    )
+
+
+def if_bands(plan: Rm3Plan) -> list[tuple[int, int]]:
+    """Полосы несущих группы на ПЧ, кГц: SymRate × (1 + rolloff) вокруг центра. Со стороны передачи
+    и со стороны приёма: если частоты задания не сходятся, это разные места на шине."""
+
+    def band(center: int, symbol_rate_ksps: int) -> tuple[int, int]:
+        half = symbol_rate_ksps * (100 + plan.forward_rolloff_percent) // 200
+        return center - half, center + half
+
+    forward, tdma = plan.forward_symbol_rate_ksps, plan.tdma_symbol_rate_ksps
+    return [
+        band(plan.forward_tx_khz - plan.tx_lo_khz, forward),
+        band(plan.forward_rx_khz - plan.rx_lo_khz, forward),
+        *(band(channel.tx_khz - plan.tx_lo_khz, tdma) for channel in plan.tdma_channels),
+        *(band(channel.rx_khz - plan.rx_lo_khz, tdma) for channel in plan.tdma_channels),
+    ]
 
 
 @dataclass(frozen=True)
@@ -175,33 +372,33 @@ class RoleValues:
     ping_targets: tuple[str, ...]  # адреса ПК других сторон
 
 
-def _address(subnet: int, host: int) -> str:
-    return f"192.168.{subnet}.{host}"
+def _network(node: Rm3Node) -> str:
+    return str(_network_of(node.ip_address).network_address)
 
 
 def role_values(role: Rm3Role, plan: Rm3Plan = REFERENCE_PLAN) -> RoleValues:
+    hub = plan.hub
     if role is HUB:
-        subnet = plan.hub_subnet
         return RoleValues(
-            ip_address=_address(subnet, 1),
-            tx_maps=tuple((_address(net, 0), subnet) for net in plan.station_subnets),
-            svlan_rx=plan.station_subnets,
+            ip_address=hub.ip_address,
+            tx_maps=tuple((_network(station), hub.svlan) for station in plan.stations),
+            svlan_rx=tuple(station.svlan for station in plan.stations),
             tx_level_db=plan.hub_tx_level_db,
             tlc_max_level_db=plan.hub_tlc_max_level_db,
-            pc_address=_address(subnet, 2),
-            gateway=_address(subnet, 1),
-            ping_targets=tuple(_address(net, 2) for net in plan.station_subnets),
+            pc_address=hub.pc_address,
+            gateway=hub.ip_address,
+            ping_targets=tuple(station.pc_address for station in plan.stations),
         )
-    subnet = plan.station_subnets[role.station_number - 1]
+    station = plan.stations[role.station_number - 1]
     return RoleValues(
-        ip_address=_address(subnet, 1),
-        tx_maps=((_address(plan.hub_subnet, 0), subnet),),
-        svlan_rx=(plan.hub_subnet,),
+        ip_address=station.ip_address,
+        tx_maps=((_network(hub), station.svlan),),
+        svlan_rx=(hub.svlan,),
         tx_level_db=plan.station_tx_level_db,
         tlc_max_level_db=plan.station_tlc_max_level_db,
-        pc_address=_address(subnet, 2),
-        gateway=_address(subnet, 1),
-        ping_targets=(_address(plan.hub_subnet, 2),),
+        pc_address=station.pc_address,
+        gateway=station.ip_address,
+        ping_targets=(hub.pc_address,),
     )
 
 

@@ -475,9 +475,13 @@ def test_bad_assignment_is_rejected(role: str, patch: dict, message: str):
 
 
 async def test_management_address_comes_from_routing_table(group: dict[str, ModemView]):
-    assert str(MANAGEMENT_SUBNET) == "10.0.0.0/24"
+    assert str(MANAGEMENT_SUBNET) == "10.10.10.0/24"
     assert group[HUB].config is not None
+    # На эталоне управляющий адрес заводской (10.0.0.x): он тоже засчитывается.
     assert management_addresses(group[HUB].config) == ["10.0.0.153"]
+    classroom = _with_routes(group[HUB], _route("ip_address", "10.10.10.105 /24"))
+    assert classroom.config is not None
+    assert management_addresses(classroom.config) == ["10.10.10.105"]
     # Опрашивается модем по 10.215.17.x, но важна только таблица маршрутов.
     without = _with_routes(
         group[HUB],
@@ -486,7 +490,7 @@ async def test_management_address_comes_from_routing_table(group: dict[str, Mode
     )
     item = all_items(evaluate_rm2({**group, HUB: without}))[f"mgmt_{HUB}"]
     assert item.ok is False
-    assert "10.0.0.0/24" in (item.hint or "") and "10.215.17.233/24" in (item.hint or "")
+    assert "10.10.10.0/24" in (item.hint or "") and "10.215.17.233/24" in (item.hint or "")
 
 
 async def test_management_address_ignores_other_routes_and_service_addresses(
@@ -542,7 +546,7 @@ def test_task_of_each_role_has_its_values():
     assert "Serial number: 36588" in hub and "Station number: впишите 1" in hub
     assert "Ссылка «Add TX map»: сеть 192.168.5.0" in hub
     assert "Ссылка «Add TX map»: сеть 192.168.6.0" in hub
-    assert "10.0.0.0/24" in hub
+    assert "10.10.10.0/24" in hub
 
     inroute = _task_text(INROUTE)
     assert "Frequency (kHz): впишите 3790478" in inroute

@@ -15,6 +15,9 @@ from app.models import AvailableTest, Grade, StudentSession
 from app.ui.lab_task_card import LabTaskCard
 from app.ui.styles import APP_STYLES
 
+# Больше — прокрутка внутри списка; меньше оценок — список по их высоте, место отдаётся тестам.
+GRADES_MAX_HEIGHT = 160
+
 
 class DashboardScreen(QWidget):
     start_test = Signal(object)
@@ -27,21 +30,30 @@ class DashboardScreen(QWidget):
         super().__init__()
         self.setStyleSheet(APP_STYLES)
         self.setObjectName("dashboardRoot")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(34, 26, 34, 30)
         outer.setSpacing(18)
 
         header = QHBoxLayout()
+        # Отступ между кнопками меньше, чем между блоками экрана: шапка с «Дисциплина: СКРРСС»
+        # помещается в окно 760 px без переноса заголовка.
+        header.setSpacing(10)
         self.brand_icon = QLabel()
         self.brand_icon.setFixedSize(46, 46)
         header.addWidget(self.brand_icon)
         heading = QVBoxLayout()
         heading.setSpacing(1)
-        heading.addWidget(QLabel("Личный кабинет", objectName="pageTitle"))
-        heading.addWidget(QLabel("Heimdall · приложение студента", objectName="subtitle"))
-        header.addLayout(heading)
-        header.addStretch()
+        for text, name in (
+            ("Личный кабинет", "pageTitle"),
+            ("Heimdall · приложение студента", "subtitle"),
+        ):
+            # В узком окне заголовок переносится, а не обрезается кнопками справа.
+            label = QLabel(text, objectName=name)
+            label.setWordWrap(True)
+            heading.addWidget(label)
+        header.addLayout(heading, 1)
         self.refresh_button = QPushButton("Обновить")
         self.refresh_button.setObjectName("secondary")
         self.refresh_button.clicked.connect(self.refresh_requested.emit)
@@ -63,11 +75,12 @@ class DashboardScreen(QWidget):
         identity.setSpacing(4)
         identity.addWidget(QLabel("СТУДЕНТ", objectName="eyebrow"))
         self.student_name = QLabel("—", objectName="pageTitle")
+        # Длинное ФИО переносится, а не раздвигает окно шире экрана.
+        self.student_name.setWordWrap(True)
         identity.addWidget(self.student_name)
         self.group_label = QLabel("Группа —", objectName="subtitle")
         identity.addWidget(self.group_label)
-        summary_layout.addLayout(identity)
-        summary_layout.addStretch()
+        summary_layout.addLayout(identity, 1)
         self.grade_count = QLabel("0", objectName="gradeValue")
         self.grade_count.setAlignment(Qt.AlignmentFlag.AlignCenter)
         summary_layout.addWidget(self.grade_count)
@@ -112,7 +125,7 @@ class DashboardScreen(QWidget):
         grades_layout.setSpacing(8)
         grades_layout.addWidget(QLabel("Последние оценки", objectName="sectionTitle"))
         self.grades_list = QListWidget()
-        self.grades_list.setMaximumHeight(160)
+        self.grades_list.setMaximumHeight(GRADES_MAX_HEIGHT)
         grades_layout.addWidget(self.grades_list)
         outer.addWidget(grades_card)
 
@@ -146,6 +159,14 @@ class DashboardScreen(QWidget):
                 if grade.comment:
                     item.setToolTip(grade.comment)
                 self.grades_list.addItem(item)
+        self._fit_grades_list()
+
+    def _fit_grades_list(self) -> None:
+        """Высота списка оценок — по строкам: при масштабе 150 % пустое место списка не сжимает
+        соседний список тестов до одной строки."""
+        grades = self.grades_list
+        rows = sum(grades.sizeHintForRow(row) for row in range(grades.count()))
+        grades.setMaximumHeight(min(GRADES_MAX_HEIGHT, rows + 2 * grades.frameWidth()))
 
     def set_tests(self, tests: list[AvailableTest]) -> None:
         self._has_tests = bool(tests)
@@ -172,13 +193,17 @@ class DashboardScreen(QWidget):
             row.setContentsMargins(14, 10, 14, 10)
             details = QVBoxLayout()
             details.setSpacing(3)
-            details.addWidget(QLabel(test.test_title, objectName="sectionTitle"))
+            title = QLabel(test.test_title, objectName="sectionTitle")
             description = test.description or f"{test.question_count} вопросов"
             if test.attempt_status == "in_progress":
                 description += " · можно продолжить"
             elif test.attempt_status == "locked":
                 description += " · ожидайте преподавателя"
-            details.addWidget(QLabel(description, objectName="subtitle"))
+            subtitle = QLabel(description, objectName="subtitle")
+            for label in (title, subtitle):
+                label.setTextFormat(Qt.TextFormat.PlainText)
+                label.setWordWrap(True)
+                details.addWidget(label)
             row.addLayout(details, 1)
             if test.attempt_status in ("submitted", "timed_out", "annulled"):
                 button_text = "Посмотреть результат"

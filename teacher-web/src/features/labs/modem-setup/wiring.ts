@@ -232,6 +232,20 @@ export function linkInOrder(wiring: Wiring, modemIds: number[], size = 2): Wirin
   return next
 }
 
+/**
+ * Готовые пары или группы (с сервера, по рабочим местам аудитории). Берутся только те, где все
+ * модемы есть на схеме и ещё свободны.
+ */
+export function linkGroups(wiring: Wiring, groups: number[][], modemIds: number[]): Wiring {
+  let next = wiring
+  for (const group of groups) {
+    if (group.every((id) => modemIds.includes(id) && !linkOf(next, id))) {
+      next = addGroup(next, group)
+    }
+  }
+  return next
+}
+
 /** Свободных студентов по алфавиту — за свободные модемы в парах, по порядку пар. */
 export function seatInOrder(wiring: Wiring, studentIds: number[], roles?: PairRoles): Wiring {
   const freeStudents = studentIds.filter((id) => wiring.assignments[id] === undefined)

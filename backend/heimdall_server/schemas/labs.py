@@ -9,6 +9,7 @@ from heimdall_server.schemas.modems import ModemState
 from heimdall_server.schemas.students import GradeValue
 from heimdall_server.services.r448tn_progress import PairAssignment
 from heimdall_server.services.rm2_progress import Rm2Assignment
+from heimdall_server.services.rm3_progress import Rm3Assignment
 from heimdall_server.services.scpc_progress import LinkMedium, PairProgress
 from heimdall_server.uhp.models import UhpStatus
 
@@ -87,6 +88,12 @@ class Rm2PlanOut(Rm2Assignment):
     number: int
 
 
+class Rm3PlanOut(Rm3Assignment):
+    """План РМ № 3: значения из пула, которые подставляются в задание группы."""
+
+    number: int
+
+
 class LabCatalogEntryOut(LabCatalogItem):
     # Тесты-допуски: студент приступает к занятию, только сдав один из них на 3 и выше.
     # Пустой список — допуск не требуется.
@@ -95,6 +102,8 @@ class LabCatalogEntryOut(LabCatalogItem):
     frequency_plans: list[FrequencyPlanOut]
     # Планы РМ № 2; у остальных занятий пусто.
     rm2_plans: list[Rm2PlanOut]
+    # Планы РМ № 3; у остальных занятий пусто.
+    rm3_plans: list[Rm3PlanOut]
     # Роли модемов по местам в паре или группе; пусто — модемы равны (SCPC).
     modem_roles: list[ModemRole]
 
@@ -125,12 +134,15 @@ class LabModemPairIn(BaseModel):
 
     # Точный размер проверяет сервер по каталогу (team_size), как и у LabPairIn.
     modems: Annotated[list[LabModemSlotIn], Field(min_length=2, max_length=8)]
-    # РМ № 1: частотный план пары; None — по номеру пары. Верхнюю границу проверяет сервер.
+    # РМ № 1–3: частотный план пары или группы; None — по её номеру. Верхнюю границу проверяет
+    # сервер: у каждого занятия свой пул.
     frequency_plan: Annotated[int, Field(ge=1)] | None = None
     # РМ № 1: частоты и адреса пары; None — значения её частотного плана из пула.
     assignment: PairAssignment | None = None
     # РМ № 2: частоты и адреса группы; None — значения её плана из пула.
     rm2_assignment: Rm2Assignment | None = None
+    # РМ № 3: то же для группы РМ № 3.
+    rm3_assignment: Rm3Assignment | None = None
 
     @model_validator(mode="after")
     def _valid_pair(self) -> "LabModemPairIn":
@@ -270,10 +282,12 @@ class LabPairOut(BaseModel):
     last_report_at: datetime | None
     observation_count: int
     members: list[LabMemberOut]
-    # РМ № 1: частотный план пары, её частоты и адреса; plan_edited — преподаватель менял значения.
+    # РМ № 1–3: частотный план пары или группы, её частоты и адреса; plan_edited — преподаватель
+    # менял значения.
     frequency_plan: int | None = None
     assignment: PairAssignment | None = None
     rm2_assignment: Rm2Assignment | None = None
+    rm3_assignment: Rm3Assignment | None = None
     plan_edited: bool = False
     # Только для лабораторных с модемами.
     modems: list[LabPairModemOut] = []
@@ -436,6 +450,7 @@ class LabLayoutPairOut(BaseModel):
     frequency_plan: int | None = None
     assignment: PairAssignment | None = None
     rm2_assignment: Rm2Assignment | None = None
+    rm3_assignment: Rm3Assignment | None = None
 
 
 class LabModemLayoutOut(BaseModel):

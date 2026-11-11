@@ -1,12 +1,27 @@
-APP_STYLES = """
-* { font-family: "Segoe UI"; }
-QWidget { background: #f3f6fb; color: #142033; }
+# Тонкая полоса прокрутки без стрелок: и в списках экранов, и у окна, когда экран ниже содержимого.
+SCROLLBAR_STYLES = """
+QScrollBar:vertical { background: transparent; width: 10px; margin: 2px; }
+QScrollBar:horizontal { background: transparent; height: 10px; margin: 2px; }
+QScrollBar::handle:vertical { background: #c5cfdb; border-radius: 3px; min-height: 32px; }
+QScrollBar::handle:horizontal { background: #c5cfdb; border-radius: 3px; min-width: 32px; }
+QScrollBar::handle:hover { background: #9aa7b8; }
+QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; border: none; }
+QScrollBar::add-page, QScrollBar::sub-page { background: none; }
+"""
+
+# Шрифт задаёт app.ui.theme.apply_theme (семейство и базовые 14 px), здесь — только размеры в px.
+# Насыщенность только 400/700: у Segoe UI есть Semibold и Black, у шрифтов Linux их часто нет,
+# и 650/800 на разных машинах превращались в разные начертания.
+_SCREEN_STYLES = """
+QWidget { color: #142033; }
+QWidget#loginRoot, QWidget#disciplineRoot, QWidget#dashboardRoot, QWidget#examRoot,
+QWidget#radioRoot { background: #f3f6fb; }
 QFrame#hero { background: #10253b; border-radius: 20px; }
 QFrame#formCard, QFrame#summaryCard, QFrame#gradeCard {
     background: #ffffff; border: 1px solid #e3e9f1; border-radius: 18px;
 }
 QLabel { color: #17253a; background: transparent; }
-QLabel#brandTitle { color: white; font-size: 23px; font-weight: 700; }
+QLabel#brandTitle { color: #15253a; font-size: 23px; font-weight: 700; }
 QLabel#heroTitle { color: white; font-size: 25px; font-weight: 700; }
 QLabel#heroSubtitle { color: #a9bbcf; font-size: 14px; }
 QLabel#pageTitle { color: #15253a; font-size: 25px; font-weight: 700; }
@@ -15,7 +30,7 @@ QLabel#sectionTitle { color: #20324b; font-size: 15px; font-weight: 700; }
 QLabel#status { color: #66758c; font-size: 13px; }
 QLabel#status[error="true"] { color: #b54748; }
 QLabel#eyebrow { color: #97abc1; font-size: 10px; font-weight: 700; letter-spacing: 2px; }
-QLabel#gradeValue { color: #127e76; font-size: 19px; font-weight: 800; }
+QLabel#gradeValue { color: #127e76; font-size: 19px; font-weight: 700; }
 QLabel#emptyState { color: #77869a; padding: 30px; }
 QLineEdit {
     background: #f8fafc; color: #15253a; border: 1px solid #dbe3ed;
@@ -38,11 +53,14 @@ QPushButton#linkButton {
 }
 QPushButton#linkButton:hover { color: #075e59; }
 QScrollArea { border: none; background: transparent; }
+QScrollArea > QWidget > QWidget { background: transparent; }
 QListWidget { border: none; background: transparent; outline: none; }
 QListWidget::item {
     background: #f8fafc; border: 1px solid #e9eef4; border-radius: 10px;
     padding: 13px; margin: 3px 0;
 }
 QListWidget::item:selected { border: 1px solid #85c9c1; background: #eef9f7; }
-QFrame#divider { background: #e8edf3; max-height: 1px; }
+QFrame#divider { background: #e8edf3; min-height: 1px; max-height: 1px; }
 """
+
+APP_STYLES = SCROLLBAR_STYLES + _SCREEN_STYLES

@@ -39,6 +39,7 @@ from heimdall_server.services.r448tn_progress import pair_assignment
 from heimdall_server.services.rm2_progress import TOPOLOGY as RM2_TOPOLOGY
 from heimdall_server.services.rm2_progress import group_assignment
 from heimdall_server.services.rm3_progress import TOPOLOGY as RM3_TOPOLOGY
+from heimdall_server.services.rm3_progress import group_assignment as rm3_group_assignment
 from heimdall_server.services.rm3_progress import roles_of as rm3_roles_of
 
 router = APIRouter(prefix="/student/labs", tags=["Приложение студента: практические занятия"])
@@ -169,6 +170,8 @@ async def _modem_task(
         (
             group_assignment(pair.frequency_plan, pair.assignment)
             if lab.topology == RM2_TOPOLOGY
+            else rm3_group_assignment(pair.frequency_plan, pair.assignment)
+            if lab.topology == RM3_TOPOLOGY
             else pair_assignment(pair.frequency_plan, pair.assignment)
         ),
     )

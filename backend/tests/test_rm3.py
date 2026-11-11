@@ -6,6 +6,7 @@
 """
 
 from collections.abc import AsyncIterator
+from itertools import pairwise
 from pathlib import Path
 from urllib.parse import quote
 
@@ -13,11 +14,14 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient
+from pydantic import ValidationError
 
 from heimdall_server.services.lab_catalog import LAB_CATALOG, RM3_LAB, modems_in_group
 from heimdall_server.services.lab_progress import slot_roles
 from heimdall_server.services.lab_tasks import TaskModem, build_task
 from heimdall_server.services.modem_checks import (
+    IF_MAX_KHZ,
+    IF_MIN_KHZ,
     Link,
     ModemView,
     PairProgress,
@@ -25,19 +29,27 @@ from heimdall_server.services.modem_checks import (
     member_percent,
 )
 from heimdall_server.services.modem_poller import ModemPoller
-from heimdall_server.services.r448tn_progress import PLAN_SUBNETS as RM1_SUBNETS
-from heimdall_server.services.rm2_progress import PLAN_SUBNETS as RM2_SUBNETS
 from heimdall_server.services.rm3_progress import (
     CN_ON_HUB_MAX_DB,
     CN_ON_HUB_MIN_DB,
     CN_ON_STATION_MAX_DB,
     CN_ON_STATION_MIN_DB,
+    FREQUENCY_PLANS,
     HUB,
+    PLAN_SUBNETS,
     REFERENCE_PLAN,
     ROLES,
+    RX_LO_KHZ,
     STAGES,
     STATIONS,
+    TX_LO_KHZ,
+    Rm3Assignment,
+    assigned_plan,
+    default_frequency_plan,
     evaluate_rm3,
+    group_assignment,
+    if_bands,
+    pool_assignment,
     role_values,
     roles_of,
     seating_error,
@@ -630,8 +642,10 @@ def _task_modems(*yours: str) -> list[TaskModem]:
     ]
 
 
-def _task_text(yours: str) -> str:
-    task = build_task("star", 1, _task_modems(yours), Link())
+def _task_text(
+    yours: str, frequency_plan: int | None = None, assignment: Rm3Assignment | None = None
+) -> str:
+    task = build_task("star", 1, _task_modems(yours), Link(), frequency_plan, assignment)
     assert task is not None
     (section,) = task.sections
     params = "\n".join(f"{param.name}: {param.value}" for param in section.params)
@@ -673,7 +687,7 @@ def test_hub_task_has_every_value():
 @pytest.mark.parametrize(("key", "number"), [(ST1, 1), (ST2, 2), (ST3, 3)])
 def test_station_task_has_its_own_values(key: str, number: int):
     text = _task_text(key)
-    subnet = REFERENCE_PLAN.station_subnets[number - 1]
+    subnet = PLAN_SUBNETS[0][number]
     assert f"станция № {number}" in text and "Star station" in text
     for value in (
         "Frequency (kHz): впишите 11350000",
@@ -700,13 +714,142 @@ def test_values_come_from_one_plan():
     assert role_values(HUB, REFERENCE_PLAN).svlan_rx == (2, 3, 33)
 
 
-def test_networks_differ_from_other_workplaces():
-    """Занятия идут одновременно: сети и SVLAN всех планов всех РМ разные."""
-    rm3 = [REFERENCE_PLAN.hub_subnet, *REFERENCE_PLAN.station_subnets]
-    rm2 = [net for plan in RM2_SUBNETS for net in plan]
-    rm1 = [net for plan in RM1_SUBNETS for net in plan]
-    everything = [*rm1, *rm2, *rm3]
-    assert len(set(everything)) == len(everything)
+# --- пул планов ----------------------------------------------------------------------------------
+# Непересечение с РМ № 1 и № 2 на общей шине ПЧ и общие сети — в test_lab_plans_bus.py.
+
+# Значения планов числами, а не формулой: план нельзя сдвинуть случайно. TX каждой несущей — RX
+# + 2 800 000 кГц (TX LO − RX LO). (план, RX прямого канала, RX каналов TDMA 1 и 2, сети/SVLAN)
+PLAN_VALUES = [
+    (1, 11_350_000, (11_355_394, 11_356_222), (1, 2, 3, 33)),
+    (2, 11_305_000, (11_310_394, 11_311_222), (40, 41, 42, 43)),
+    (3, 11_290_000, (11_295_394, 11_296_222), (50, 51, 52, 53)),
+    (4, 11_275_000, (11_280_394, 11_281_222), (60, 61, 62, 63)),
+    (5, 11_260_000, (11_265_394, 11_266_222), (70, 71, 72, 73)),
+    (6, 11_245_000, (11_250_394, 11_251_222), (80, 81, 82, 83)),
+]
+# Занятый группой участок ПЧ, кГц: низ полосы прямого канала и верх полосы канала TDMA 2.
+PLAN_IF_SPANS = {
+    1: (1_345_020, 1_356_636),
+    2: (1_300_020, 1_311_636),
+    3: (1_285_020, 1_296_636),
+    4: (1_270_020, 1_281_636),
+    5: (1_255_020, 1_266_636),
+    6: (1_240_020, 1_251_636),
+}
+PLAN_NUMBERS = list(PLAN_IF_SPANS)
+
+
+def _plan_span(number: int) -> tuple[int, int]:
+    bands = if_bands(assigned_plan(pool_assignment(number)))
+    return min(low for low, _ in bands), max(high for _, high in bands)
+
+
+def test_six_plans_and_default_goes_round_them():
+    assert FREQUENCY_PLANS == 6
+    assert [default_frequency_plan(n) for n in range(1, 14)] == [*PLAN_NUMBERS, *PLAN_NUMBERS, 1]
+
+
+@pytest.mark.parametrize(("number", "forward_rx", "tdma_rx", "subnets"), PLAN_VALUES)
+def test_plan_values(
+    number: int, forward_rx: int, tdma_rx: tuple[int, int], subnets: tuple[int, int, int, int]
+):
+    plan = pool_assignment(number)
+    # Значения из пула проходят ту же проверку, что и правки преподавателя.
+    assert Rm3Assignment.model_validate(plan.model_dump()) == plan
+    carriers = (plan.forward, plan.tdma1, plan.tdma2)
+    assert tuple(carrier.rx_khz for carrier in carriers) == (forward_rx, *tdma_rx)
+    for carrier in carriers:
+        # Передача и приём несущей на ПЧ сходятся: Ku-тракты без SpInv.
+        assert (
+            carrier.tx_khz == carrier.rx_khz + 2_800_000 == carrier.rx_khz + TX_LO_KHZ - RX_LO_KHZ
+        )
+    nodes = (plan.hub, plan.station1, plan.station2, plan.station3)
+    for node, net in zip(nodes, subnets, strict=True):
+        # Правило плана № 1: модем 192.168.N.1, SVLAN N, ПК 192.168.N.2.
+        assert (node.ip_address, node.svlan, node.pc_address) == (
+            f"192.168.{net}.1",
+            net,
+            f"192.168.{net}.2",
+        )
+
+
+@pytest.mark.parametrize("number", PLAN_NUMBERS)
+def test_plan_occupies_its_if_span_inside_the_modem_range(number: int):
+    assert _plan_span(number) == PLAN_IF_SPANS[number]
+    bands = if_bands(assigned_plan(pool_assignment(number)))
+    assert all(IF_MIN_KHZ <= low and high <= IF_MAX_KHZ for low, high in bands)
+
+
+def test_plan_one_is_the_reference_workplace():
+    assert assigned_plan(pool_assignment(1)) == REFERENCE_PLAN
+    assert group_assignment(None, None) == pool_assignment(1)
+
+
+def test_groups_of_plans_keep_a_search_band_apart():
+    spans = sorted(_plan_span(number) for number in PLAN_NUMBERS)
+    gaps = [high_low - low_high for (_, low_high), (high_low, _) in pairwise(spans)]
+    assert min(gaps) >= REFERENCE_PLAN.search_bw_khz
+    assert gaps == [3_384, 3_384, 3_384, 3_384, 33_384]
+
+
+def _edited() -> Rm3Assignment:
+    """Преподаватель сдвинул прямой канал, сменил сеть и SVLAN станции № 2."""
+    data = pool_assignment(1).model_dump()
+    data["forward"].update(rx_khz=11_340_000, tx_khz=14_140_000)
+    data["tdma2"].update(rx_khz=11_357_000, tx_khz=14_157_000)
+    data["station2"].update(ip_address="192.168.44.1", svlan=44, pc_address="192.168.44.7")
+    return Rm3Assignment.model_validate(data)
+
+
+async def test_checks_follow_values_set_by_the_teacher(ready: dict[str, ModemView]):
+    bad = failed(evaluate_rm3(ready, assigned_plan(_edited())))
+    assert "11340000" in (bad[f"rx_{ST1}"] or "")
+    assert "14140000" in (bad[f"tx_{HUB_KEY}"] or "")
+    assert "11357000" in (bad[f"tdma_ch2_{HUB_KEY}"] or "")
+    assert "192.168.44.1" in (bad[f"ip_{ST2}"] or "")
+    assert "192.168.44.0" in (bad[f"txmap2_{HUB_KEY}"] or "")
+    assert f"svlanrx44_{HUB_KEY}" in bad
+    # Что не менялось, остаётся верным.
+    assert f"tdma_ch1_{HUB_KEY}" not in bad and f"ip_{ST1}" not in bad
+    # Эталон по своим значениям проходит: проверка смотрит только на задание.
+    assert failed(evaluate_rm3(ready, assigned_plan(group_assignment(1, None)))) == {}
+
+
+def test_task_follows_plan_and_values_set_by_the_teacher():
+    text = _task_text(ST2, 2)
+    assert "Frequency (kHz): впишите 11305000" in text
+    assert "Ссылка «Add IPv4 address»: 192.168.42.1" in text
+    assert "сеть 192.168.40.0, маска 24, SVLAN 42" in text
+    hub = _task_text(HUB_KEY, 6)
+    assert "Строка 2: On отмечено, RX frq 11251222, TX frq 14051222." in hub
+    assert "ping 192.168.81.2, ping 192.168.82.2, ping 192.168.83.2" in hub
+
+    edited = _task_text(ST2, 1, _edited())
+    assert "IP 192.168.44.7, маска 255.255.255.0, шлюз 192.168.44.1" in edited
+    assert "Frequency (kHz): впишите 11340000" in edited
+    assert "192.168.3.1" not in edited
+
+
+@pytest.mark.parametrize(
+    ("part", "patch", "message"),
+    [
+        ("station1", {"ip_address": "192.168.1.7", "pc_address": "192.168.1.8"}, "разные сети"),
+        ("station3", {"svlan": 2}, "разные SVLAN"),
+        ("station2", {"pc_address": "192.168.9.2"}, "не в сети модема"),
+        ("station2", {"pc_address": "192.168.3.1"}, "один адрес"),
+        ("hub", {"ip_address": "192.168.1.0"}, "адрес сети"),
+        ("hub", {"ip_address": "999.1.1.1"}, "Неверный IP"),
+        ("hub", {"svlan": 4095}, "4094"),
+        ("tdma2", {"rx_khz": 11_355_394, "tx_khz": 14_155_394}, "TDMA 1 и 2"),
+        ("forward", {"tx_khz": 13_700_000}, "вне диапазона модема"),
+        ("forward", {"rx_khz": 10_900_000}, "вне диапазона модема"),
+    ],
+)
+def test_bad_assignment_is_rejected(part: str, patch: dict, message: str):
+    data = pool_assignment(1).model_dump()
+    data[part].update(patch)
+    with pytest.raises(ValidationError, match=message):
+        Rm3Assignment.model_validate(data)
 
 
 def test_task_of_a_wrong_size_group_is_none():
@@ -797,7 +940,7 @@ def _titles(command: dict) -> list[str]:
     return [section["title"] for section in command["task"]["sections"]]
 
 
-async def test_catalog_offers_roles_without_plans(teacher_client: AsyncClient, air: Air):
+async def test_catalog_offers_roles_and_plans(teacher_client: AsyncClient, air: Air):
     catalog = {
         entry["key"]: entry for entry in (await teacher_client.get("/api/labs/catalog")).json()
     }
@@ -805,8 +948,14 @@ async def test_catalog_offers_roles_without_plans(teacher_client: AsyncClient, a
     assert rm3["modem_roles"] == ROLE_KEYS
     assert rm3["team_size"] == 4 and rm3["topology"] == "star"
     assert rm3["frequency_plans"] == [] and rm3["rm2_plans"] == []
-    # У РМ № 2 всё как было.
+    assert [plan["number"] for plan in rm3["rm3_plans"]] == PLAN_NUMBERS
+    assert rm3["rm3_plans"][0]["forward"] == {"rx_khz": 11_350_000, "tx_khz": 14_150_000}
+    assert rm3["rm3_plans"][0]["station3"]["ip_address"] == "192.168.33.1"
+    assert rm3["rm3_plans"][5]["tdma2"]["tx_khz"] == 14_051_222
+    assert rm3["rm3_plans"][5]["hub"]["svlan"] == 80
+    # У РМ № 2 всё как было, планов РМ № 3 у других занятий нет.
     assert [plan["number"] for plan in catalog["rm2"]["rm2_plans"]] == [1, 2, 3, 4, 5, 6]
+    assert catalog["rm2"]["rm3_plans"] == [] and catalog["r448tn-c-band"]["rm3_plans"] == []
 
 
 async def test_launch_shows_group_and_seating_rejected(
@@ -836,10 +985,78 @@ async def test_launch_shows_group_and_seating_rejected(
     assert response.status_code == 201, response.text
     (pair,) = response.json()["pairs"]
     assert [modem["role"] for modem in pair["modems"]] == ROLE_KEYS
-    assert pair["frequency_plan"] is None and pair["rm2_assignment"] is None
+    # План по номеру группы, значения подставлены из пула.
+    assert pair["frequency_plan"] == 1 and pair["plan_edited"] is False
+    assert pair["rm3_assignment"] == pool_assignment(1).model_dump()
+    assert pair["rm2_assignment"] is None and pair["assignment"] is None
     assert [stage["key"] for stage in pair["progress"]["stages"]] == [k for k, _, _ in STAGES]
     assert all(modem["device_name"] is None for modem in pair["modems"])
     assert len(pair["members"]) == 2
+
+
+async def test_last_plan_launches_and_the_next_is_refused(
+    app: FastAPI, teacher_client: AsyncClient, air: Air
+):
+    group_id, students = await _make_group(app, student_count=2)
+    modem_ids = await _register(teacher_client, air)
+    body = _body(group_id, modem_ids, students)
+
+    body["modem_pairs"][0]["frequency_plan"] = FREQUENCY_PLANS + 1
+    too_big = await teacher_client.post("/api/labs/launches", json=body)
+    assert too_big.status_code == 400
+    assert "План РМ № 3 — от 1 до 6" in too_big.json()["detail"]
+    body["modem_pairs"][0]["frequency_plan"] = 6
+    response = await teacher_client.post("/api/labs/launches", json=body)
+    assert response.status_code == 201, response.text
+    (pair,) = response.json()["pairs"]
+    assert pair["frequency_plan"] == 6
+    assert pair["rm3_assignment"] == pool_assignment(6).model_dump()
+    assert pair["plan_edited"] is False
+
+
+async def test_teacher_sets_plan_and_values_of_a_group(
+    app: FastAPI, client: AsyncClient, teacher_client: AsyncClient, air: Air
+):
+    group_id, students = await _make_group(app, student_count=2)
+    modem_ids = await _register(teacher_client, air)
+    body = _body(group_id, modem_ids, students)
+
+    bad = pool_assignment(1).model_dump()
+    bad["station3"]["svlan"] = bad["station1"]["svlan"]
+    body["modem_pairs"][0]["rm3_assignment"] = bad
+    rejected = await teacher_client.post("/api/labs/launches", json=body)
+    assert rejected.status_code == 422
+
+    edited = _edited().model_dump()
+    body["modem_pairs"][0].update(frequency_plan=2, rm3_assignment=edited)
+    response = await teacher_client.post("/api/labs/launches", json=body)
+    assert response.status_code == 201, response.text
+    launch_id = response.json()["id"]
+    (pair,) = response.json()["pairs"]
+    assert pair["frequency_plan"] == 2
+    assert pair["rm3_assignment"] == edited
+    assert pair["plan_edited"] is True
+    routing = next(s for s in pair["progress"]["stages"] if s["key"] == "routing")
+    assert any("192.168.44.1" in item["title"] for item in routing["items"])
+
+    # Значения сохраняются и видны курсанту, «как в прошлый раз» их помнит.
+    fetched = await teacher_client.get(f"/api/labs/launches/{launch_id}")
+    assert fetched.json()["pairs"][0]["rm3_assignment"] == edited
+    layout = (
+        await teacher_client.get(
+            "/api/labs/modem-layout", params={"group_id": group_id, "lab_key": "rm3"}
+        )
+    ).json()
+    assert layout["pairs"][0]["frequency_plan"] == 2
+    assert layout["pairs"][0]["rm3_assignment"] == edited
+    assert layout["pairs"][0]["rm2_assignment"] is None
+    headers = await _student_headers(client, students[1])
+    command = await _command(client, headers)
+    station2 = next(s for s in command["task"]["sections"] if "станция № 2" in s["title"])
+    values = {p["name"]: p["value"] for p in station2["params"]}
+    assert values["IP address модема"] == "192.168.44.1 /24"
+    assert values["TX map"] == "192.168.1.0 /24 → SVLAN 44"
+    assert values["ПК"] == "192.168.44.7 /24, шлюз 192.168.44.1"
 
 
 async def test_computer_gets_first_free_station_and_keeps_it(
