@@ -33,10 +33,13 @@ from heimdall_server.services.r448tn_progress import site_items
 from heimdall_server.uhp.models import UhpConfig
 
 TOPOLOGY: Final = "p2mp"
-# Управляющая сеть: адрес из неё обязателен на каждом модеме группы. Он стоит по умолчанию, по нему
-# курсанты настраивают модем. Сервер может опрашивать модем и по другому адресу (LabModem.address),
-# на проверку это не влияет.
-MANAGEMENT_SUBNET: Final = ipaddress.IPv4Network("10.0.0.0/24")
+# Управляющая сеть аудитории: адрес из неё обязателен на каждом модеме группы. По нему сервер
+# опрашивает модем (LabModem.address, 10.10.10.103–105 и .110), а курсанты открывают веб-интерфейс.
+# Проверяется только таблица маршрутов модема, адрес опроса на проверку не влияет.
+MANAGEMENT_SUBNET: Final = ipaddress.IPv4Network("10.10.10.0/24")
+# Заводская сеть модема (10.0.0.1XX, XX — две последние цифры SN): в прежней аудитории управляющим
+# был этот адрес, на нём сняты эталоны tests/fixtures/rm2_*. Он тоже засчитывается.
+FACTORY_SUBNET: Final = ipaddress.IPv4Network("10.0.0.0/24")
 
 # Как на настроенном рабочем месте; в задании группы не меняются, как SymRate и MODCOD у РМ № 1.
 FORWARD_SYMBOL_RATE_KSPS: Final = 1_370
@@ -333,17 +336,18 @@ def _addresses(config: UhpConfig) -> list[str]:
 
 
 def management_addresses(config: UhpConfig) -> list[str]:
-    """Адреса IP routing из MANAGEMENT_SUBNET. Берётся только таблица маршрутов модема: адрес, по
-    которому его опрашивает сервер, сюда не входит."""
+    """Адреса IP routing из MANAGEMENT_SUBNET или заводской FACTORY_SUBNET. Берётся только таблица
+    маршрутов модема: адрес опроса из справочника сам по себе не засчитывается."""
     found = []
-    service = (MANAGEMENT_SUBNET.network_address, MANAGEMENT_SUBNET.broadcast_address)
     for value in _addresses(config):
         try:
             address = ipaddress.IPv4Interface(value).ip
         except ValueError:
             continue
-        if address in MANAGEMENT_SUBNET and address not in service:
-            found.append(str(address))
+        for subnet in (MANAGEMENT_SUBNET, FACTORY_SUBNET):
+            service = (subnet.network_address, subnet.broadcast_address)
+            if address in subnet and address not in service:
+                found.append(str(address))
     return found
 
 
@@ -356,7 +360,7 @@ def _address_item(m: ModemView, role: Rm2Role) -> ProgressItem:
     present = ", ".join(sorted(_addresses(m.config))) or "нет адресов"
     hint = (
         f"IP routing → Add IP address: адрес из {MANAGEMENT_SUBNET} (сейчас: {present}). "
-        "Он стоит по умолчанию, по нему курсанты настраивают модем — не удаляйте"
+        "По нему сервер опрашивает модем, а курсанты открывают веб-интерфейс — не удаляйте"
     )
     return ProgressItem(key=key, title=title, ok=False, hint=hint)
 

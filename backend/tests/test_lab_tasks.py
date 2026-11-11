@@ -104,7 +104,7 @@ def test_r448tn_station_gets_its_own_frequencies_and_addresses():
     steps = "\n".join(section.steps)
     assert "Frequency (kHz): впишите 3788238" in steps
     assert "LO (kHz) 5150000" in steps and "SpInv поставьте" in steps
-    assert "10.0.0.188" in steps and "не удаляйте" in steps
+    assert "Адрес 10.10.10.102 в таблице не удаляйте" in steps
     assert "TLC enable" in steps and "ACM enable" in steps
     assert "станции № 1 «Р-448ТН 1» и № 2 «Р-448ТН 2»" in task.goal
 

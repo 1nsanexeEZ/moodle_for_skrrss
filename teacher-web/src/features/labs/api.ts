@@ -22,6 +22,7 @@ export const labKeys = {
     ["labs", "groups", groupId, "students", labKey ?? null] as const,
   modemLayout: (groupId: number | undefined, labKey?: string) =>
     ["labs", "modem-layout", groupId, labKey ?? null] as const,
+  modemGroups: (labKey: string) => ["labs", "modem-groups", labKey] as const,
 }
 
 export function useLabCatalog() {
@@ -133,6 +134,19 @@ export function modemLayoutQuery(groupId: number, labKey?: string) {
           params: { query: { group_id: groupId, lab_key: labKey } },
         }),
       ),
+    staleTime: 0,
+  }
+}
+
+/**
+ * Модемы справочника, собранные по рабочим местам аудитории: РМ № 1 — только парами, РМ № 2 и
+ * № 3 — группами, каждый модем на месте своей роли.
+ */
+export function modemGroupsQuery(labKey: string) {
+  return {
+    queryKey: labKeys.modemGroups(labKey),
+    queryFn: () =>
+      unwrap(api.GET("/api/labs/modem-groups", { params: { query: { lab_key: labKey } } })),
     staleTime: 0,
   }
 }
