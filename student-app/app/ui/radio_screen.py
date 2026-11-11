@@ -1,4 +1,4 @@
-from PySide6.QtCore import QSignalBlocker, Signal
+from PySide6.QtCore import QSignalBlocker, Qt, Signal
 from PySide6.QtWidgets import (
     QComboBox,
     QFrame,
@@ -24,6 +24,7 @@ class RadioScreen(QWidget):
         super().__init__()
         self.setStyleSheet(APP_STYLES)
         self.setObjectName("radioRoot")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self._agent: RadioAgent | None = None
 
         outer = QVBoxLayout(self)
@@ -76,9 +77,11 @@ class RadioScreen(QWidget):
         outer.addWidget(card)
 
         self.state_label = QLabel("", objectName="subtitle")
+        self.state_label.setWordWrap(True)
         outer.addWidget(self.state_label)
         outer.addStretch()
         self.status_label = QLabel("", objectName="subtitle")
+        self.status_label.setWordWrap(True)
         outer.addWidget(self.status_label)
 
     def attach(self, agent: RadioAgent) -> None:
