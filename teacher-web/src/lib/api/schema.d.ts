@@ -1016,6 +1016,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/labs/board": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Labs Board
+         * @description Все идущие практические занятия: группы, кто за каким модемом, процент и этап каждой пары.
+         *
+         *     Без `discipline` — занятия всех дисциплин: преподаватель видит всё, что идёт в аудитории.
+         */
+        get: operations["labs_board_api_labs_board_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/materials": {
         parameters: {
             query?: never;
@@ -1468,6 +1490,146 @@ export interface components {
             rx_khz: number;
             /** Ip Address */
             ip_address: string;
+        };
+        /** LabBoardLaunchOut */
+        LabBoardLaunchOut: {
+            /** Id */
+            id: number;
+            /**
+             * Lab Key
+             * @enum {string}
+             */
+            lab_key: "uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic" | "rm2" | "rm3";
+            /** Lab Title */
+            lab_title: string;
+            /**
+             * Discipline
+             * @enum {string}
+             */
+            discipline: "skrrss" | "skrs";
+            /** Group Name */
+            group_name: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Setup
+             * @enum {string}
+             */
+            setup: "students" | "modems";
+            /** Pairs */
+            pairs: components["schemas"]["LabBoardPairOut"][];
+        };
+        /** LabBoardMemberOut */
+        LabBoardMemberOut: {
+            /** Student Id */
+            student_id: number;
+            /** Short Name */
+            short_name: string;
+            /** Is Online */
+            is_online: boolean;
+            /**
+             * Progress Percent
+             * @default 0
+             */
+            progress_percent: number;
+        };
+        /** LabBoardModemOut */
+        LabBoardModemOut: {
+            /** Position */
+            position: number;
+            /** Title */
+            title: string;
+            /** Role */
+            role?: ("hub" | "station" | "station1" | "station2" | "rm2_hub" | "rm2_inroute" | "rm2_station1" | "rm2_station2" | "rm3_hub" | "rm3_station1" | "rm3_station2" | "rm3_station3") | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "unknown" | "online" | "offline" | "wrong_device";
+            /** Student Name */
+            student_name: string | null;
+            /** Device Name */
+            device_name?: string | null;
+            /** Error */
+            error?: string | null;
+        };
+        /** LabBoardOut */
+        LabBoardOut: {
+            /**
+             * Now
+             * Format: date-time
+             */
+            now: string;
+            /** Launches */
+            launches: components["schemas"]["LabBoardLaunchOut"][];
+        };
+        /** LabBoardPairOut */
+        LabBoardPairOut: {
+            /** Id */
+            id: number;
+            /** Position */
+            position: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "waiting" | "monitoring" | "completed";
+            /** Stage */
+            stage: string;
+            /** Stage Title */
+            stage_title?: string | null;
+            /**
+             * Stages
+             * @default []
+             */
+            stages: components["schemas"]["LabBoardStageOut"][];
+            /**
+             * Percent
+             * @default 0
+             */
+            percent: number;
+            /**
+             * Best Percent
+             * @default 0
+             */
+            best_percent: number;
+            /**
+             * Start Percent
+             * @default 0
+             */
+            start_percent: number;
+            /** Completed At */
+            completed_at?: string | null;
+            /** Link State */
+            link_state?: ("task" | "off_task" | "carrier") | null;
+            /**
+             * Jammed
+             * @default false
+             */
+            jammed: boolean;
+            /** Frequency Plan */
+            frequency_plan?: number | null;
+            /** Members */
+            members: components["schemas"]["LabBoardMemberOut"][];
+            /**
+             * Modems
+             * @default []
+             */
+            modems: components["schemas"]["LabBoardModemOut"][];
+        };
+        /** LabBoardStageOut */
+        LabBoardStageOut: {
+            /** Key */
+            key: string;
+            /** Title */
+            title: string;
+            /** Passed */
+            passed: number;
+            /** Total */
+            total: number;
         };
         /** LabCatalogEntryOut */
         LabCatalogEntryOut: {
@@ -5484,6 +5646,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LabLaunchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    labs_board_api_labs_board_get: {
+        parameters: {
+            query?: {
+                discipline?: ("skrrss" | "skrs") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabBoardOut"];
                 };
             };
             /** @description Validation Error */

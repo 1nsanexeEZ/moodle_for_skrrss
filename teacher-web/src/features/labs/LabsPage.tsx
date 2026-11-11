@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils"
 
 import { useLabCatalog, useLabLaunches, type Lab } from "./api"
 import { LabLaunchDialog } from "./LabLaunchDialog"
+import { LabsBoard } from "./LabsBoard"
 import { INTEGRATION_LABELS } from "./labViews"
 
 export function LabsPage() {
@@ -31,6 +32,8 @@ export function LabsPage() {
         tag={<DisciplineTag discipline={discipline} />}
         description="К занятию допускаются студенты, сдавшие его тест-допуск на 3 и выше. Запускайте занятия для пар и следите за ходом работы."
       />
+
+      <LabsBoard />
 
       <section className="mb-10">
         <div className="mb-4 flex items-center gap-2">

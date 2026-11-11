@@ -140,3 +140,18 @@ export function modemLayoutQuery(groupId: number, labKey?: string) {
 export function useModemLayout(groupId: number | undefined, labKey?: string) {
   return useQuery({ ...modemLayoutQuery(groupId ?? 0, labKey), enabled: groupId !== undefined })
 }
+
+export type LabBoard = Schemas["LabBoardOut"]
+
+/**
+ * Борда над каталогом: все идущие занятия всех дисциплин одним запросом. Ключ под labKeys.launches —
+ * запуск и завершение занятия сбрасывают её вместе со списками запусков. Пока занятия идут, опрос
+ * такой же, как на странице занятия; без них — реже, чтобы заметить запуск с другого компьютера.
+ */
+export function useLabBoard() {
+  return useQuery({
+    queryKey: [...labKeys.launches, "board"] as const,
+    queryFn: () => unwrap(api.GET("/api/labs/board")),
+    refetchInterval: (query) => (query.state.data?.launches.length ? 2000 : 10_000),
+  })
+}
