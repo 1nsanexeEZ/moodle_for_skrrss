@@ -85,6 +85,25 @@ import {
   type Rm2Role,
 } from "./rm2Assignment"
 import {
+  RM3_CARRIER_FIELDS,
+  RM3_CARRIER_TITLES,
+  RM3_CARRIERS,
+  RM3_FIELD_TITLES,
+  RM3_NODE_FIELDS,
+  RM3_NODE_TITLES,
+  RM3_NODES,
+  isRm3FieldValid,
+  rm3Issues,
+  setRm3Field,
+  toRm3Assignment,
+  toRm3Form,
+  type Rm3Carrier,
+  type Rm3CarrierField,
+  type Rm3Form,
+  type Rm3Node,
+  type Rm3NodeField,
+} from "./rm3Assignment"
+import {
   EMPTY_WIRING,
   ROLE_TITLES,
   assign,
@@ -318,6 +337,108 @@ function Rm2PlanPicker({
   )
 }
 
+/** Одна строка полей плана РМ № 3: несущая или модем группы. */
+function Rm3PlanRow<Field extends Rm3CarrierField | Rm3NodeField>({
+  title,
+  fields,
+  values,
+  groupNumber,
+  onFieldChange,
+}: {
+  title: string
+  fields: readonly Field[]
+  values: Record<Field, string>
+  groupNumber: number
+  onFieldChange: (field: Field, value: string) => void
+}) {
+  return (
+    <span className="mt-1.5 block">
+      <span className="block text-[11px] font-medium">{title}</span>
+      <span
+        className={cn(
+          "mt-0.5 grid gap-x-1.5 gap-y-1 text-[11px] text-muted-foreground",
+          fields.length === 3 ? "grid-cols-3" : "grid-cols-2",
+        )}
+      >
+        {fields.map((field) => (
+          <label key={field} className="block min-w-0">
+            <span className="block">{RM3_FIELD_TITLES[field]}</span>
+            <input
+              aria-label={`Группа ${groupNumber}, ${title}, ${RM3_FIELD_TITLES[field]}`}
+              aria-invalid={!isRm3FieldValid(field, values[field])}
+              inputMode={field.endsWith("address") ? "decimal" : "numeric"}
+              value={values[field]}
+              onChange={(event) => onFieldChange(field, event.target.value)}
+              className="h-6 w-full min-w-0 rounded border bg-background px-1 text-[11px] text-foreground tabular-nums outline-none focus-visible:ring-1 focus-visible:ring-ring aria-invalid:border-destructive aria-invalid:text-destructive"
+            />
+          </label>
+        ))}
+      </span>
+    </span>
+  )
+}
+
+/** План группы РМ № 3: выбор плана подставляет значения, их можно поправить руками. */
+function Rm3PlanPicker({
+  planNumbers,
+  value,
+  form,
+  groupNumber,
+  onPlanChange,
+  onFieldChange,
+}: {
+  planNumbers: number[]
+  value: number
+  form: Rm3Form
+  groupNumber: number
+  onPlanChange: (plan: number) => void
+  onFieldChange: (
+    part: Rm3Carrier | Rm3Node,
+    field: Rm3CarrierField | Rm3NodeField,
+    value: string,
+  ) => void
+}) {
+  return (
+    <span className="mt-1.5 block rounded-lg bg-card/70 px-2 py-1.5">
+      <label className="flex items-center justify-between gap-2">
+        <span className="font-medium">Частотный план и адреса</span>
+        <select
+          aria-label={`План группы ${groupNumber}`}
+          value={value}
+          onChange={(event) => onPlanChange(Number(event.target.value))}
+          className="h-7 rounded-md border bg-background px-1.5 text-xs font-semibold"
+        >
+          {planNumbers.map((number) => (
+            <option key={number} value={number}>
+              № {number}
+            </option>
+          ))}
+        </select>
+      </label>
+      {RM3_CARRIERS.map((part) => (
+        <Rm3PlanRow
+          key={part}
+          title={RM3_CARRIER_TITLES[part]}
+          fields={RM3_CARRIER_FIELDS}
+          values={form[part]}
+          groupNumber={groupNumber}
+          onFieldChange={(field, value) => onFieldChange(part, field, value)}
+        />
+      ))}
+      {RM3_NODES.map((part) => (
+        <Rm3PlanRow
+          key={part}
+          title={RM3_NODE_TITLES[part]}
+          fields={RM3_NODE_FIELDS}
+          values={form[part]}
+          groupNumber={groupNumber}
+          onFieldChange={(field, value) => onFieldChange(part, field, value)}
+        />
+      ))}
+    </span>
+  )
+}
+
 export function ModemLabSetupPage() {
   const { labKey } = useParams()
   const navigate = useNavigate()
@@ -355,10 +476,15 @@ export function ModemLabSetupPage() {
   const [forms, setForms] = useState<Record<string, AssignmentForm>>({})
   // РМ № 2: то же для группы, значения у неё свои.
   const [rm2Forms, setRm2Forms] = useState<Record<string, Rm2Form>>({})
+  // РМ № 3: то же для группы РМ № 3.
+  const [rm3Forms, setRm3Forms] = useState<Record<string, Rm3Form>>({})
   const frequencyPlans = useMemo(() => lab?.frequency_plans ?? [], [lab])
   const rm2Plans = useMemo(() => lab?.rm2_plans ?? [], [lab])
+  const rm3Plans = useMemo(() => lab?.rm3_plans ?? [], [lab])
+  // У занятия пул только один из трёх, план по умолчанию — по номеру пары или группы, по кругу.
+  const planCount = Math.max(frequencyPlans.length, rm2Plans.length, rm3Plans.length)
   const planOf = (index: number, a: number, b: number) =>
-    plans[pairKey(a, b)] ?? (index % Math.max(frequencyPlans.length, rm2Plans.length, 1)) + 1
+    plans[pairKey(a, b)] ?? (index % Math.max(planCount, 1)) + 1
   const formOf = (index: number, a: number, b: number): AssignmentForm | undefined => {
     const saved = forms[pairKey(a, b)]
     if (saved) return saved
@@ -372,6 +498,13 @@ export function ModemLabSetupPage() {
     const plan = planOf(index, a, b)
     const pool = rm2Plans.find((item) => item.number === plan) ?? rm2Plans[0]
     return pool && toRm2Form(pool)
+  }
+  const rm3FormOf = (index: number, a: number, b: number): Rm3Form | undefined => {
+    const saved = rm3Forms[pairKey(a, b)]
+    if (saved) return saved
+    const plan = planOf(index, a, b)
+    const pool = rm3Plans.find((item) => item.number === plan) ?? rm3Plans[0]
+    return pool && toRm3Form(pool)
   }
   const [nodes, setNodes, onNodesChange] = useNodesState<AppNode>([])
   const [flow, setFlow] = useState<ReactFlowInstance<AppNode, Edge>>()
@@ -389,6 +522,7 @@ export function ModemLabSetupPage() {
     const saved: Record<string, number> = {}
     const savedForms: Record<string, AssignmentForm> = {}
     const savedRm2Forms: Record<string, Rm2Form> = {}
+    const savedRm3Forms: Record<string, Rm3Form> = {}
     for (const pair of data.pairs) {
       const [a, b] = pair.modems
       if (!a || !b) continue
@@ -396,10 +530,12 @@ export function ModemLabSetupPage() {
       if (pair.frequency_plan) saved[key] = pair.frequency_plan
       if (pair.assignment) savedForms[key] = toForm(pair.assignment)
       if (pair.rm2_assignment) savedRm2Forms[key] = toRm2Form(pair.rm2_assignment)
+      if (pair.rm3_assignment) savedRm3Forms[key] = toRm3Form(pair.rm3_assignment)
     }
     setPlans(saved)
     setForms(savedForms)
     setRm2Forms(savedRm2Forms)
+    setRm3Forms(savedRm3Forms)
     // Спутник со своим сдвигом подходит под «свой сдвиг»: у него translation не задан.
     const mode =
       LINK_MODES.find(
@@ -419,6 +555,7 @@ export function ModemLabSetupPage() {
     setPlans({})
     setForms({})
     setRm2Forms({})
+    setRm3Forms({})
     if (id === undefined) return
     try {
       const [data, roster] = await Promise.all([
@@ -623,7 +760,16 @@ export function ModemLabSetupPage() {
         firstRm2Plan.hub.tx_khz + firstRm2Plan.station1.rx_khz,
       )
     : []
-  const issues = [...summary.issues, ...planIssues, ...rm2PlanIssues]
+  // РМ № 3: то же для групп; несущая сходится, если TX − RX равно разности LO.
+  const rm3PlanIssues = rm3Plans.length
+    ? rm3Issues(
+        wiring.links.flatMap(([a, b], index) => {
+          const form = rm3FormOf(index, a, b)
+          return form ? [{ group: index + 1, form }] : []
+        }),
+      )
+    : []
+  const issues = [...summary.issues, ...planIssues, ...rm2PlanIssues, ...rm3PlanIssues]
   const errors = issues.filter((issue) => issue.level === "error")
 
   function start() {
@@ -638,11 +784,13 @@ export function ModemLabSetupPage() {
           const [a, b] = wiring.links[index] ?? [0, 0]
           const form = formOf(index, a, b)
           const rm2Form = rm2FormOf(index, a, b)
+          const rm3Form = rm3FormOf(index, a, b)
           return {
             ...pair,
-            frequency_plan: frequencyPlans.length || rm2Plans.length ? planOf(index, a, b) : null,
+            frequency_plan: planCount ? planOf(index, a, b) : null,
             assignment: form ? toAssignment(form) : null,
             rm2_assignment: rm2Form ? toRm2Assignment(rm2Form) : null,
+            rm3_assignment: rm3Form ? toRm3Assignment(rm3Form) : null,
           }
         }),
         link: { medium: mode.medium, translation_khz: translation },
@@ -838,6 +986,7 @@ export function ModemLabSetupPage() {
                     if (group.length !== size || seats.every((seat) => !seat.student)) return null
                     const form = formOf(index, a, b)
                     const rm2Form = rm2FormOf(index, a, b)
+                    const rm3Form = rm3FormOf(index, a, b)
                     return (
                       <li
                         key={group.join("-")}
@@ -895,6 +1044,26 @@ export function ModemLabSetupPage() {
                               setRm2Forms((current) => ({
                                 ...current,
                                 [pairKey(a, b)]: setRm2Field(rm2Form, role, field, value),
+                              }))
+                            }
+                          />
+                        )}
+                        {rm3Form && (
+                          <Rm3PlanPicker
+                            planNumbers={rm3Plans.map((item) => item.number)}
+                            value={planOf(index, a, b)}
+                            form={rm3Form}
+                            groupNumber={index + 1}
+                            onPlanChange={(plan) => {
+                              const key = pairKey(a, b)
+                              setPlans((current) => ({ ...current, [key]: plan }))
+                              // Новый план подставляет свои значения вместо прежних правок.
+                              setRm3Forms(({ [key]: _dropped, ...rest }) => rest)
+                            }}
+                            onFieldChange={(part, field, value) =>
+                              setRm3Forms((current) => ({
+                                ...current,
+                                [pairKey(a, b)]: setRm3Field(rm3Form, part, field, value),
                               }))
                             }
                           />

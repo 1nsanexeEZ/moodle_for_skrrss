@@ -1513,6 +1513,8 @@ export interface components {
             frequency_plans: components["schemas"]["FrequencyPlanOut"][];
             /** Rm2 Plans */
             rm2_plans: components["schemas"]["Rm2PlanOut"][];
+            /** Rm3 Plans */
+            rm3_plans: components["schemas"]["Rm3PlanOut"][];
             /** Modem Roles */
             modem_roles: ("hub" | "station" | "station1" | "station2" | "rm2_hub" | "rm2_inroute" | "rm2_station1" | "rm2_station2" | "rm3_hub" | "rm3_station1" | "rm3_station2" | "rm3_station3")[];
         };
@@ -1703,6 +1705,7 @@ export interface components {
             frequency_plan?: number | null;
             assignment?: components["schemas"]["PairAssignment"] | null;
             rm2_assignment?: components["schemas"]["Rm2Assignment"] | null;
+            rm3_assignment?: components["schemas"]["Rm3Assignment"] | null;
         };
         /**
          * LabLinkSettings
@@ -1816,6 +1819,7 @@ export interface components {
             frequency_plan?: number | null;
             assignment?: components["schemas"]["PairAssignment"] | null;
             rm2_assignment?: components["schemas"]["Rm2Assignment"] | null;
+            rm3_assignment?: components["schemas"]["Rm3Assignment"] | null;
         };
         /**
          * LabModemSlotIn
@@ -1908,6 +1912,7 @@ export interface components {
             frequency_plan?: number | null;
             assignment?: components["schemas"]["PairAssignment"] | null;
             rm2_assignment?: components["schemas"]["Rm2Assignment"] | null;
+            rm3_assignment?: components["schemas"]["Rm3Assignment"] | null;
             /**
              * Plan Edited
              * @default false
@@ -2289,6 +2294,58 @@ export interface components {
             inroute: components["schemas"]["InrouteAssignment"];
             station1: components["schemas"]["TransmitterAssignment"];
             station2: components["schemas"]["TransmitterAssignment"];
+            /** Number */
+            number: number;
+        };
+        /**
+         * Rm3Assignment
+         * @description Задание группы: значения плана из пула или введённые преподавателем. Сети TX map и SVLAN RX
+         *     не задаются отдельно — они следуют из сетей и SVLAN других модемов, поэтому задание всегда
+         *     согласовано. Остальное (LO, SymRate, MODCOD, TDMA prot, уровни) у всех планов одно.
+         */
+        Rm3Assignment: {
+            forward: components["schemas"]["Rm3Carrier"];
+            tdma1: components["schemas"]["Rm3Carrier"];
+            tdma2: components["schemas"]["Rm3Carrier"];
+            hub: components["schemas"]["Rm3Node"];
+            station1: components["schemas"]["Rm3Node"];
+            station2: components["schemas"]["Rm3Node"];
+            station3: components["schemas"]["Rm3Node"];
+        };
+        /**
+         * Rm3Carrier
+         * @description Несущая: RF приёма и передачи, кГц. На ПЧ это одна частота, если TX − RX = TX LO − RX LO.
+         */
+        Rm3Carrier: {
+            /** Rx Khz */
+            rx_khz: number;
+            /** Tx Khz */
+            tx_khz: number;
+        };
+        /**
+         * Rm3Node
+         * @description Модем группы: адрес /24, свой SVLAN (в него модем отправляет данные) и ПК курсанта.
+         */
+        Rm3Node: {
+            /** Ip Address */
+            ip_address: string;
+            /** Svlan */
+            svlan: number;
+            /** Pc Address */
+            pc_address: string;
+        };
+        /**
+         * Rm3PlanOut
+         * @description План РМ № 3: значения из пула, которые подставляются в задание группы.
+         */
+        Rm3PlanOut: {
+            forward: components["schemas"]["Rm3Carrier"];
+            tdma1: components["schemas"]["Rm3Carrier"];
+            tdma2: components["schemas"]["Rm3Carrier"];
+            hub: components["schemas"]["Rm3Node"];
+            station1: components["schemas"]["Rm3Node"];
+            station2: components["schemas"]["Rm3Node"];
+            station3: components["schemas"]["Rm3Node"];
             /** Number */
             number: number;
         };

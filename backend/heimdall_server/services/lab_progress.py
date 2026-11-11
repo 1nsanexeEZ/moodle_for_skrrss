@@ -38,7 +38,8 @@ from heimdall_server.services.rm2_progress import (
 )
 from heimdall_server.services.rm2_progress import roles_of as rm2_roles_of
 from heimdall_server.services.rm3_progress import TOPOLOGY as RM3_TOPOLOGY
-from heimdall_server.services.rm3_progress import evaluate_rm3
+from heimdall_server.services.rm3_progress import assigned_plan, evaluate_rm3
+from heimdall_server.services.rm3_progress import group_assignment as rm3_group_assignment
 from heimdall_server.services.rm3_progress import roles_of as rm3_roles_of
 from heimdall_server.services.scpc_progress import (
     Carrier,
@@ -198,7 +199,8 @@ def update_pair(
         )
     elif topology == RM3_TOPOLOGY:
         progress = evaluate_rm3(
-            {roles[slot.position]: _slot_view(slot, settings, now) for slot in slots}
+            {roles[slot.position]: _slot_view(slot, settings, now) for slot in slots},
+            assigned_plan(rm3_group_assignment(pair.frequency_plan, pair.assignment)),
         )
     elif topology == "dama":
         hub = next(slot for slot in slots if roles[slot.position] == "hub")
