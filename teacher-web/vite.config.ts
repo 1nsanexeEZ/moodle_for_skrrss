@@ -3,10 +3,21 @@ import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
 import { defineConfig } from "vite"
 
+import { legacyCssPlugin } from "./vite/legacyCss"
+
 const API_TARGET = process.env.HEIMDALL_API ?? "http://localhost:8000"
 
+// Кабинет открывают с компьютеров аудитории, где браузеры бывают старыми: Chrome 109 на Windows 7,
+// давние Яндекс.Браузер, Opera и Edge. Сборка понижает под них синтаксис JS и CSS (oklch → hex),
+// legacyCssPlugin — слои @layer и color-mix. Ниже Chromium 88 не опускаемся: нужен :is()/:where().
+const BROWSERS = ["chrome88", "edge88", "firefox78", "safari14"]
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), legacyCssPlugin()],
+  build: {
+    target: BROWSERS,
+    cssTarget: BROWSERS,
+  },
   resolve: {
     alias: { "@": path.resolve(import.meta.dirname, "./src") },
   },

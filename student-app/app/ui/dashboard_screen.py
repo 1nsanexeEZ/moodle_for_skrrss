@@ -25,6 +25,7 @@ class DashboardScreen(QWidget):
     logout_requested = Signal()
     switch_discipline_requested = Signal()
     open_station_requested = Signal()
+    material_requested = Signal(object)
 
     def __init__(self):
         super().__init__()
@@ -95,6 +96,7 @@ class DashboardScreen(QWidget):
 
         # Задание лабораторной с модемами: видно, пока идёт лабораторная.
         self.lab_card = LabTaskCard()
+        self.lab_card.material_requested.connect(self.material_requested.emit)
         self.lab_card.hide()
         self._has_tests = False
         outer.addWidget(self.lab_card, 3)

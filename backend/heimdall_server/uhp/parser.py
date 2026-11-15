@@ -223,21 +223,41 @@ def _demodulator_modcod(table: dict[str, str]) -> str | None:
     return f"{modulation} {rate}" if modulation and rate else None
 
 
+def _status_int(pattern: str, pre: str) -> int | None:
+    """Число из строки настроек на странице состояния; нет поля или прочерки — None.
+
+    На живых модемах РМ № 1 (ПО 3.0) страница бывала без строки «LO:» — видимо, когда интерфейс
+    выключен или профиль не запущен. Такое состояние — не ошибка разбора: поля просто нет.
+    """
+    raw = _optional(pattern, pre)
+    return int(raw) if raw is not None and re.fullmatch(r"-?\d+", raw) else None
+
+
+def _status_flag(pattern: str, pre: str) -> bool:
+    """ON/OFF на странице состояния; поля нет — выключено."""
+    return _optional(pattern + r"\s*(ON|OFF)\b", pre) == "ON"
+
+
+def _interface_up(pre: str) -> bool:
+    return _search(r"interface\s+is\s+(\w+)", pre, "interface").upper() == "UP"
+
+
 def parse_demodulator_status(html: str) -> UhpDemodulatorStatus:
     pre = parse_page(html).pre
     table = _pre_table(pre, "InLvl")
+    # 3.5: «LNB-pwr: ON/OFF», 3.8 в режимах DAMA: «LNB-pwr: 18V».
+    lnb = _optional(r"LNB-pwr:\s*(\S+)", pre)
     return UhpDemodulatorStatus(
-        is_up=_search(r"interface is (\w+)", pre, "interface") == "UP",
-        # 3.5: «LNB-pwr: ON/OFF», 3.8 в режимах DAMA: «LNB-pwr: 18V».
-        lnb_power=_search(r"LNB-pwr:\s*(\S+)", pre, "LNB-pwr") != "OFF",
-        ref_10mhz=_on_off(r"T10M:", pre, "T10M"),
+        is_up=_interface_up(pre),
+        lnb_power=lnb is not None and lnb != "OFF",
+        ref_10mhz=_status_flag(r"T10M:", pre),
         search_bw_khz=_int_or_none(_optional(r"SearchBW:\s*(\d+)", pre)),
-        lo_khz=int(_search(r"\bLO:\s*(\d+)", pre, "LO")),
-        if_frequency_khz=int(_search(r"\bFrq:\s*(\d+)", pre, "Frq")),
-        symbol_rate_ksps=int(_search(r"\bSR:\s*(\d+)", pre, "SR")),
+        lo_khz=_status_int(r"(?i)\bLO\s*:\s*(-?\d+)", pre),
+        if_frequency_khz=_status_int(r"(?i)\bFrq\s*:\s*(-?\d+)", pre),
+        symbol_rate_ksps=_status_int(r"\bSR\s*:\s*(\d+)", pre),
         # У прошивки 3.0 один вход приёма: строки «Input:» нет.
         input=_optional(r"Input:\s*(RX-\d)", pre),
-        spectral_inversion=_on_off(r"SpI:", pre, "SpI"),
+        spectral_inversion=_status_flag(r"SpI:", pre),
         input_level_dbm=_float_or_none(table.get("InLvl")),  # «NoSig» — None
         modcod=_demodulator_modcod(table),
         cn_db=_float_or_none(table.get("C/N")),
@@ -259,15 +279,15 @@ def parse_modulator_status(html: str) -> UhpModulatorStatus:
     rolloff = _optional(r"Rolloff:\s*(\d+)%", pre)
     pilots = _optional(r"Pilots:\s*(ON|OFF)", pre)
     return UhpModulatorStatus(
-        is_up=_search(r"interface is (\w+)", pre, "interface") == "UP",
-        if_frequency_khz=int(_search(r"\bFreq:\s*(\d+)", pre, "Freq")),
-        lo_khz=int(_search(r"\bLO:\s*(\d+)", pre, "LO")),
-        symbol_rate_ksps=int(_search(r"\bSR:\s*(\d+)", pre, "SR")),
+        is_up=_interface_up(pre),
+        if_frequency_khz=_status_int(r"(?i)\bFreq\s*:\s*(-?\d+)", pre),
+        lo_khz=_status_int(r"(?i)\bLO\s*:\s*(-?\d+)", pre),
+        symbol_rate_ksps=_status_int(r"\bSR\s*:\s*(\d+)", pre),
         set_level_dbm=_float_or_none(_optional(r"SetLvl:\s*(-?[\d.]+)", pre)),
         output_level_dbm=_float_or_none(_optional(r"OutLvl:\s*(-?[\d.]+)", pre)),
-        tx_on=_on_off(r"\bTX:", pre, "TX"),
-        buc_power_24v=_on_off(r"24V:", pre, "24V"),
-        ref_10mhz=_on_off(r"10M:", pre, "10M"),
+        tx_on=_status_flag(r"\bTX:", pre),
+        buc_power_24v=_status_flag(r"24V:", pre),
+        ref_10mhz=_status_flag(r"10M:", pre),
         mode=_optional(r"\bMode:\s*(\S+)", pre),
         modcod=_modulator_modcod(pre),
         rolloff_percent=int(rolloff) if rolloff else None,

@@ -229,6 +229,8 @@ def carrier_of(m: ModemView, link: Link, pair_position: int | None = None) -> Ca
     else:
         # На странице модулятора — ПЧ; RF = ПЧ + LO (BUC с нижним гетеродином).
         frequency = modulator.if_frequency_khz
+        if frequency is None or modulator.symbol_rate_ksps is None:
+            return None  # строки настроек на странице модулятора нет
         if link.medium == "satellite":
             rf = frequency + modulator.lo_khz if modulator.lo_khz else frequency
             point = rf - link.translation_khz
@@ -450,6 +452,26 @@ def build_progress(
         link_up=all(item.ok for item in items[link_stage]),
         stages=built,
     )
+
+
+class MemberTodo(BaseModel):
+    """Проверка модема студента, которая ещё не пройдена: что именно он не доделал."""
+
+    stage: str  # название этапа
+    title: str
+    hint: str | None = None
+    # True — модем не отвечает, проверить нечем; False — проверено, и значение не то.
+    no_data: bool = False
+
+
+def member_todo(progress: PairProgress, roles: Collection[str]) -> list[MemberTodo]:
+    """Непройденные проверки модемов студента (те же, по которым считается его процент)."""
+    return [
+        MemberTodo(stage=stage.title, title=item.title, hint=item.hint, no_data=item.ok is None)
+        for stage in progress.stages
+        for item in stage.items
+        if not item.ok and set(item.owners) & set(roles)
+    ]
 
 
 def member_percent(progress: PairProgress, roles: Collection[str]) -> int:

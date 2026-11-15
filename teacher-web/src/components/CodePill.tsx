@@ -12,17 +12,41 @@ type CodePillProps = {
   className?: string
 }
 
+/** Копирование в буфер. Кабинет открывают по http с адреса сервера: там navigator.clipboard нет
+ * (он только для https и localhost), поэтому запасной путь — через скрытое поле. */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+  } catch {
+    // ниже — запасной путь
+  }
+  const field = document.createElement("textarea")
+  field.value = text
+  field.setAttribute("readonly", "")
+  field.style.position = "fixed"
+  field.style.opacity = "0"
+  document.body.appendChild(field)
+  field.select()
+  try {
+    return document.execCommand("copy")
+  } catch {
+    return false
+  } finally {
+    field.remove()
+  }
+}
+
 export function CodePill({ code, hidden = false, size = "sm", className }: CodePillProps) {
   const [copied, setCopied] = useState(false)
 
   async function copy(event: React.MouseEvent) {
     event.stopPropagation()
-    try {
-      await navigator.clipboard.writeText(code)
+    if (await copyText(code)) {
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)
-    } catch {
-      // буфер обмена недоступен (например, не https) — просто ничего не делаем
     }
   }
 

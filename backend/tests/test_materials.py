@@ -361,3 +361,28 @@ async def test_backup_with_broken_file_is_rejected(teacher_client: AsyncClient, 
     assert response.status_code == 400
     assert "materials.content" in response.json()["detail"]
     assert (await export(teacher_client))["tables"]["materials"] == backup["tables"]["materials"]
+
+
+async def test_material_is_bound_to_a_workplace(teacher_client: AsyncClient):
+    created = await _created(teacher_client, discipline="skrrss", lab_key="rm3")
+    assert created["lab_key"] == "rm3"
+
+    # Только РМ из каталога и той же дисциплины.
+    unknown = await _upload(teacher_client, discipline="skrrss", lab_key="rm9")
+    assert unknown.status_code == 400
+    other = await _upload(teacher_client, discipline="skrs", lab_key="rm3")
+    assert other.status_code == 400
+
+    moved = await teacher_client.patch(f"/api/materials/{created['id']}", json={"lab_key": "rm2"})
+    assert moved.json()["lab_key"] == "rm2"
+    common = await teacher_client.patch(f"/api/materials/{created['id']}", json={"lab_key": None})
+    assert common.json()["lab_key"] is None
+    # Поле не передано — привязка не меняется.
+    await teacher_client.patch(f"/api/materials/{created['id']}", json={"lab_key": "rm2"})
+    kept = await teacher_client.patch(f"/api/materials/{created['id']}", json={"title": "Новое"})
+    assert kept.json()["lab_key"] == "rm2"
+    # Другая дисциплина — РМ СКРРСС к методичке больше не относится.
+    moved_away = await teacher_client.patch(
+        f"/api/materials/{created['id']}", json={"discipline": "skrs"}
+    )
+    assert moved_away.json()["lab_key"] is None

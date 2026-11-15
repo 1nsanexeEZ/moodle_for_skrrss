@@ -7,14 +7,14 @@ from app.labs.router_client import RouterClient
 ROLE_TITLES = {
     "hub": "центр, DAMA hub",
     "station": "станция, DAMA station",
-    "rm2_hub": "центр, DAMA hub",
-    "rm2_inroute": "inroute, DAMA inroute",
-    "rm2_station1": "станция № 1, DAMA station",
-    "rm2_station2": "станция № 2, DAMA station",
-    "rm3_hub": "центр, MF hub",
-    "rm3_station1": "станция № 1, Star station",
-    "rm3_station2": "станция № 2, Star station",
-    "rm3_station3": "станция № 3, Star station",
+    "rm2_hub": "DAMA Hub",
+    "rm2_inroute": "DAMA Inroute",
+    "rm2_station1": "DAMA Station № 1",
+    "rm2_station2": "DAMA Station № 2",
+    "rm3_hub": "HUB, MF hub",
+    "rm3_station1": "Star Station № 1",
+    "rm3_station2": "Star Station № 2",
+    "rm3_station3": "Star Station № 3",
 }
 
 

@@ -64,10 +64,10 @@ class Rm2Role:
 
 
 ROLES: Final[tuple[Rm2Role, ...]] = (
-    Rm2Role("rm2_hub", "hub", "центр", "DAMA hub"),
-    Rm2Role("rm2_inroute", "inroute", "inroute", "DAMA inroute", transmits=False),
-    Rm2Role("rm2_station1", "station1", "станция № 1", "DAMA station"),
-    Rm2Role("rm2_station2", "station2", "станция № 2", "DAMA station"),
+    Rm2Role("rm2_hub", "hub", "DAMA Hub", "DAMA hub"),
+    Rm2Role("rm2_inroute", "inroute", "DAMA Inroute", "DAMA inroute", transmits=False),
+    Rm2Role("rm2_station1", "station1", "DAMA Station № 1", "DAMA station"),
+    Rm2Role("rm2_station2", "station2", "DAMA Station № 2", "DAMA station"),
 )
 HUB, INROUTE, STATION1, STATION2 = ROLES
 

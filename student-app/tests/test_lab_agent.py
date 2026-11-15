@@ -184,10 +184,12 @@ def test_dashboard_card_shows_task_sections_and_progress(qapp):
     texts = [widget.text() for widget in card.findChildren(type(card.title)) if widget.text()]
     assert any("http://10.0.0.191" in text for text in texts)
     assert "Модем «Место 1 — A» — станция, DAMA station" in texts
-    assert any("<b>1 410 000 кГц</b>" in text for text in texts)
-    steps = next(text for text in texts if "<ol" in text)
-    assert "<b>Site setup</b><br>– Слева нажмите «Site setup».<br>– Нажмите Apply." in steps
-    assert "<b>Save config</b></li>" in steps
+    assert "1 410 000 кГц" in texts
+    # Шаги — отдельные карточки: номер, заголовок и действия по строке.
+    assert "ШАГИ · 2" in texts
+    assert {"Site setup", "Слева нажмите «Site setup».", "Нажмите Apply.", "Save config"} <= set(
+        texts
+    )
 
     screen.set_lab_task(None)
     assert card.isHidden()
@@ -223,9 +225,9 @@ def test_modem_task_shows_two_modems_of_one_student_on_rm2():
     text = describe_modem_task(task)
 
     assert "Ваши модемы:" in text
-    assert "«Стол 1» (центр, DAMA hub) — http://h" in text
-    assert "«Стол 2» (inroute, DAMA inroute) — http://i" in text
-    assert "Напарник: Сидоров, модем «Стол 3» (станция № 1, DAMA station)" in text
+    assert "«Стол 1» (DAMA Hub) — http://h" in text
+    assert "«Стол 2» (DAMA Inroute) — http://i" in text
+    assert "Напарник: Сидоров, модем «Стол 3» (DAMA Station № 1)" in text
 
 
 def test_modem_task_names_dama_roles():
@@ -332,7 +334,7 @@ def test_card_shows_this_computer_and_offers_to_switch(qapp):
 
     assert not card.computer_box.isHidden()
     texts = _card_texts(card)
-    assert "Этот компьютер — ПК № 2. Настройте модем «Стол 3» (станция № 2)" in texts
+    assert "Этот компьютер — ПК № 2. Настройте модем «Стол 3» (Star Station № 2)" in texts
     assert any("http://10.215.17.33" in text for text in texts)
     # Веб-интерфейс другой станции и «напарник» из самого себя не показываются.
     assert not any('href="http://10.215.17.32"' in text for text in texts)
@@ -354,8 +356,10 @@ def test_card_without_computer_is_as_before(qapp):
 
 def test_role_titles_cover_rm3():
     for titles in (AGENT_TITLES, CARD_TITLES):
-        assert titles["rm3_hub"] == "центр, MF hub"
-        assert titles["rm3_station3"] == "станция № 3, Star station"
+        assert titles["rm3_hub"] == "HUB, MF hub"
+        assert titles["rm3_station3"] == "Star Station № 3"
+        assert titles["rm2_hub"] == "DAMA Hub"
+        assert titles["rm2_station1"] == "DAMA Station № 1"
 
 
 class StubSeatApi(StubModemTaskApi):
@@ -400,3 +404,35 @@ def test_card_in_control_mode_hides_progress(qapp):
     assert card.eyebrow.text() == "РАБОЧЕЕ МЕСТО · БАЗОВЫЕ ПОДСКАЗКИ"
     assert not card.percent.isHidden() and not card.progress.isHidden()
     assert card.stage.text() == "Следующий этап: Site setup"
+
+
+def test_card_shows_lab_materials_and_requests_download(qapp):
+    card = LabTaskCard()
+    requested = []
+    card.material_requested.connect(requested.append)
+    material = {
+        "id": 7,
+        "title": "Методичка РМ № 3",
+        "discipline": "skrrss",
+        "description": None,
+        "filename": "rm3.pdf",
+        "content_type": "application/pdf",
+        "size_bytes": 2048,
+        "created_at": "2026-11-15T10:00:00Z",
+        "lab_key": "rm3",
+    }
+    card.show_task(STAR_COMMAND | {"materials": [material]})
+
+    texts = _card_texts(card)
+    assert "МЕТОДИЧКА ПО РАБОЧЕМУ МЕСТУ" in texts and "Методичка РМ № 3" in texts
+    button = next(b for b in card.findChildren(QPushButton) if b.text() == "Открыть")
+    button.click()
+    assert [m.id for m in requested] == [7]
+    card.set_material_busy(True)
+    assert not button.isEnabled()
+
+
+def test_card_without_materials_has_no_materials_block(qapp):
+    card = LabTaskCard()
+    card.show_task(STAR_COMMAND)
+    assert "МЕТОДИЧКА ПО РАБОЧЕМУ МЕСТУ" not in _card_texts(card)

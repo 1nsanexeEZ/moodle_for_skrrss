@@ -12,7 +12,14 @@ import { DisciplineTag } from "@/features/disciplines/DisciplineTag"
 import { errorText } from "@/lib/api/client"
 import { formatDate, pluralize } from "@/lib/format"
 
-import { downloadMaterial, useDeleteMaterial, useMaterials, type Material } from "./api"
+import {
+  downloadMaterial,
+  useDeleteMaterial,
+  useMaterials,
+  useSetMaterialLab,
+  type Material,
+} from "./api"
+import { LabSelect } from "./LabSelect"
 import { formatFileSize } from "./materialFiles"
 import { MaterialUploadDialog } from "./MaterialUploadDialog"
 
@@ -92,6 +99,7 @@ export function MaterialsPage() {
 
 function MaterialRow({ material, onDelete }: { material: Material; onDelete: () => void }) {
   const [downloading, setDownloading] = useState(false)
+  const setLab = useSetMaterialLab()
 
   async function download() {
     setDownloading(true)
@@ -120,6 +128,26 @@ function MaterialRow({ material, onDelete }: { material: Material; onDelete: () 
           {material.uploaded_by_name && ` · ${material.uploaded_by_name}`}
         </p>
       </div>
+      <LabSelect
+        size="sm"
+        className="hidden w-52 sm:flex"
+        value={material.lab_key}
+        disabled={setLab.isPending}
+        onChange={(labKey) =>
+          setLab.mutate(
+            { materialId: material.id, labKey },
+            {
+              onSuccess: () =>
+                toast.success(
+                  labKey
+                    ? "Методичка привязана к рабочему месту"
+                    : "Методичка — для всей дисциплины",
+                ),
+              onError: (mutationError) => toast.error(errorText(mutationError)),
+            },
+          )
+        }
+      />
       <Button variant="outline" size="sm" disabled={downloading} onClick={() => void download()}>
         {downloading ? <LoaderCircle className="animate-spin" /> : <Download />}
         Скачать

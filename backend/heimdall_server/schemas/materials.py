@@ -16,6 +16,8 @@ class MaterialUpdate(BaseModel):
     discipline: Discipline | None = None
     # null или пустая строка убирают описание; если поля нет — остаётся прежнее.
     description: MaterialDescription | None = None
+    # null отвязывает методичку от рабочего места; если поля нет — остаётся прежнее.
+    lab_key: str | None = None
 
 
 class StudentMaterialOut(BaseModel):
@@ -31,6 +33,8 @@ class StudentMaterialOut(BaseModel):
     content_type: str
     size_bytes: int
     created_at: datetime
+    # Рабочее место, к которому относится методичка; None — общая по дисциплине.
+    lab_key: str | None = None
 
 
 class MaterialOut(StudentMaterialOut):

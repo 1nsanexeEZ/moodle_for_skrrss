@@ -688,7 +688,7 @@ def test_hub_task_has_every_value():
 def test_station_task_has_its_own_values(key: str, number: int):
     text = _task_text(key)
     subnet = PLAN_SUBNETS[0][number]
-    assert f"станция № {number}" in text and "Star station" in text
+    assert f"Star Station № {number}" in text and "Star station" in text
     for value in (
         "Frequency (kHz): впишите 11350000",
         "Max TLC TX level (-dBm): впишите 15",
@@ -1052,7 +1052,7 @@ async def test_teacher_sets_plan_and_values_of_a_group(
     assert layout["pairs"][0]["rm2_assignment"] is None
     headers = await _student_headers(client, students[1])
     command = await _command(client, headers)
-    station2 = next(s for s in command["task"]["sections"] if "станция № 2" in s["title"])
+    station2 = next(s for s in command["task"]["sections"] if "Star Station № 2" in s["title"])
     values = {p["name"]: p["value"] for p in station2["params"]}
     assert values["IP address модема"] == "192.168.44.1 /24"
     assert values["TX map"] == "192.168.1.0 /24 → SVLAN 44"
@@ -1070,7 +1070,7 @@ async def test_computer_gets_first_free_station_and_keeps_it(
     assert first["computer"]["modem_title"] == "Стол 2"
     assert first["computer"]["web_url"] == first["modems"][1]["web_url"]
     assert first["computer"]["message"] is None
-    assert _titles(first) == ["Модем «Стол 2» — станция № 1, Star station"]
+    assert _titles(first) == ["Модем «Стол 2» — Star Station № 1, режим Star station"]
     # Задания других компьютеров нет, но место сменить можно.
     text = str(first["task"]["sections"])
     assert "192.168.2.1" in text and "192.168.3.1" not in text
@@ -1085,7 +1085,7 @@ async def test_computer_gets_first_free_station_and_keeps_it(
     second = await _command(client, headers, _device("pc-b", "КЛАСС-2"))
     third = await _command(client, headers, _device("pc-c"))
     assert (second["computer"]["pc_number"], third["computer"]["pc_number"]) == (2, 3)
-    assert _titles(third) == ["Модем «Стол 4» — станция № 3, Star station"]
+    assert _titles(third) == ["Модем «Стол 4» — Star Station № 3, режим Star station"]
 
     # Преподаватель видит компьютер у каждой станции; идентификатор наружу не уходит.
     pair = (await teacher_client.get(f"/api/labs/launches/{launch['id']}")).json()["pairs"][0]
@@ -1115,7 +1115,7 @@ async def test_changing_seat_swaps_computers(
     swapped = await _seat(client, headers, _device("pc-a", "A"), position_of[2])
     assert swapped.status_code == 200, swapped.text
     assert swapped.json()["computer"]["pc_number"] == 2
-    assert _titles(swapped.json()) == ["Модем «Стол 3» — станция № 2, Star station"]
+    assert _titles(swapped.json()) == ["Модем «Стол 3» — Star Station № 2, режим Star station"]
     other = await _command(client, headers, _device("pc-b", "B"))
     assert other["computer"]["pc_number"] == 1
     # Повторный выбор того же места ничего не ломает.
@@ -1162,9 +1162,9 @@ async def test_old_app_without_device_id_sees_all_stations(
     command = await _command(client, headers)
     assert command["computer"] is None
     assert _titles(command) == [
-        "Модем «Стол 2» — станция № 1, Star station",
-        "Модем «Стол 3» — станция № 2, Star station",
-        "Модем «Стол 4» — станция № 3, Star station",
+        "Модем «Стол 2» — Star Station № 1, режим Star station",
+        "Модем «Стол 3» — Star Station № 2, режим Star station",
+        "Модем «Стол 4» — Star Station № 3, режим Star station",
     ]
     assert [modem["is_yours"] for modem in command["modems"]] == [False, True, True, True]
     pair = (await teacher_client.get(f"/api/labs/launches/{launch['id']}")).json()["pairs"][0]
@@ -1181,7 +1181,7 @@ async def test_hub_student_is_not_affected_by_computers(
     headers = await _student_headers(client, students[0])
     command = await _command(client, headers, _device("pc-hub", "ЦЕНТР"))
     assert command["computer"] is None
-    assert _titles(command) == ["Модем «Стол 1» — центр, MF hub"]
+    assert _titles(command) == ["Модем «Стол 1» — HUB, режим MF hub"]
     response = await _seat(client, headers, _device("pc-hub"), 1)
     assert response.status_code == 409
     pair = (await teacher_client.get(f"/api/labs/launches/{launch['id']}")).json()["pairs"][0]

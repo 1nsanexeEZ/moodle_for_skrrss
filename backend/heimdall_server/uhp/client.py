@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 import httpx
 
 from heimdall_server.uhp import parser
-from heimdall_server.uhp.html import UhpPageError
+from heimdall_server.uhp.html import UhpPageError, parse_page
 from heimdall_server.uhp.models import (
     UhpConfig,
     UhpHubStation,
@@ -68,6 +68,16 @@ def active_profile_number(slots: list[UhpProfileSlot]) -> int | None:
         return running.number
     candidate = next((slot for slot in slots if slot.valid and slot.autorun), None)
     return candidate.number if candidate else None
+
+
+def _parsed[T](path: str, parse: Callable[[str], T], html: str) -> T:
+    """Разбор страницы; в ошибке — адрес страницы и начало её текста, чтобы по сообщению на
+    вкладке «Модемы» было видно, что модем на самом деле показал."""
+    try:
+        return parse(html)
+    except UhpPageError as error:
+        text = " ".join(parse_page(html).text.split())[:300]
+        raise UhpPageError(f"{path}: {error}. Модем показал: «{text}»") from error
 
 
 class UhpClient:
@@ -127,14 +137,18 @@ class UhpClient:
 
     async def _status(self, http: httpx.AsyncClient) -> UhpStatus:
         pages = {name: await self._get(http, path) for name, path in STATUS_PAGES.items()}
-        overview = parser.parse_overview(pages["overview"])
+        overview = _parsed(STATUS_PAGES["overview"], parser.parse_overview, pages["overview"])
         self.variant = variant_by_key(overview.variant)
-        unit = parser.parse_unit_state(pages["unit"])
+        unit = _parsed(STATUS_PAGES["unit"], parser.parse_unit_state, pages["unit"])
         return UhpStatus(
             overview=overview,
             unit=unit,
-            demodulator=parser.parse_demodulator_status(pages["demodulator"]),
-            modulator=parser.parse_modulator_status(pages["modulator"]),
+            demodulator=_parsed(
+                STATUS_PAGES["demodulator"], parser.parse_demodulator_status, pages["demodulator"]
+            ),
+            modulator=_parsed(
+                STATUS_PAGES["modulator"], parser.parse_modulator_status, pages["modulator"]
+            ),
             hub_stations=await self._hub_stations(http, unit.mode),
         )
 
@@ -173,14 +187,18 @@ class UhpClient:
     async def _config(self, http: httpx.AsyncClient) -> UhpConfig:
         variant = await self._variant(http)
         pages = {name: await self._get(http, path) for name, path in CONFIG_PAGES.items()}
-        profiles = parser.parse_profiles(pages["profiles"])
+        profiles = _parsed(CONFIG_PAGES["profiles"], parser.parse_profiles, pages["profiles"])
         number = active_profile_number(profiles)
         return UhpConfig(
-            site=parser.parse_site_setup(pages["site"], variant),
+            site=_parsed(
+                CONFIG_PAGES["site"],
+                lambda html: parser.parse_site_setup(html, variant),
+                pages["site"],
+            ),
             profiles=profiles,
             active_profile=await self._profile(http, number) if number else None,
-            routes=parser.parse_routes(pages["routes"]),
-            config_banks=parser.parse_config_banks(pages["banks"]),
+            routes=_parsed(CONFIG_PAGES["routes"], parser.parse_routes, pages["routes"]),
+            config_banks=_parsed(CONFIG_PAGES["banks"], parser.parse_config_banks, pages["banks"]),
         )
 
     async def read_status(self) -> UhpStatus:

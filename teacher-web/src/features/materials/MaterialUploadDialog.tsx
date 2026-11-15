@@ -21,6 +21,7 @@ import { DISCIPLINES, type DisciplineKey } from "@/features/disciplines/discipli
 import { errorText } from "@/lib/api/client"
 
 import { useUploadMaterial } from "./api"
+import { LabSelect } from "./LabSelect"
 import {
   formatFileSize,
   MATERIAL_ACCEPT,
@@ -68,6 +69,7 @@ function MaterialUploadForm({
   const input = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File>()
   const [fileError, setFileError] = useState<string>()
+  const [labKey, setLabKey] = useState<string | null>(null)
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: { title: "", description: "" },
@@ -88,7 +90,7 @@ function MaterialUploadForm({
       return
     }
     upload.mutate(
-      { file, discipline, ...values },
+      { file, discipline, labKey: labKey ?? undefined, ...values },
       {
         onSuccess: (created) => {
           toast.success(`Методичка «${created.title}» загружена`)
@@ -104,7 +106,8 @@ function MaterialUploadForm({
         <DialogTitle>Новая методичка</DialogTitle>
         <DialogDescription>
           Файл появится у курсантов в приложении в разделе дисциплины{" "}
-          {DISCIPLINES[discipline].title}.
+          {DISCIPLINES[discipline].title}. Если выбрать рабочее место, курсант увидит методичку
+          прямо в задании этого РМ.
         </DialogDescription>
       </DialogHeader>
       <div className="space-y-4 py-6">
@@ -144,6 +147,13 @@ function MaterialUploadForm({
           error={form.formState.errors.title?.message}
         >
           <Input id="material-title" {...form.register("title")} />
+        </FormField>
+        <FormField
+          label="Рабочее место"
+          htmlFor="material-lab"
+          hint="Методичка по РМ откроется у курсанта кнопкой в задании"
+        >
+          <LabSelect id="material-lab" value={labKey} onChange={setLabKey} className="w-full" />
         </FormField>
         <FormField
           label="Описание"

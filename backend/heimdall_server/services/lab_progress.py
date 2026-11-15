@@ -24,7 +24,7 @@ from heimdall_server.models.test import DEFAULT_THRESHOLDS
 from heimdall_server.services.dama_progress import evaluate_dama
 from heimdall_server.services.grading import grade_to_value
 from heimdall_server.services.lab_catalog import LABS_BY_KEY, modems_in_group
-from heimdall_server.services.modem_checks import member_percent
+from heimdall_server.services.modem_checks import MemberTodo, member_percent, member_todo
 from heimdall_server.services.modem_poller import modem_state
 from heimdall_server.services.r448tn_progress import (
     PairAssignment,
@@ -135,6 +135,25 @@ def _keep_milestones(progress: PairProgress, previous: dict | None, now: datetim
 
 # Р-448ТН: владельцы проверок станции № 1 — a, станции № 2 — b (services/r448tn_progress).
 R448TN_SIDES = {"station1": "a", "station2": "b"}
+
+
+def members_todo(pair: LabPair, topology: str | None) -> dict[int, list[MemberTodo]]:
+    """Непройденные проверки каждого студента пары: по ролям его модемов, как его процент."""
+    slots = sorted(pair.modems, key=lambda slot: slot.position)
+    if not pair.progress or len(slots) != modems_in_group(topology):
+        return {}
+    try:
+        roles = slot_roles(slots, topology)
+        progress = PairProgress.model_validate(pair.progress)
+    except ValueError:  # роли группы не сходятся с составом — процента по студентам тоже нет
+        return {}
+    return {
+        member.student_id: member_todo(
+            progress,
+            {roles[s.position] for s in slots if s.student_id in (member.student_id, None)},
+        )
+        for member in pair.members
+    }
 
 
 def slot_roles(slots: Sequence[LabPairModem], topology: str | None) -> dict[int, str]:

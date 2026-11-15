@@ -1521,6 +1521,8 @@ export interface components {
             discipline: "skrrss" | "skrs";
             /** Description */
             description?: string | null;
+            /** Lab Key */
+            lab_key?: string | null;
         };
         /** BulkCreate */
         BulkCreate: {
@@ -1938,6 +1940,11 @@ export interface components {
              * @enum {string}
              */
             hint_mode: "training" | "basic" | "control";
+            /**
+             * Materials
+             * @default []
+             */
+            materials: components["schemas"]["StudentMaterialOut"][];
         };
         /**
          * LabComputerOut
@@ -2128,6 +2135,11 @@ export interface components {
             best_percent: number;
             /** Suggested Grade */
             suggested_grade?: number | null;
+            /**
+             * Todo
+             * @default []
+             */
+            todo: components["schemas"]["MemberTodo"][];
         };
         /** LabModemIn */
         LabModemIn: {
@@ -2631,6 +2643,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Lab Key */
+            lab_key?: string | null;
             /** Uploaded By Name */
             uploaded_by_name: string | null;
         };
@@ -2642,6 +2656,25 @@ export interface components {
             discipline?: ("skrrss" | "skrs") | null;
             /** Description */
             description?: string | null;
+            /** Lab Key */
+            lab_key?: string | null;
+        };
+        /**
+         * MemberTodo
+         * @description Проверка модема студента, которая ещё не пройдена: что именно он не доделал.
+         */
+        MemberTodo: {
+            /** Stage */
+            stage: string;
+            /** Title */
+            title: string;
+            /** Hint */
+            hint?: string | null;
+            /**
+             * No Data
+             * @default false
+             */
+            no_data: boolean;
         };
         /** NetAdapter */
         NetAdapter: {
@@ -3067,6 +3100,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Lab Key */
+            lab_key?: string | null;
         };
         /** StudentName */
         StudentName: {
@@ -3586,11 +3621,11 @@ export interface components {
             /** Search Bw Khz */
             search_bw_khz: number | null;
             /** Lo Khz */
-            lo_khz: number;
+            lo_khz?: number | null;
             /** If Frequency Khz */
-            if_frequency_khz: number;
+            if_frequency_khz?: number | null;
             /** Symbol Rate Ksps */
-            symbol_rate_ksps: number;
+            symbol_rate_ksps?: number | null;
             /** Input */
             input: string | null;
             /** Spectral Inversion */
@@ -3667,11 +3702,11 @@ export interface components {
             /** Is Up */
             is_up: boolean;
             /** If Frequency Khz */
-            if_frequency_khz: number;
+            if_frequency_khz?: number | null;
             /** Lo Khz */
-            lo_khz: number;
+            lo_khz?: number | null;
             /** Symbol Rate Ksps */
-            symbol_rate_ksps: number;
+            symbol_rate_ksps?: number | null;
             /** Set Level Dbm */
             set_level_dbm: number | null;
             /** Output Level Dbm */

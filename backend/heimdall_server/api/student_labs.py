@@ -13,6 +13,7 @@ from heimdall_server.models import (
     LabPair,
     LabPairModem,
     LabParticipant,
+    Material,
 )
 from heimdall_server.schemas.labs import (
     LabCatalogItem,
@@ -23,6 +24,7 @@ from heimdall_server.schemas.labs import (
     LabSeatIn,
     LabSeatOut,
 )
+from heimdall_server.schemas.materials import StudentMaterialOut
 from heimdall_server.services.hint_modes import apply_hint_mode, hint_mode_of, shows_progress
 from heimdall_server.services.lab_catalog import LABS_BY_KEY
 from heimdall_server.services.lab_progress import launch_link
@@ -196,6 +198,14 @@ async def _modem_task(
         stage_title=progress.get("stage_title") if with_progress else None,
         computer=computer,
         hint_mode=hint_mode_of(launch.hint_mode),
+        materials=[
+            StudentMaterialOut.model_validate(material)
+            for material in await db.scalars(
+                select(Material)
+                .where(Material.lab_key == launch.lab_key)
+                .order_by(Material.created_at, Material.id)
+            )
+        ],
     )
 
 

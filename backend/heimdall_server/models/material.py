@@ -19,6 +19,9 @@ class Material(CreatedAtMixin, Base):
     title: Mapped[str] = mapped_column(String(200))
     discipline: Mapped[str] = mapped_column(String(20))
     description: Mapped[str | None] = mapped_column(Text)
+    # Рабочее место (ключ занятия из lab_catalog), к которому относится методичка: курсант видит
+    # её в задании этого РМ. None — общая методичка дисциплины.
+    lab_key: Mapped[str | None] = mapped_column(String(40), index=True)
     # Исходное имя файла: только для показа и для имени при скачивании.
     filename: Mapped[str] = mapped_column(String(255))
     # Определяется сервером по расширению, а не берётся из запроса (services/materials.py).

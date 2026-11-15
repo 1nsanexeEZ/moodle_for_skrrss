@@ -84,6 +84,7 @@ class HeimdallStudentWindow(QWidget):
         self.dashboard_screen.refresh_requested.connect(self.refresh_dashboard)
         self.dashboard_screen.switch_discipline_requested.connect(self.show_discipline_picker)
         self.dashboard_screen.open_station_requested.connect(self.open_station)
+        self.dashboard_screen.material_requested.connect(self.open_material)
         self.dashboard_screen.logout_requested.connect(self.logout)
         self.exam_screen.answer_changed.connect(self.save_answer)
         self.exam_screen.submit_requested.connect(self.submit_attempt)
@@ -165,6 +166,7 @@ class HeimdallStudentWindow(QWidget):
         self.controller.connection_changed.connect(self._on_connection_changed)
         self.controller.materials_loaded.connect(self.discipline_screen.set_materials)
         self.controller.material_busy.connect(self.discipline_screen.set_material_busy)
+        self.controller.material_busy.connect(self.dashboard_screen.lab_card.set_material_busy)
         self.controller.material_ready.connect(self._open_material_file)
 
     def connect_to_server(self) -> None:
@@ -289,7 +291,12 @@ class HeimdallStudentWindow(QWidget):
         if self._exam_active():
             return
         if QDesktopServices.openUrl(QUrl.fromLocalFile(str(path))):
-            self.discipline_screen.set_status("Методичка открыта в отдельной программе.")
+            screen = (
+                self.dashboard_screen
+                if self.stack.currentWidget() is self.dashboard_screen
+                else self.discipline_screen
+            )
+            screen.set_status("Методичка открыта в отдельной программе.")
         else:
             self._on_error("Не удалось открыть файл: нет подходящей программы.")
 
@@ -376,6 +383,7 @@ class HeimdallStudentWindow(QWidget):
                 self.exam_screen.show_locked()
         elif state.is_finished:
             self.exam_screen.show_result(state)
+            self._leave_exam_mode()  # тест сдан: окно снова обычное, его можно двигать
         elif self.exam_screen.is_locked:
             self._show_attempt_state(state, initial=False)
         else:
@@ -389,8 +397,42 @@ class HeimdallStudentWindow(QWidget):
         else:
             self.exam_screen.show_attempt(state, reset=initial)
         self.stack.setCurrentWidget(self.exam_screen)
+        if state.is_finished:
+            self._leave_exam_mode()
+        else:
+            self._enter_exam_mode()
+
+    def _enter_exam_mode(self) -> None:
+        """Тест идёт: окно на весь экран без рамки."""
+        if self.isFullScreen():
+            return
         self.setWindowFlag(Qt.WindowType.FramelessWindowHint, True)
         self.showFullScreen()
+
+    def _leave_exam_mode(self) -> None:
+        """Обычное окно с заголовком посреди экрана.
+
+        Windows после полного экрана без рамки иногда возвращала окно на весь экран с заголовком
+        за верхним краем — двигать его было не за что. Поэтому размер и место задаются заново.
+        """
+        if not self.isFullScreen() and not (self.windowFlags() & Qt.WindowType.FramelessWindowHint):
+            return
+        self.setWindowFlag(Qt.WindowType.FramelessWindowHint, False)
+        self.showNormal()
+        self._fit_to_screen()
+
+    def mousePressEvent(self, event) -> None:
+        """Окно можно перетащить за любое пустое место, не только за заголовок."""
+        handle = self.windowHandle()
+        if (
+            event.button() == Qt.MouseButton.LeftButton
+            and not self.isFullScreen()
+            and handle is not None
+            and handle.startSystemMove()
+        ):
+            event.accept()
+            return
+        super().mousePressEvent(event)
 
     def open_test(self, test: AvailableTest) -> None:
         if self.controller is None:
@@ -416,8 +458,7 @@ class HeimdallStudentWindow(QWidget):
         if self.controller is None:
             return
         self.dashboard_refresh_timer.stop()
-        self.setWindowFlag(Qt.WindowType.FramelessWindowHint, False)
-        self.showNormal()
+        self._leave_exam_mode()
         self.stack.setCurrentWidget(self.dashboard_screen)
         self.dashboard_screen.setEnabled(True)
         self.dashboard_screen.set_status("Обновляем список тестов…")
@@ -466,8 +507,7 @@ class HeimdallStudentWindow(QWidget):
         self.discipline_screen.set_materials([])
         self.login_screen.code_edit.clear()
         self.dashboard_screen.setEnabled(True)
-        self.setWindowFlag(Qt.WindowType.FramelessWindowHint, False)
-        self.showNormal()
+        self._leave_exam_mode()
         self.stack.setCurrentWidget(self.login_screen)
         self.login_screen.set_busy(False)
         self.login_screen.set_status("Вы вышли из личного кабинета.")

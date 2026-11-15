@@ -638,7 +638,7 @@ def _rm2_section(
     }.get(role.key, "Сначала загорится DEM1 — станция приняла центр, затем MOD — она передаёт.")
     steps += [_run_step(RM2_PROFILE, success), _rm2_routing_step(values), SAVE_STEP]
     return LabTaskSection(
-        title=f"Модем «{modem.title}» — {role.title}, {role.mode}", params=params, steps=steps
+        title=f"Модем «{modem.title}» — {role.title}, режим {role.mode}", params=params, steps=steps
     )
 
 
@@ -932,7 +932,7 @@ def _rm3_section(modem: TaskModem, role: rm3.Rm3Role, plan: rm3.Rm3Plan) -> LabT
         ]
     steps += [_rm3_routing_step(values, modem), _rm3_pc_step(role, values), RM3_SAVE_STEP]
     return LabTaskSection(
-        title=f"Модем «{modem.title}» — {role.title}, {role.mode}",
+        title=f"Модем «{modem.title}» — {role.title}, режим {role.mode}",
         params=_rm3_params(role, values, plan),
         steps=steps,
     )

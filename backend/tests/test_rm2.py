@@ -707,19 +707,35 @@ async def test_group_of_four_launches_and_shows_on_the_monitor(
     assert [modem["role"] for modem in command["modems"]] == ROLE_KEYS
     assert [modem["is_yours"] for modem in command["modems"]] == [True, True, False, False]
     assert [section["title"] for section in command["task"]["sections"]] == [
-        "Модем «Стол 1» — центр, DAMA hub",
-        "Модем «Стол 2» — inroute, DAMA inroute",
+        "Модем «Стол 1» — DAMA Hub, режим DAMA hub",
+        "Модем «Стол 2» — DAMA Inroute, режим DAMA inroute",
     ]
     headers = await _student_headers(client, students[1])
     command = (await client.get("/api/student/labs/command", headers=headers)).json()
     assert [modem["is_yours"] for modem in command["modems"]] == [False, False, True, True]
     assert [section["title"] for section in command["task"]["sections"]] == [
-        "Модем «Стол 3» — станция № 1, DAMA station",
-        "Модем «Стол 4» — станция № 2, DAMA station",
+        "Модем «Стол 3» — DAMA Station № 1, режим DAMA station",
+        "Модем «Стол 4» — DAMA Station № 2, режим DAMA station",
     ]
     # Процент курсанта — по его двум модемам.
     pair = (await teacher_client.get(f"/api/labs/launches/{launch['id']}")).json()["pairs"][0]
     assert len({member["student_id"] for member in pair["members"]}) == 2
+    # «Что не доделал»: непройденные проверки модемов каждого курсанта, у каждого свои.
+    todo = {member["student_id"]: member["todo"] for member in pair["members"]}
+    assert all(todo.values())
+    assert todo[students[0]["id"]] != todo[students[1]["id"]]
+    assert {"stage", "title", "hint", "no_data"} <= set(todo[students[0]["id"]][0])
+
+    # Методичка, привязанная к РМ № 2, приходит в задании; общая и чужого РМ — нет.
+    for title, lab_key in (("РМ № 2", "rm2"), ("РМ № 3", "rm3"), ("Общая", "")):
+        uploaded = await teacher_client.post(
+            "/api/materials",
+            files={"file": ("m.pdf", b"%PDF-1.7", "application/pdf")},
+            data={"title": title, "discipline": "skrrss", "lab_key": lab_key},
+        )
+        assert uploaded.status_code == 201, uploaded.text
+    command = (await client.get("/api/student/labs/command", headers=headers)).json()
+    assert [material["title"] for material in command["materials"]] == ["РМ № 2"]
 
     busy = await teacher_client.post(
         "/api/labs/launches", json=_body(group_id, modem_ids, students)

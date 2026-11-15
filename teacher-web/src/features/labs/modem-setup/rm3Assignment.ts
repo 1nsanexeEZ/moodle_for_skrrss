@@ -27,10 +27,10 @@ export const RM3_CARRIER_TITLES: Record<Rm3Carrier, string> = {
 }
 
 export const RM3_NODE_TITLES: Record<Rm3Node, string> = {
-  hub: "Центр",
-  station1: "Станция № 1",
-  station2: "Станция № 2",
-  station3: "Станция № 3",
+  hub: "HUB",
+  station1: "Star Station № 1",
+  station2: "Star Station № 2",
+  station3: "Star Station № 3",
 }
 
 export const RM3_FIELD_TITLES: Record<Rm3CarrierField | Rm3NodeField, string> = {

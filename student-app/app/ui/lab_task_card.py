@@ -13,17 +13,20 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app.material_files import format_file_size
+from app.models import Material
+
 ROLE_TITLES = {
     "hub": "центр, DAMA hub",
     "station": "станция, DAMA station",
-    "rm2_hub": "центр, DAMA hub",
-    "rm2_inroute": "inroute, DAMA inroute",
-    "rm2_station1": "станция № 1, DAMA station",
-    "rm2_station2": "станция № 2, DAMA station",
-    "rm3_hub": "центр, MF hub",
-    "rm3_station1": "станция № 1, Star station",
-    "rm3_station2": "станция № 2, Star station",
-    "rm3_station3": "станция № 3, Star station",
+    "rm2_hub": "DAMA Hub",
+    "rm2_inroute": "DAMA Inroute",
+    "rm2_station1": "DAMA Station № 1",
+    "rm2_station2": "DAMA Station № 2",
+    "rm3_hub": "HUB, MF hub",
+    "rm3_station1": "Star Station № 1",
+    "rm3_station2": "Star Station № 2",
+    "rm3_station3": "Star Station № 3",
 }
 
 PROGRESS_STYLE = """
@@ -45,6 +48,35 @@ QFrame#labComputer { background: #e7f4f2; border-radius: 8px; }
 QLabel#labComputerTitle { color: #20324b; font-size: 18px; font-weight: 700; }
 """
 
+# Задание по блокам: цель, модемы, затем модем за модемом — параметры таблицей и шаги карточками.
+TASK_STYLE = """
+QWidget#labTaskBody { background: #ffffff; }
+QFrame#taskGoal { background: #e7f4f2; border: 1px solid #c8e6e2; border-radius: 12px; }
+QFrame#taskModems { background: #f1f6fd; border: 1px solid #dbe6f4; border-radius: 12px; }
+QFrame#taskMaterials { background: #fff8eb; border: 1px solid #f1e0bd; border-radius: 12px; }
+QLabel#materialName { color: #3d2f12; font-size: 13px; font-weight: 700; }
+QLabel#materialMeta { color: #8a7650; font-size: 12px; }
+QLabel#taskBlockEyebrow { color: #5f8fa0; font-size: 10px; font-weight: 700; letter-spacing: 2px; }
+QLabel#taskGoalText { color: #17354a; font-size: 14px; }
+QFrame#taskSection { background: #ffffff; border: 1px solid #e1e8f0; border-radius: 14px; }
+QFrame#taskSectionHead { background: #10253b; border-top-left-radius: 13px;
+    border-top-right-radius: 13px; }
+QLabel#taskSectionTitle { color: #ffffff; font-size: 15px; font-weight: 700; }
+QLabel#taskSectionMeta { color: #a9bbcf; font-size: 12px; }
+QFrame#taskParams { background: #f6f9fc; border: 1px solid #e6ecf3; border-radius: 10px; }
+QLabel#paramName { color: #6b7a90; font-size: 13px; }
+QLabel#paramValue { color: #10253b; font-size: 14px; font-weight: 700; }
+QFrame#paramDivider { background: #e6ecf3; min-height: 1px; max-height: 1px; }
+QFrame#taskStep { background: #fbfcfe; border: 1px solid #e6ecf3; border-radius: 10px; }
+QLabel#stepNumber { background: #138d85; color: #ffffff; border-radius: 13px;
+    font-size: 13px; font-weight: 700; min-width: 26px; max-width: 26px;
+    min-height: 26px; max-height: 26px; }
+QLabel#stepHead { color: #15253a; font-size: 14px; font-weight: 700; }
+QLabel#stepBullet { color: #138d85; font-size: 14px; font-weight: 700; }
+QLabel#stepAction { color: #2a3b52; font-size: 13px; }
+QLabel#taskSubhead { color: #97abc1; font-size: 10px; font-weight: 700; letter-spacing: 2px; }
+"""
+
 
 def _modem_line(modem: dict) -> str:
     """«Стол 1» (станция, DAMA station) — http://… со ссылкой, которую можно открыть."""
@@ -56,13 +88,6 @@ def _modem_line(modem: dict) -> str:
     return text
 
 
-def _step_item(step: str) -> str:
-    """Шаг задания: первая строка — что открыть (жирным), дальше — по действию на строку."""
-    head, *actions = step.split("\n")
-    lines = [f"<b>{escape(head)}</b>", *(f"– {escape(action)}" for action in actions)]
-    return f"<li style='margin-bottom:10px'>{'<br>'.join(lines)}</li>"
-
-
 class LabTaskCard(QFrame):
     """Задание лабораторной с модемами: свой модем и напарник, что настроить и процент пары.
 
@@ -72,10 +97,14 @@ class LabTaskCard(QFrame):
 
     # Место модема в группе, которое курсант выбрал для этого компьютера.
     seat_selected = Signal(int)
+    # Методичка рабочего места: скачать и открыть.
+    material_requested = Signal(object)
 
     def __init__(self) -> None:
         super().__init__(objectName="gradeCard")
         self._content = ""
+        self._material_buttons: list[QPushButton] = []
+        self._material_busy = False
         layout = QVBoxLayout(self)
         layout.setContentsMargins(20, 16, 20, 14)
         layout.setSpacing(8)
@@ -121,10 +150,10 @@ class LabTaskCard(QFrame):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         body = QWidget(objectName="labTaskBody")
-        body.setStyleSheet("QWidget#labTaskBody, QWidget#labTaskParams { background: #ffffff; }")
+        body.setStyleSheet(TASK_STYLE)
         self.body = QVBoxLayout(body)
-        self.body.setContentsMargins(0, 4, 6, 0)
-        self.body.setSpacing(10)
+        self.body.setContentsMargins(0, 4, 8, 4)
+        self.body.setSpacing(12)
         scroll.setWidget(body)
         layout.addWidget(scroll, 1)
 
@@ -144,7 +173,14 @@ class LabTaskCard(QFrame):
             self._show_progress(command)
         # Задание за лабораторную не меняется: пересобираем текст, только если оно другое, —
         # иначе каждые 10 секунд сбрасывалась бы прокрутка.
-        content = repr((command.get("task"), command.get("modems"), command.get("computer")))
+        content = repr(
+            (
+                command.get("task"),
+                command.get("modems"),
+                command.get("computer"),
+                command.get("materials"),
+            )
+        )
         if content != self._content:
             self._content = content
             self._fill_body(command)
@@ -196,7 +232,8 @@ class LabTaskCard(QFrame):
         if number:
             modem = computer.get("modem_title", "")
             title = (
-                f"Этот компьютер — ПК № {number}. Настройте модем «{modem}» (станция № {number})"
+                f"Этот компьютер — ПК № {number}. Настройте модем «{modem}» "
+                f"(Star Station № {number})"
             )
         else:
             title = str(computer.get("message") or "Выберите модем этого компьютера")
@@ -233,7 +270,9 @@ class LabTaskCard(QFrame):
         self._fill_computer(computer)
         task = command.get("task") if isinstance(command.get("task"), dict) else None
         if task and task.get("goal"):
-            self.body.addWidget(self._label(str(task["goal"])))
+            goal = self._block("taskGoal", "ЦЕЛЬ")
+            goal.layout().addWidget(self._label(str(task["goal"]), "taskGoalText"))
+            self.body.addWidget(goal)
 
         modems = [m for m in command.get("modems") or [] if isinstance(m, dict)]
         if computer is not None:
@@ -248,35 +287,135 @@ class LabTaskCard(QFrame):
                 partner = escape(str(modem.get("student_name") or "напарник"))
                 lines.append(f"<b>Напарник</b> {partner}: {_modem_line(modem)}")
         if lines:
-            lines.append("Настраивайте модем по этому адресу, не по 192.168.222.222.")
-            self.body.addWidget(self._label("<br>".join(lines), "subtitle", rich=True))
+            box = self._block("taskModems", "МОДЕМЫ")
+            box.layout().addWidget(self._label("<br>".join(lines), rich=True))
+            note = self._label("Настраивайте модем по этому адресу, не по 192.168.222.222.")
+            note.setObjectName("subtitle")
+            box.layout().addWidget(note)
+            self.body.addWidget(box)
 
-        for section in (task or {}).get("sections") or []:
-            if isinstance(section, dict):
-                self._add_section(section)
+        self._add_materials(command.get("materials"))
+
+        sections = [s for s in (task or {}).get("sections") or [] if isinstance(s, dict)]
+        for index, section in enumerate(sections, start=1):
+            self._add_section(section, index, len(sections))
         self.body.addStretch()
 
-    def _add_section(self, section: dict) -> None:
-        self.body.addWidget(self._label(str(section.get("title", "")), "sectionTitle"))
+    def _add_materials(self, raw: object) -> None:
+        """Методички, которые преподаватель привязал к этому РМ: открыть одной кнопкой."""
+        self._material_buttons = []
+        materials = []
+        for item in raw if isinstance(raw, list) else []:
+            try:
+                materials.append(Material.from_json(item))
+            except (KeyError, TypeError, ValueError):
+                continue
+        if not materials:
+            return
+        box = self._block("taskMaterials", "МЕТОДИЧКА ПО РАБОЧЕМУ МЕСТУ")
+        for material in materials:
+            row = QHBoxLayout()
+            row.setSpacing(10)
+            text = QVBoxLayout()
+            text.setSpacing(0)
+            text.addWidget(self._label(material.title, "materialName"))
+            meta = f"{material.filename} · {format_file_size(material.size_bytes)}"
+            if material.description:
+                meta = f"{material.description} · {meta}"
+            text.addWidget(self._label(meta, "materialMeta"))
+            row.addLayout(text, 1)
+            button = QPushButton("Открыть", objectName="secondary")
+            button.setEnabled(not self._material_busy)
+            button.clicked.connect(lambda _=False, m=material: self.material_requested.emit(m))
+            self._material_buttons.append(button)
+            row.addWidget(button, 0, Qt.AlignmentFlag.AlignVCenter)
+            box.layout().addLayout(row)
+        self.body.addWidget(box)
+
+    def set_material_busy(self, busy: bool) -> None:
+        """Пока файл скачивается, новые не запускаем."""
+        self._material_busy = busy
+        for button in self._material_buttons:
+            button.setEnabled(not busy)
+
+    def _block(self, name: str, eyebrow: str) -> QFrame:
+        """Цветная плашка с подписью сверху: цель, список модемов."""
+        frame = QFrame(objectName=name)
+        layout = QVBoxLayout(frame)
+        layout.setContentsMargins(14, 10, 14, 12)
+        layout.setSpacing(4)
+        layout.addWidget(QLabel(eyebrow, objectName="taskBlockEyebrow"))
+        return frame
+
+    def _add_section(self, section: dict, index: int, total: int) -> None:
+        card = QFrame(objectName="taskSection")
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(0, 0, 0, 12)
+        layout.setSpacing(10)
+
+        head = QFrame(objectName="taskSectionHead")
+        head_layout = QVBoxLayout(head)
+        head_layout.setContentsMargins(14, 10, 14, 10)
+        head_layout.setSpacing(2)
+        if total > 1:
+            head_layout.addWidget(QLabel(f"Часть {index} из {total}", objectName="taskSectionMeta"))
+        head_layout.addWidget(self._label(str(section.get("title", "")), "taskSectionTitle"))
+        layout.addWidget(head)
+
+        inner = QVBoxLayout()
+        inner.setContentsMargins(14, 0, 14, 0)
+        inner.setSpacing(8)
         params = [p for p in section.get("params") or [] if isinstance(p, dict)]
         if params:
-            grid_box = QWidget(objectName="labTaskParams")
-            grid = QGridLayout(grid_box)
-            grid.setContentsMargins(0, 0, 0, 0)
-            grid.setHorizontalSpacing(16)
-            grid.setVerticalSpacing(3)
-            for row, param in enumerate(params):
-                name = self._label(str(param.get("name", "")), "subtitle")
-                name.setWordWrap(False)  # названия короткие: столбец по самому длинному
-                grid.addWidget(name, row, 0)
-                value = self._label(f"<b>{escape(str(param.get('value', '')))}</b>", rich=True)
-                value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-                grid.addWidget(value, row, 1)
-            grid.setColumnStretch(1, 1)
-            self.body.addWidget(grid_box)
+            inner.addWidget(QLabel("ЗНАЧЕНИЯ", objectName="taskSubhead"))
+            inner.addWidget(self._params_table(params))
         steps = [str(step) for step in section.get("steps") or []]
         if steps:
-            items = "".join(_step_item(step) for step in steps)
-            self.body.addWidget(
-                self._label(f"<ol style='margin-left:-20px'>{items}</ol>", rich=True)
-            )
+            inner.addWidget(QLabel(f"ШАГИ · {len(steps)}", objectName="taskSubhead"))
+            for number, step in enumerate(steps, start=1):
+                inner.addWidget(self._step_card(number, step))
+        layout.addLayout(inner)
+        self.body.addWidget(card)
+
+    def _params_table(self, params: list[dict]) -> QFrame:
+        box = QFrame(objectName="taskParams")
+        grid = QGridLayout(box)
+        grid.setContentsMargins(12, 8, 12, 8)
+        grid.setHorizontalSpacing(18)
+        grid.setVerticalSpacing(5)
+        row = 0
+        for position, param in enumerate(params):
+            if position:
+                grid.addWidget(QFrame(objectName="paramDivider"), row, 0, 1, 2)
+                row += 1
+            name = self._label(str(param.get("name", "")), "paramName")
+            name.setWordWrap(False)  # названия короткие: столбец по самому длинному
+            grid.addWidget(name, row, 0, Qt.AlignmentFlag.AlignTop)
+            grid.addWidget(self._label(str(param.get("value", "")), "paramValue"), row, 1)
+            row += 1
+        grid.setColumnStretch(1, 1)
+        return box
+
+    def _step_card(self, number: int, step: str) -> QFrame:
+        """Шаг задания: первая строка — что открыть, дальше — по действию на строку."""
+        head, *actions = step.split("\n")
+        card = QFrame(objectName="taskStep")
+        row = QHBoxLayout(card)
+        row.setContentsMargins(10, 10, 12, 10)
+        row.setSpacing(10)
+        badge = QLabel(str(number), objectName="stepNumber")
+        badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        row.addWidget(badge, 0, Qt.AlignmentFlag.AlignTop)
+        text = QVBoxLayout()
+        text.setSpacing(4)
+        text.addWidget(self._label(head, "stepHead"))
+        for action in actions:
+            if not action.strip():
+                continue
+            line = QHBoxLayout()
+            line.setSpacing(6)
+            line.addWidget(QLabel("›", objectName="stepBullet"), 0, Qt.AlignmentFlag.AlignTop)
+            line.addWidget(self._label(action, "stepAction"), 1)
+            text.addLayout(line)
+        row.addLayout(text, 1)
+        return card

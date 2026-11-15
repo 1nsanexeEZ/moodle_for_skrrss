@@ -24,8 +24,10 @@ export function StudentAvatar({
       style={style}
       className={cn(
         "inline-flex shrink-0 items-center justify-center rounded-full font-semibold select-none",
-        "bg-[oklch(0.93_0.045_var(--h))] text-[oklch(0.42_0.11_var(--h))]",
-        "dark:bg-[oklch(0.33_0.06_var(--h))] dark:text-[oklch(0.88_0.07_var(--h))]",
+        // hsl, а не oklch: oklch с переменной сборка не переведёт, и в Chromium до 111 (Chrome 109
+        // на Windows 7) кружок оставался без цвета.
+        "bg-[hsl(var(--h),45%,91%)] text-[hsl(var(--h),45%,30%)]",
+        "dark:bg-[hsl(var(--h),30%,25%)] dark:text-[hsl(var(--h),55%,84%)]",
         SIZES[size],
         className,
       )}

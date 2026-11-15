@@ -54,6 +54,7 @@ from heimdall_server.services.lab_progress import (
     evaluate_pairs,
     grade_comment,
     launch_link,
+    members_todo,
     suggested_grade,
 )
 from heimdall_server.services.lab_stages import (
@@ -380,6 +381,10 @@ async def _load_launch(db: DbSession, launch_id: int, settings: Settings) -> Lab
         fresh = any(is_fresh(member.last_seen_at, now) for member in pair.members)
         return "monitoring" if fresh else "waiting"
 
+    todo_by_pair = {
+        pair.id: members_todo(pair, lab.topology) if with_modems else {} for pair in launch.pairs
+    }
+
     return LabLaunchOut(
         id=launch.id,
         lab_key=launch.lab_key,  # type: ignore[arg-type]
@@ -421,6 +426,7 @@ async def _load_launch(db: DbSession, launch_id: int, settings: Settings) -> Lab
                         suggested_grade=(
                             suggested_grade(member.best_percent) if with_modems else None
                         ),
+                        todo=todo_by_pair[pair.id].get(member.student_id, []),
                     )
                     for member in sorted(pair.members, key=lambda item: item.student_id)
                 ],

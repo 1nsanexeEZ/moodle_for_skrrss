@@ -10,6 +10,8 @@ export type MaterialUpload = {
   title: string
   description: string
   discipline: DisciplineKey
+  /** Рабочее место, к методичке которого относится файл; пусто — общая по дисциплине. */
+  labKey?: string
 }
 
 export const materialKeys = {
@@ -27,7 +29,7 @@ export function useMaterials(discipline: DisciplineKey) {
 export function useUploadMaterial() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ file, title, description, discipline }: MaterialUpload) =>
+    mutationFn: ({ file, title, description, discipline, labKey }: MaterialUpload) =>
       unwrap(
         api.POST("/api/materials", {
           // openapi-fetch не умеет сам собирать multipart — передаём FormData как есть.
@@ -38,8 +40,24 @@ export function useUploadMaterial() {
             form.append("title", title)
             form.append("discipline", discipline)
             if (description) form.append("description", description)
+            if (labKey) form.append("lab_key", labKey)
             return form
           },
+        }),
+      ),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: materialKeys.all }),
+  })
+}
+
+/** Привязать методичку к рабочему месту или отвязать (labKey = null). */
+export function useSetMaterialLab() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ materialId, labKey }: { materialId: number; labKey: string | null }) =>
+      unwrap(
+        api.PATCH("/api/materials/{material_id}", {
+          params: { path: { material_id: materialId } },
+          body: { lab_key: labKey },
         }),
       ),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: materialKeys.all }),
