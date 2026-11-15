@@ -76,6 +76,7 @@ function LaunchBody({ lab, onClose }: { lab: Lab; onClose: () => void }) {
         // Среда связи нужна только лабораторной с модемами, здесь сервер её не читает.
         link: { medium: "bus", translation_khz: 0 },
         allow_without_admission: false,
+        hint_mode: "training",
       },
       {
         onSuccess: (launch) => {

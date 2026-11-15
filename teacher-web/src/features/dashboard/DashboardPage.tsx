@@ -1,7 +1,6 @@
 import {
   ArrowRight,
   BookOpen,
-  CalendarRange,
   ClipboardList,
   FileSpreadsheet,
   GraduationCap,
@@ -78,11 +77,6 @@ const ROADMAP: { icon: LucideIcon; title: string; text: string }[] = [
     icon: ClipboardList,
     title: "Картинки в тестах",
     text: "Схемы и изображения в вопросах теста",
-  },
-  {
-    icon: CalendarRange,
-    title: "Планы пар",
-    text: "Пара как набор практических занятий с живым дашбордом",
   },
   { icon: BookOpen, title: "Журнал", text: "Все оценки группы в одной таблице и выгрузка в Excel" },
 ]

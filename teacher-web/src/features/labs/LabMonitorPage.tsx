@@ -14,7 +14,8 @@ import { errorText } from "@/lib/api/client"
 import { formatDateTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
-import { useCloseLab, useLabMonitor } from "./api"
+import { useChangeHintMode, useCloseLab, useLabMonitor } from "./api"
+import { HINT_MODES, type HintMode } from "./hintModes"
 import { describeDevice, stageLabel } from "./labViews"
 import { ModemLabBoard } from "./ModemLabBoard"
 
@@ -30,6 +31,7 @@ export function LabMonitorPage() {
   const validId = Number.isSafeInteger(launchId) && launchId > 0
   const { data, isPending, isError } = useLabMonitor(launchId)
   const closeLab = useCloseLab()
+  const changeMode = useChangeHintMode(launchId)
   const [confirmClose, setConfirmClose] = useState(false)
 
   if (!validId) return <p className="text-sm text-destructive">Некорректный запуск занятия.</p>
@@ -46,16 +48,45 @@ export function LabMonitorPage() {
   return (
     <>
       <PageHeader
-        back={{ to: "/labs", label: "К практическим занятиям" }}
+        back={
+          data.lesson_id
+            ? { to: `/plans/${data.lesson_id}`, label: "К ПРЗ" }
+            : { to: "/labs", label: "К практическим занятиям" }
+        }
         title={data.lab_title}
         tag={<DisciplineTag discipline={data.discipline} />}
-        description={`Группа ${data.group_name} · запущена ${formatDateTime(data.started_at)}`}
+        description={`Группа ${data.group_name} · запущена ${formatDateTime(data.started_at)}${data.lesson_round ? ` · ПРЗ, смена ${data.lesson_round}` : ""}`}
         actions={
           active && (
-            <Button variant="destructive" onClick={() => setConfirmClose(true)}>
-              <Square />
-              Завершить занятие
-            </Button>
+            <>
+              <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                Подсказки
+                <select
+                  className="h-9 rounded-lg border bg-background px-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  value={data.hint_mode ?? "training"}
+                  disabled={changeMode.isPending}
+                  onChange={(event) =>
+                    changeMode.mutate(event.target.value as HintMode, {
+                      onSuccess: (launch) =>
+                        toast.success(
+                          `Режим: ${HINT_MODES.find((m) => m.value === launch.hint_mode)?.label}`,
+                        ),
+                      onError: (error) => toast.error(errorText(error)),
+                    })
+                  }
+                >
+                  {HINT_MODES.map((mode) => (
+                    <option key={mode.value} value={mode.value}>
+                      {mode.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <Button variant="destructive" onClick={() => setConfirmClose(true)}>
+                <Square />
+                Завершить занятие
+              </Button>
+            </>
           )
         }
       />

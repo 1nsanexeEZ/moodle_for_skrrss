@@ -33,7 +33,7 @@ from heimdall_server.schemas.tests import (
     TestsImportOut,
     TestUpdate,
 )
-from heimdall_server.services.attempts import finalize_attempt, is_expired
+from heimdall_server.services.attempts import close_test_session, finalize_attempt, is_expired
 from heimdall_server.services.test_import import (
     ImportDataError,
     ImportFileError,
@@ -242,6 +242,8 @@ def _session_out(session: TestSession) -> TestSessionOut:
         starts_at=session.starts_at,
         ends_at=session.ends_at,
         created_at=session.created_at,
+        student_ids=session.student_ids,
+        lesson_id=session.lesson_id,
     )
 
 
@@ -307,8 +309,10 @@ async def session_monitor(session_id: int, db: DbSession) -> TestSessionMonitor:
         .where(Attempt.session_id == session_id)
         .order_by(Attempt.id)
     )
-    student_total = await db.scalar(
-        select(func.count()).where(Student.group_id == session.group_id)
+    student_total = (
+        len(session.student_ids)
+        if session.student_ids is not None
+        else await db.scalar(select(func.count()).where(Student.group_id == session.group_id))
     )
     briefs = [
         AttemptBrief(
@@ -339,15 +343,7 @@ async def session_monitor(session_id: int, db: DbSession) -> TestSessionMonitor:
 async def close_session(session_id: int, db: DbSession) -> TestSessionOut:
     """Завершает запуск: незаконченные попытки сдаются принудительно и получают оценку."""
     session = await _load_session(db, session_id)
-    session.status = "closed"
-    session.ends_at = datetime.now(UTC)
-    attempts = await db.scalars(
-        select(Attempt)
-        .options(selectinload(Attempt.answers))
-        .where(Attempt.session_id == session_id, Attempt.status.in_(("in_progress", "locked")))
-    )
-    for attempt in attempts:
-        await finalize_attempt(db, attempt, session.test, status="timed_out")
+    await close_test_session(db, session, session.test)
     await db.commit()
     return _session_out(await _load_session(db, session_id))
 

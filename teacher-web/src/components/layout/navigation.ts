@@ -41,7 +41,7 @@ export const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
       { to: "/labs", label: "Практические занятия", icon: FlaskConical },
       { to: "/modems", label: "Модемы", icon: SatelliteDish, discipline: "skrrss" },
       { to: "/materials", label: "Методички", icon: BookText },
-      { to: "/plans", label: "Планы пар", icon: CalendarRange, soon: true },
+      { to: "/plans", label: "ПРЗ", icon: CalendarRange, discipline: "skrrss" },
       { to: "/gradebook", label: "Журнал", icon: BookOpen, soon: true },
     ],
   },

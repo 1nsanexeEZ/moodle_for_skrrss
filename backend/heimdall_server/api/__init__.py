@@ -9,6 +9,7 @@ from heimdall_server.api import (
     imports,
     lab_board,
     labs,
+    lessons,
     materials,
     modems,
     student_app,
@@ -35,6 +36,7 @@ api_router.include_router(tests.router)
 api_router.include_router(modems.router)
 api_router.include_router(labs.router)
 api_router.include_router(lab_board.router)
+api_router.include_router(lessons.router)
 api_router.include_router(materials.router)
 api_router.include_router(backup.router)
 api_router.include_router(admin.router)

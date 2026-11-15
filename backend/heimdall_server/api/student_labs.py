@@ -23,6 +23,7 @@ from heimdall_server.schemas.labs import (
     LabSeatIn,
     LabSeatOut,
 )
+from heimdall_server.services.hint_modes import apply_hint_mode, hint_mode_of, shows_progress
 from heimdall_server.services.lab_catalog import LABS_BY_KEY
 from heimdall_server.services.lab_progress import launch_link
 from heimdall_server.services.lab_seats import (
@@ -176,6 +177,8 @@ async def _modem_task(
         ),
     )
     progress = pair.progress or {}
+    # Контроль: ни процента, ни этапа, ни «пара выполнила» — по ним можно подбирать настройку.
+    with_progress = shows_progress(launch.hint_mode)
     return LabCommandOut(
         launch_id=launch.id,
         lab_key=launch.lab_key,  # type: ignore[arg-type]
@@ -183,15 +186,16 @@ async def _modem_task(
         discipline=launch.discipline,  # type: ignore[arg-type]
         pair_id=pair.id,
         pair_position=pair.position,
-        pair_status="completed" if pair.completed_at else "monitoring",
+        pair_status="completed" if pair.completed_at and with_progress else "monitoring",
         action=lab.command_action,
         next_poll_after_seconds=MODEM_TASK_POLL_SECONDS,
         modems=modems,
-        task=task,
-        progress_percent=pair.progress_percent,
-        my_progress_percent=participant.progress_percent,
-        stage_title=progress.get("stage_title"),
+        task=apply_hint_mode(task, launch.hint_mode),
+        progress_percent=pair.progress_percent if with_progress else 0,
+        my_progress_percent=participant.progress_percent if with_progress else 0,
+        stage_title=progress.get("stage_title") if with_progress else None,
         computer=computer,
+        hint_mode=hint_mode_of(launch.hint_mode),
     )
 
 

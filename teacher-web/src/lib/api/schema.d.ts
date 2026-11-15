@@ -1017,6 +1017,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/labs/launches/{launch_id}/mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change Hint Mode
+         * @description Сменить режим подсказок на ходу: курсант увидит его при следующем опросе задания.
+         */
+        post: operations["change_hint_mode_api_labs_launches__launch_id__mode_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/labs/launches/{launch_id}/grades": {
         parameters: {
             query?: never;
@@ -1053,6 +1073,106 @@ export interface paths {
         get: operations["labs_board_api_labs_board_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lessons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Lessons */
+        get: operations["list_lessons_api_lessons_get"];
+        put?: never;
+        /** Create Lesson */
+        post: operations["create_lesson_api_lessons_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lessons/{lesson_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Lesson */
+        get: operations["get_lesson_api_lessons__lesson_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Lesson
+         * @description Удалить план ПРЗ. Тесты и запуски РМ с оценками остаются, только без ссылки на ПРЗ.
+         */
+        delete: operations["delete_lesson_api_lessons__lesson_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Lesson */
+        patch: operations["update_lesson_api_lessons__lesson_id__patch"];
+        trace?: never;
+    };
+    "/api/lessons/{lesson_id}/tests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Tests
+         * @description Тестирование по РМ: каждому курсанту — тест его РМ в текущей смене.
+         *
+         *     РМ, где тест этой смены уже запущен, пропускаются: повторное нажатие ничего не дублирует.
+         */
+        post: operations["start_tests_api_lessons__lesson_id__tests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lessons/{lesson_id}/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Next Round
+         * @description Следующая смена: идущие тесты и РМ текущей смены завершаются, курсанты пересаживаются на
+         *     следующее РМ по кругу. Оценки за прошлую смену можно ставить и после.
+         */
+        post: operations["next_round_api_lessons__lesson_id__rotate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lessons/{lesson_id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close Lesson */
+        post: operations["close_lesson_api_lessons__lesson_id__close_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1772,6 +1892,12 @@ export interface components {
             /** Stage Title */
             stage_title?: string | null;
             computer?: components["schemas"]["LabComputerOut"] | null;
+            /**
+             * Hint Mode
+             * @default training
+             * @enum {string}
+             */
+            hint_mode: "training" | "basic" | "control";
         };
         /**
          * LabComputerOut
@@ -1806,6 +1932,14 @@ export interface components {
             /** Grades */
             grades: components["schemas"]["LabGradeIn"][];
         };
+        /** LabHintModeIn */
+        LabHintModeIn: {
+            /**
+             * Hint Mode
+             * @enum {string}
+             */
+            hint_mode: "training" | "basic" | "control";
+        };
         /** LabLaunchCreate */
         LabLaunchCreate: {
             /**
@@ -1837,6 +1971,14 @@ export interface components {
              * @default false
              */
             allow_without_admission: boolean;
+            /**
+             * Hint Mode
+             * @default training
+             * @enum {string}
+             */
+            hint_mode: "training" | "basic" | "control";
+            /** Lesson Id */
+            lesson_id?: number | null;
         };
         /** LabLaunchOut */
         LabLaunchOut: {
@@ -1877,6 +2019,16 @@ export interface components {
              */
             setup: "students" | "modems";
             link?: components["schemas"]["LabLinkSettings"] | null;
+            /**
+             * Hint Mode
+             * @default training
+             * @enum {string}
+             */
+            hint_mode: "training" | "basic" | "control";
+            /** Lesson Id */
+            lesson_id?: number | null;
+            /** Lesson Round */
+            lesson_round?: number | null;
             /** Pairs */
             pairs: components["schemas"]["LabPairOut"][];
         };
@@ -2192,6 +2344,217 @@ export interface components {
             params: components["schemas"]["LabTaskParam"][];
             /** Steps */
             steps: string[];
+        };
+        /** LessonBrief */
+        LessonBrief: {
+            /** Id */
+            id: number;
+            /** Group Id */
+            group_id: number;
+            /** Group Name */
+            group_name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "completed";
+            /**
+             * Hint Mode
+             * @enum {string}
+             */
+            hint_mode: "training" | "basic" | "control";
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Ended At */
+            ended_at: string | null;
+            /** Current Round */
+            current_round: number;
+            /** Rm Titles */
+            rm_titles: string[];
+            /** Student Count */
+            student_count: number;
+        };
+        /**
+         * LessonCreate
+         * @description План ПРЗ: группа, РМ по порядку ротации, тест по каждому РМ и рассадка первой смены.
+         */
+        LessonCreate: {
+            /** Group Id */
+            group_id: number;
+            /**
+             * Hint Mode
+             * @default training
+             * @enum {string}
+             */
+            hint_mode: "training" | "basic" | "control";
+            /** Lab Keys */
+            lab_keys: ("uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic" | "rm2" | "rm3")[];
+            /**
+             * Test Ids
+             * @default {}
+             */
+            test_ids: {
+                [key: string]: number;
+            };
+            /** Seating */
+            seating: {
+                [key: string]: number[];
+            };
+        };
+        /** LessonLaunchOut */
+        LessonLaunchOut: {
+            /** Id */
+            id: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "completed" | "cancelled";
+            /**
+             * Hint Mode
+             * @enum {string}
+             */
+            hint_mode: "training" | "basic" | "control";
+        };
+        /** LessonOut */
+        LessonOut: {
+            /** Id */
+            id: number;
+            /** Group Id */
+            group_id: number;
+            /** Group Name */
+            group_name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "completed";
+            /**
+             * Hint Mode
+             * @enum {string}
+             */
+            hint_mode: "training" | "basic" | "control";
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Ended At */
+            ended_at: string | null;
+            /** Current Round */
+            current_round: number;
+            /** Rms */
+            rms: components["schemas"]["LessonRmOut"][];
+            /** Rounds */
+            rounds: components["schemas"]["LessonRoundOut"][];
+            /** Group Students */
+            group_students: components["schemas"]["LessonStudentOut"][];
+        };
+        /** LessonRmOut */
+        LessonRmOut: {
+            /**
+             * Lab Key
+             * @enum {string}
+             */
+            lab_key: "uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic" | "rm2" | "rm3";
+            /** Title */
+            title: string;
+            /** Short Title */
+            short_title: string;
+            /** Test Id */
+            test_id: number | null;
+            /** Test Title */
+            test_title: string | null;
+        };
+        /** LessonRoundOut */
+        LessonRoundOut: {
+            /** Number */
+            number: number;
+            /** Rms */
+            rms: components["schemas"]["LessonRoundRmOut"][];
+        };
+        /** LessonRoundRmOut */
+        LessonRoundRmOut: {
+            /**
+             * Lab Key
+             * @enum {string}
+             */
+            lab_key: "uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic" | "rm2" | "rm3";
+            /** Students */
+            students: components["schemas"]["LessonSeatOut"][];
+            test_session: components["schemas"]["LessonTestSessionOut"] | null;
+            launch: components["schemas"]["LessonLaunchOut"] | null;
+        };
+        /**
+         * LessonSeatOut
+         * @description Курсант на РМ в смене и его оценки за неё.
+         */
+        LessonSeatOut: {
+            /** Student Id */
+            student_id: number;
+            /** Full Name */
+            full_name: string;
+            /** Test Grade */
+            test_grade?: number | null;
+            /** Test Status */
+            test_status?: string | null;
+            /** Lab Grade */
+            lab_grade?: number | null;
+            /** Suggested Grade */
+            suggested_grade?: number | null;
+            /** Best Percent */
+            best_percent?: number | null;
+        };
+        /** LessonStudentOut */
+        LessonStudentOut: {
+            /** Id */
+            id: number;
+            /** Full Name */
+            full_name: string;
+        };
+        /** LessonTestSessionOut */
+        LessonTestSessionOut: {
+            /** Id */
+            id: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "closed";
+            /** Finished */
+            finished: number;
+            /** Total */
+            total: number;
+        };
+        /**
+         * LessonTestsIn
+         * @description Какие РМ тестировать; пусто — все РМ текущей смены, где теста ещё не было.
+         */
+        LessonTestsIn: {
+            /**
+             * Lab Keys
+             * @default []
+             */
+            lab_keys: ("uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic" | "rm2" | "rm3")[];
+        };
+        /**
+         * LessonUpdate
+         * @description Правка идущего ПРЗ. Рассадка меняется только у текущей смены и только до её запусков.
+         */
+        LessonUpdate: {
+            /** Hint Mode */
+            hint_mode?: ("training" | "basic" | "control") | null;
+            /** Test Ids */
+            test_ids?: {
+                [key: string]: number;
+            } | null;
+            /** Seating */
+            seating?: {
+                [key: string]: number[];
+            } | null;
         };
         /** LoginRequest */
         LoginRequest: {
@@ -2958,6 +3321,10 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Student Ids */
+            student_ids?: number[] | null;
+            /** Lesson Id */
+            lesson_id?: number | null;
             /** Student Total */
             student_total: number;
             /** Attempts */
@@ -2997,6 +3364,10 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Student Ids */
+            student_ids?: number[] | null;
+            /** Lesson Id */
+            lesson_id?: number | null;
         };
         /** TestUpdate */
         TestUpdate: {
@@ -5733,6 +6104,41 @@ export interface operations {
             };
         };
     };
+    change_hint_mode_api_labs_launches__launch_id__mode_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                launch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LabHintModeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabLaunchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     grade_launch_api_labs_launches__launch_id__grades_post: {
         parameters: {
             query?: never;
@@ -5786,6 +6192,251 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LabBoardOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_lessons_api_lessons_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonBrief"][];
+                };
+            };
+        };
+    };
+    create_lesson_api_lessons_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LessonCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_lesson_api_lessons__lesson_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lesson_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_lesson_api_lessons__lesson_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lesson_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_lesson_api_lessons__lesson_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lesson_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LessonUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_tests_api_lessons__lesson_id__tests_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lesson_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LessonTestsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    next_round_api_lessons__lesson_id__rotate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lesson_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    close_lesson_api_lessons__lesson_id__close_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lesson_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonOut"];
                 };
             };
             /** @description Validation Error */

@@ -110,6 +110,16 @@ class TestSession(CreatedAtMixin, Base):
     status: Mapped[str] = mapped_column(String(20), default="open")
     starts_at: Mapped[datetime]
     ends_at: Mapped[datetime | None]
+    # Кому из группы доступен тест; None — всей группе. ПРЗ даёт тест по РМ только тем, кто на нём.
+    student_ids: Mapped[list[int] | None] = mapped_column(JSONB)
+    # Тестирование в составе ПРЗ и номер смены; None — отдельный запуск.
+    lesson_id: Mapped[int | None] = mapped_column(
+        ForeignKey("practice_lessons.id", ondelete="SET NULL"), index=True
+    )
+    lesson_round: Mapped[int | None]
+
+    def allows(self, student_id: int) -> bool:
+        return self.student_ids is None or student_id in self.student_ids
 
     test: Mapped[Test] = relationship(back_populates="sessions")
     group: Mapped["Group"] = relationship()

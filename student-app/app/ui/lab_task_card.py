@@ -31,6 +31,15 @@ QProgressBar { background: #e8edf3; border: none; border-radius: 4px; max-height
 QProgressBar::chunk { background: #138d85; border-radius: 4px; }
 """
 
+# Режим подсказок запуска (сервер, services/hint_modes): подпись над названием занятия.
+HINT_MODE_TITLES = {
+    "training": "ОБУЧЕНИЕ",
+    "basic": "БАЗОВЫЕ ПОДСКАЗКИ",
+    "control": "КОНТРОЛЬ",
+}
+
+CONTROL_NOTE = "Режим контроля: выполните задание сами. Результат проверит преподаватель."
+
 COMPUTER_STYLE = """
 QFrame#labComputer { background: #e7f4f2; border-radius: 8px; }
 QLabel#labComputerTitle { color: #20324b; font-size: 18px; font-weight: 700; }
@@ -74,7 +83,8 @@ class LabTaskCard(QFrame):
         header = QHBoxLayout()
         title_box = QVBoxLayout()
         title_box.setSpacing(2)
-        title_box.addWidget(QLabel("ЛАБОРАТОРНАЯ", objectName="eyebrow"))
+        self.eyebrow = QLabel("ЛАБОРАТОРНАЯ", objectName="eyebrow")
+        title_box.addWidget(self.eyebrow)
         self.title = QLabel("", objectName="sectionTitle")
         self.title.setWordWrap(True)
         title_box.addWidget(self.title)
@@ -120,6 +130,26 @@ class LabTaskCard(QFrame):
 
     def show_task(self, command: dict) -> None:
         self.title.setText(str(command.get("lab_title", "")))
+        mode = str(command.get("hint_mode") or "training")
+        self.eyebrow.setText(
+            f"ЛАБОРАТОРНАЯ · {HINT_MODE_TITLES.get(mode, HINT_MODE_TITLES['training'])}"
+        )
+        # Контроль: процента и следующего этапа нет — по ним можно подбирать настройку.
+        control = mode == "control"
+        for widget in (self.percent, self.pair_percent, self.progress):
+            widget.setVisible(not control)
+        if control:
+            self.stage.setText(CONTROL_NOTE)
+        else:
+            self._show_progress(command)
+        # Задание за лабораторную не меняется: пересобираем текст, только если оно другое, —
+        # иначе каждые 10 секунд сбрасывалась бы прокрутка.
+        content = repr((command.get("task"), command.get("modems"), command.get("computer")))
+        if content != self._content:
+            self._content = content
+            self._fill_body(command)
+
+    def _show_progress(self, command: dict) -> None:
         pair = int(command.get("progress_percent") or 0)
         mine = command.get("my_progress_percent")
         mine = pair if mine is None else int(mine)
@@ -127,19 +157,11 @@ class LabTaskCard(QFrame):
         self.pair_percent.setText(f"пара: {pair} %")
         self.progress.setValue(mine)
         if command.get("pair_status") == "completed":
-            self.stage.setText(
-                "Пара выполнила задание. Можно показать результат преподавателю."
-            )
+            self.stage.setText("Пара выполнила задание. Можно показать результат преподавателю.")
         elif stage := command.get("stage_title"):
             self.stage.setText(f"Следующий этап: {stage}")
         else:
             self.stage.setText("Сервер ещё не проверил модемы пары.")
-        # Задание за лабораторную не меняется: пересобираем текст, только если оно другое, —
-        # иначе каждые 10 секунд сбрасывалась бы прокрутка.
-        content = repr((command.get("task"), command.get("modems"), command.get("computer")))
-        if content != self._content:
-            self._content = content
-            self._fill_body(command)
 
     @staticmethod
     def _clear_layout(layout: QVBoxLayout) -> None:
