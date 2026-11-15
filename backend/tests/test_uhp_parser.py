@@ -386,3 +386,55 @@ async def test_client_reports_unavailable_modem():
     async with httpx.AsyncClient(transport=httpx.MockTransport(broken)) as http:
         with pytest.raises(UhpUnavailableError):
             await UhpClient("http://10.0.1.191", http).read_status()
+
+
+# Живые модемы РМ № 1 (ПО 3.0) отдавали страницы состояния без строки настроек с «LO:» —
+# опрос падал с «На странице нет поля «LO»». Такие страницы разбираются, значения — None.
+BARE_DEMODULATOR = """<html><body><PRE>Demodulator interface is DOWN
+Last U->D: never             U->D transitions: 0
+Last D->U: never             Counters cleared: never
+</PRE></body></html>"""
+BARE_MODULATOR = """<html><body><PRE>Modulator interface is DOWN
+Last U->D: never             U->D transitions: 0
+------------------------------------------------------------------------------
+Rate/bps: 0               Shaper_drops: 0
+</PRE></body></html>"""
+
+
+def test_status_pages_without_settings_line():
+    demodulator = parser.parse_demodulator_status(BARE_DEMODULATOR)
+    assert not demodulator.is_up
+    assert demodulator.lo_khz is None and demodulator.if_frequency_khz is None
+    assert demodulator.symbol_rate_ksps is None and not demodulator.lnb_power
+    modulator = parser.parse_modulator_status(BARE_MODULATOR)
+    assert not modulator.is_up and not modulator.tx_on
+    assert modulator.lo_khz is None and modulator.if_frequency_khz is None
+
+
+def test_status_lo_lowercase_and_dashes():
+    page = BARE_DEMODULATOR.replace(
+        "</PRE>", "| Lo: 5150000   Frq: -------  SR: 800    SpI: ON |\n</PRE>"
+    )
+    demodulator = parser.parse_demodulator_status(page)
+    assert demodulator.lo_khz == 5_150_000
+    assert demodulator.if_frequency_khz is None
+    assert demodulator.symbol_rate_ksps == 800
+    assert demodulator.spectral_inversion
+
+
+def test_parse_error_names_page():
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/ss40":
+            return httpx.Response(200, text=page("ss40"))
+        if request.url.path == "/ss37":
+            return httpx.Response(200, text=page("ss37"))
+        return httpx.Response(200, text="<html><body>Login required</body></html>")
+
+    async def run() -> None:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            await UhpClient("http://modem", http).read_status()
+
+    import asyncio
+
+    with pytest.raises(parser.UhpPageError, match=r"/ss33: .*Login required"):
+        asyncio.run(run())

@@ -15,10 +15,10 @@ export type Rm2Form = Record<Rm2Role, Partial<Record<Rm2Field, string>>>
 export const RM2_ROLES: readonly Rm2Role[] = ["hub", "inroute", "station1", "station2"]
 
 export const RM2_ROLE_TITLES: Record<Rm2Role, string> = {
-  hub: "Центр",
-  inroute: "Inroute",
-  station1: "Станция № 1",
-  station2: "Станция № 2",
+  hub: "DAMA Hub",
+  inroute: "DAMA Inroute",
+  station1: "DAMA Station № 1",
+  station2: "DAMA Station № 2",
 }
 
 export const RM2_FIELD_TITLES: Record<Rm2Field, string> = {

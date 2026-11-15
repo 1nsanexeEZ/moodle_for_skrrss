@@ -5,8 +5,10 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 
 from heimdall_server.disciplines import Discipline
+from heimdall_server.schemas.materials import StudentMaterialOut
 from heimdall_server.schemas.modems import ModemState
 from heimdall_server.schemas.students import GradeValue
+from heimdall_server.services.modem_checks import MemberTodo
 from heimdall_server.services.r448tn_progress import PairAssignment
 from heimdall_server.services.rm2_progress import Rm2Assignment
 from heimdall_server.services.rm3_progress import Rm3Assignment
@@ -260,6 +262,8 @@ class LabMemberOut(BaseModel):
     progress_percent: int = 0
     best_percent: int = 0
     suggested_grade: GradeValue | None = None
+    # Лабораторные с модемами: что студент ещё не сделал — непройденные проверки его модемов.
+    todo: list[MemberTodo] = []
 
 
 class LabPairModemOut(BaseModel):
@@ -438,6 +442,8 @@ class LabCommandOut(BaseModel):
     computer: LabComputerOut | None = None
     # Режим подсказок: в контроле процента и этапа нет, в задании только цель и значения.
     hint_mode: HintMode = "training"
+    # Методички, которые преподаватель привязал к этому рабочему месту.
+    materials: list[StudentMaterialOut] = []
 
 
 class LabGradeIn(BaseModel):

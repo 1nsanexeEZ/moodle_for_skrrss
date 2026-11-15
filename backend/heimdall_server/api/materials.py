@@ -15,6 +15,7 @@ from heimdall_server.schemas.materials import (
     MaterialTitle,
     MaterialUpdate,
 )
+from heimdall_server.services.lab_catalog import LABS_BY_KEY
 from heimdall_server.services.materials import (
     ALLOWED_TYPES,
     MAX_MATERIAL_SIZE,
@@ -28,6 +29,20 @@ router = APIRouter(prefix="/materials", tags=["Методички"], dependencie
 NOT_FOUND = "Методичка не найдена"
 _MB = 1024 * 1024
 _ALLOWED_TEXT = ", ".join(suffix.removeprefix(".") for suffix in ALLOWED_TYPES)
+
+
+def _checked_lab_key(lab_key: str | None, discipline: str) -> str | None:
+    """Рабочее место методички: только из каталога и той же дисциплины."""
+    if not lab_key:
+        return None
+    lab = LABS_BY_KEY.get(lab_key)
+    if lab is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Нет такого рабочего места")
+    if lab.discipline != discipline:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, "Рабочее место относится к другой дисциплине"
+        )
+    return lab_key
 
 
 @router.get("", response_model=list[MaterialOut])
@@ -46,6 +61,7 @@ async def upload_material(
     teacher: CurrentTeacher,
     db: DbSession,
     description: Annotated[MaterialDescription | None, Form()] = None,
+    lab_key: Annotated[str | None, Form()] = None,
 ) -> Material:
     """Загрузить файл методички (multipart): pdf, doc, docx, ppt, pptx, xls, xlsx, txt до 50 МБ."""
     filename = clean_filename(file.filename)
@@ -59,6 +75,7 @@ async def upload_material(
         )
     if not data:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Файл пустой")
+    lab_key = _checked_lab_key(lab_key, discipline)
 
     # Блокировка до конца транзакции: две одновременные загрузки не обойдут общий лимит.
     await db.execute(text("LOCK TABLE materials IN SHARE ROW EXCLUSIVE MODE"))
@@ -74,6 +91,7 @@ async def upload_material(
         title=title,
         discipline=discipline,
         description=description or None,
+        lab_key=lab_key,
         filename=filename,
         content_type=content_type,
         size_bytes=len(data),
@@ -94,6 +112,13 @@ async def update_material(material_id: int, body: MaterialUpdate, db: DbSession)
         material.discipline = body.discipline
     if "description" in body.model_fields_set:
         material.description = body.description or None
+    if "lab_key" in body.model_fields_set:
+        material.lab_key = _checked_lab_key(body.lab_key, material.discipline)
+    elif body.discipline is not None and material.lab_key:
+        # Дисциплина сменилась: рабочее место другой дисциплины к методичке больше не относится.
+        lab = LABS_BY_KEY.get(material.lab_key)
+        if lab is None or lab.discipline != material.discipline:
+            material.lab_key = None
     await db.commit()
     return material
 

@@ -1,7 +1,7 @@
 {
   "name": "heimdall-teacher-web",
   "private": true,
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Heimdall — кабинет преподавателя (Пиминов М.А. 333 гр, Паршиков Р.Е. 333 гр, Остриков В.А. 333 гр)",
   "type": "module",
   "scripts": {
@@ -45,6 +45,7 @@
     "eslint-plugin-react-refresh": "^0.5.7",
     "globals": "^17.13.0",
     "openapi-typescript": "^7.13.0",
+    "postcss": "^8.5.29",
     "prettier": "^3.9.10",
     "prettier-plugin-tailwindcss": "^0.8.1",
     "tailwindcss": "^4.3.3",

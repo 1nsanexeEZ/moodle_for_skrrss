@@ -6,6 +6,7 @@ import {
   CircleHelp,
   ExternalLink,
   Gauge,
+  ListTodo,
   Monitor,
   NotebookPen,
   Radio,
@@ -29,6 +30,7 @@ type Pair = LabLaunch["pairs"][number]
 type Stage = Schemas["ProgressStage"]
 type PairModem = Schemas["LabPairModemOut"]
 type PairAssignment = Schemas["PairAssignment"]
+type Member = Pair["members"][number]
 
 const timeFormat = new Intl.DateTimeFormat("ru-RU", { hour: "2-digit", minute: "2-digit" })
 
@@ -209,10 +211,10 @@ function AssignmentTable({ assignment }: { assignment: PairAssignment }) {
 function Rm2AssignmentTable({ assignment }: { assignment: Schemas["Rm2Assignment"] }) {
   const khz = (value: number) => value.toLocaleString("ru-RU")
   const rows = [
-    { title: "Центр", ...assignment.hub },
-    { title: "Inroute", tx_khz: undefined, svlan: undefined, ...assignment.inroute },
-    { title: "Станция № 1", ...assignment.station1 },
-    { title: "Станция № 2", ...assignment.station2 },
+    { title: "DAMA Hub", ...assignment.hub },
+    { title: "DAMA Inroute", tx_khz: undefined, svlan: undefined, ...assignment.inroute },
+    { title: "DAMA Station № 1", ...assignment.station1 },
+    { title: "DAMA Station № 2", ...assignment.station2 },
   ]
   return (
     <dl className="mt-3 grid grid-cols-[auto_1fr_1fr_1fr_auto] gap-x-3 gap-y-0.5 rounded-lg bg-muted/40 px-3 py-2 text-[11px] tabular-nums">
@@ -243,10 +245,10 @@ function Rm3AssignmentTable({ assignment }: { assignment: Schemas["Rm3Assignment
     { title: "Канал TDMA 2", ...assignment.tdma2 },
   ]
   const nodes = [
-    { title: "Центр", ...assignment.hub },
-    { title: "Станция № 1", ...assignment.station1 },
-    { title: "Станция № 2", ...assignment.station2 },
-    { title: "Станция № 3", ...assignment.station3 },
+    { title: "HUB", ...assignment.hub },
+    { title: "Star Station № 1", ...assignment.station1 },
+    { title: "Star Station № 2", ...assignment.station2 },
+    { title: "Star Station № 3", ...assignment.station3 },
   ]
   const head = "font-medium text-muted-foreground"
   return (
@@ -281,9 +283,11 @@ function Rm3AssignmentTable({ assignment }: { assignment: Schemas["Rm3Assignment
 
 function PairCard({ pair, startedAt }: { pair: Pair; startedAt: string }) {
   const [open, setOpen] = useState(false)
+  const [todoOf, setTodoOf] = useState<number>()
   const progress = pair.progress
   const percent = pair.progress_percent
   const offTask = progress?.link_state === "off_task"
+  const todoMember = pair.members.find((member) => member.student_id === todoOf)
 
   return (
     <article className="flex flex-col rounded-2xl bg-card shadow-card">
@@ -330,15 +334,16 @@ function PairCard({ pair, startedAt }: { pair: Pair; startedAt: string }) {
             </div>
             <ul className="mt-1 space-y-0.5 text-sm text-muted-foreground">
               {pair.members.map((member) => (
-                <li key={member.student_id} className="flex items-baseline gap-2">
-                  <span className="truncate">{member.full_name}</span>
-                  <span
-                    className="shrink-0 text-xs font-semibold text-foreground tabular"
-                    title="Процент по проверкам модема этого студента"
-                  >
-                    {member.progress_percent}%
-                  </span>
-                </li>
+                <MemberLine
+                  key={member.student_id}
+                  member={member}
+                  open={todoOf === member.student_id}
+                  onToggle={() =>
+                    setTodoOf((current) =>
+                      current === member.student_id ? undefined : member.student_id,
+                    )
+                  }
+                />
               ))}
             </ul>
           </div>
@@ -363,6 +368,8 @@ function PairCard({ pair, startedAt }: { pair: Pair; startedAt: string }) {
             )}
           </div>
         </div>
+
+        {todoMember && <MemberTodoList member={todoMember} />}
 
         <div className="mt-3 h-2 overflow-hidden rounded-full bg-muted">
           <div
@@ -441,6 +448,90 @@ function PairCard({ pair, startedAt }: { pair: Pair; startedAt: string }) {
       )}
     </article>
   )
+}
+
+/** Курсант пары: ФИО, процент по его модему и кнопка «что не доделал». */
+function MemberLine({
+  member,
+  open,
+  onToggle,
+}: {
+  member: Member
+  open: boolean
+  onToggle: () => void
+}) {
+  const left = member.todo.length
+  return (
+    <li className="flex items-center gap-2">
+      <span className="truncate">{member.full_name}</span>
+      <span
+        className="shrink-0 text-xs font-semibold text-foreground tabular"
+        title="Процент по проверкам модема этого студента"
+      >
+        {member.progress_percent}%
+      </span>
+      {left > 0 && (
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={open}
+          title="Какие проверки модема этого курсанта ещё не пройдены"
+          className={cn(
+            "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors",
+            open
+              ? "bg-warning/20 text-foreground"
+              : "bg-warning/10 text-foreground/80 hover:bg-warning/20",
+          )}
+        >
+          <ListTodo className="size-3 text-warning" />
+          не доделал · {left}
+        </button>
+      )}
+    </li>
+  )
+}
+
+/** Что курсант не доделал: непройденные проверки его модема по этапам. */
+function MemberTodoList({ member }: { member: Member }) {
+  // Свой разбор вместо Map.groupBy: его нет в браузерах старше 2023 года.
+  const stages = groupByStage(member.todo)
+  return (
+    <div className="mt-3 rounded-xl bg-warning/8 px-3 py-2.5 ring-1 ring-warning/25 ring-inset">
+      <p className="text-xs font-semibold">{member.full_name}: что не доделано</p>
+      <div className="mt-1.5 space-y-2">
+        {stages.map(([stage, items]) => (
+          <section key={stage}>
+            <h4 className="text-[11px] font-medium text-muted-foreground">{stage}</h4>
+            <ul className="mt-0.5 space-y-1">
+              {items.map((item, index) => (
+                <li key={index} className="flex gap-2 text-xs">
+                  {item.no_data ? (
+                    <CircleHelp className="mt-px size-3.5 shrink-0 text-muted-foreground" />
+                  ) : (
+                    <Circle className="mt-px size-3.5 shrink-0 text-warning" />
+                  )}
+                  <span className="min-w-0">
+                    {item.title}
+                    {item.hint && (
+                      <span className="mt-0.5 block text-muted-foreground">{item.hint}</span>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function groupByStage(todo: Member["todo"]): [string, Member["todo"]][] {
+  const stages = new Map<string, Member["todo"]>()
+  for (const item of todo) {
+    stages.set(item.stage, [...(stages.get(item.stage) ?? []), item])
+  }
+  return [...stages]
 }
 
 function StageDetails({

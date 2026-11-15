@@ -61,11 +61,11 @@ class Rm3Role:
     station_number: int = 0  # 1–3 у станций (и номер ПК), у центра 0
 
 
-HUB: Final = Rm3Role("rm3_hub", "центр", "MF hub")
+HUB: Final = Rm3Role("rm3_hub", "HUB", "MF hub")
 STATIONS: Final[tuple[Rm3Role, ...]] = (
-    Rm3Role("rm3_station1", "станция № 1", "Star station", 1),
-    Rm3Role("rm3_station2", "станция № 2", "Star station", 2),
-    Rm3Role("rm3_station3", "станция № 3", "Star station", 3),
+    Rm3Role("rm3_station1", "Star Station № 1", "Star station", 1),
+    Rm3Role("rm3_station2", "Star Station № 2", "Star station", 2),
+    Rm3Role("rm3_station3", "Star Station № 3", "Star station", 3),
 )
 ROLES: Final[tuple[Rm3Role, ...]] = (HUB, *STATIONS)
 

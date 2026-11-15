@@ -23,6 +23,16 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- Браузер без модулей ES (Internet Explorer, очень старые Chrome/Firefox) кабинет не
+         запустит: вместо белого экрана — что делать. -->
+    <script nomodule>
+      document.getElementById("root").innerHTML =
+        '<div style="font-family:sans-serif;max-width:520px;margin:15vh auto;padding:24px;' +
+        'line-height:1.5;color:#142033">' +
+        '<h1 style="font-size:22px">Браузер устарел</h1>' +
+        "<p>Кабинет Heimdall не работает в этом браузере. Откройте его в Google Chrome, " +
+        "Яндекс.Браузере, Microsoft Edge или Firefox.</p></div>"
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -61,9 +61,10 @@ class UhpDemodulatorStatus(BaseModel):
     lnb_power: bool
     ref_10mhz: bool
     search_bw_khz: int | None
-    lo_khz: int
-    if_frequency_khz: int
-    symbol_rate_ksps: int
+    # None — строки настроек на странице нет (интерфейс выключен, профиль не запущен).
+    lo_khz: int | None = None
+    if_frequency_khz: int | None = None
+    symbol_rate_ksps: int | None = None
     input: str | None  # RX-1 / RX-2; None — у прошивки один вход (3.0)
     spectral_inversion: bool
     input_level_dbm: float | None
@@ -76,9 +77,10 @@ class UhpModulatorStatus(BaseModel):
     """System → Modulator (`/ss32`)."""
 
     is_up: bool
-    if_frequency_khz: int
-    lo_khz: int
-    symbol_rate_ksps: int
+    # None — строки настроек на странице нет (интерфейс выключен, профиль не запущен).
+    if_frequency_khz: int | None = None
+    lo_khz: int | None = None
+    symbol_rate_ksps: int | None = None
     set_level_dbm: float | None
     output_level_dbm: float | None
     tx_on: bool

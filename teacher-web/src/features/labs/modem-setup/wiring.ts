@@ -27,14 +27,14 @@ export const ROLE_TITLES: Record<ModemRole, string> = {
   station: "Станция",
   station1: "Станция № 1",
   station2: "Станция № 2",
-  rm2_hub: "Центр",
-  rm2_inroute: "Inroute",
-  rm2_station1: "Станция 1",
-  rm2_station2: "Станция 2",
-  rm3_hub: "Центр",
-  rm3_station1: "Станция 1",
-  rm3_station2: "Станция 2",
-  rm3_station3: "Станция 3",
+  rm2_hub: "DAMA Hub",
+  rm2_inroute: "DAMA Inroute",
+  rm2_station1: "DAMA Station № 1",
+  rm2_station2: "DAMA Station № 2",
+  rm3_hub: "HUB",
+  rm3_station1: "Star Station № 1",
+  rm3_station2: "Star Station № 2",
+  rm3_station3: "Star Station № 3",
 }
 
 /**

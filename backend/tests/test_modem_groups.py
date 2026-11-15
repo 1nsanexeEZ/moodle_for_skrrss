@@ -29,15 +29,30 @@ MIGRATION = (
 )
 
 
-def _migration() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("classroom_modems_0029", MIGRATION)
+RENAME_MIGRATION = MIGRATION.with_name("0036_classroom_modem_role_titles.py")
+
+
+def _load(path: Path, name: str) -> ModuleType:
+    spec = importlib.util.spec_from_file_location(name, path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
+def _migration() -> ModuleType:
+    return _load(MIGRATION, "classroom_modems_0029")
+
+
 CLASSROOM: tuple[tuple[str, str], ...] = _migration().CLASSROOM_MODEMS
+# Названия после 0036: роли РМ № 2 и РМ № 3 как в веб-интерфейсе модема.
+_RENAMES = {
+    (address, old): new
+    for address, old, new in _load(RENAME_MIGRATION, "classroom_titles_0036").RENAMES
+}
+RENAMED: tuple[tuple[str, str], ...] = tuple(
+    (_RENAMES.get((address, title), title), address) for title, address in CLASSROOM
+)
 RM2 = [role.key for role in RM2_ROLES]
 RM3 = [role.key for role in RM3_ROLES]
 
@@ -74,6 +89,19 @@ def test_classroom_modems_follow_the_room_layout():
     ]
 
 
+def test_renamed_classroom_modems_keep_their_roles():
+    assert RENAMED != CLASSROOM
+    assert [title for title, _ in RENAMED if title.startswith("РМ № 2")] == [
+        "РМ № 2 · DAMA Station № 1",
+        "РМ № 2 · DAMA Station № 2",
+        "РМ № 2 · DAMA Hub",
+        "РМ № 2 · DAMA Inroute",
+    ]
+    assert [classroom_place(title) for title, _ in RENAMED] == [
+        classroom_place(title) for title, _ in CLASSROOM
+    ]
+
+
 @pytest.mark.parametrize(
     ("title", "place"),
     [
@@ -83,6 +111,9 @@ def test_classroom_modems_follow_the_room_layout():
         ("РМ № 3 · станция 2", ClassroomPlace(3, "rm3_station2")),
         ("РМ № 3 · станция № 4", ClassroomPlace(3, None)),
         ("РМ № 1 · центр", ClassroomPlace(1, None)),
+        ("РМ № 2 · DAMA Station № 2", ClassroomPlace(2, "rm2_station2")),
+        ("РМ № 3 · Star Station № 3", ClassroomPlace(3, "rm3_station3")),
+        ("РМ № 3 · HUB", ClassroomPlace(3, "rm3_hub")),
         ("РМ № 2", ClassroomPlace(2, None)),
         ("Стол 1", None),
     ],
@@ -222,7 +253,7 @@ async def test_migration_replaces_old_modems_and_keeps_history(
 
     await _migrate(database_url, "upgrade", "head")
     modems = await _modems(app)
-    assert [(title, address) for _, title, address in modems] == list(CLASSROOM)
+    assert [(title, address) for _, title, address in modems] == list(RENAMED)
     async with app.state.sessionmaker() as db:
         slot = await db.scalar(select(LabPairModem))
         assert slot is not None and slot.modem_id is None and slot.modem_title == "Стол 1"
@@ -231,9 +262,16 @@ async def test_migration_replaces_old_modems_and_keeps_history(
     assert response.status_code == 200, response.text
     assert "Стол 1" in response.text
 
-    # Повторный прогон ничего не меняет: те же записи и те же id.
+    # Повторный прогон 0029 ничего не меняет: те же записи и те же id. Проверяется до 0036, которая
+    # переименовывает модемы РМ № 2 и РМ № 3.
+    await _migrate(database_url, "downgrade", "0035")
+    before = await _modems(app)
+    assert [(title, address) for _, title, address in before] == list(CLASSROOM)
+    assert [modem_id for modem_id, _, _ in before] == [modem_id for modem_id, _, _ in modems]
     async with app.state.engine.begin() as conn:
         await conn.run_sync(_migration()._replace_modems)
+    assert await _modems(app) == before
+    await _migrate(database_url, "upgrade", "head")
     assert await _modems(app) == modems
 
     # Откат убирает только свои модемы.
@@ -246,4 +284,24 @@ async def test_migration_replaces_old_modems_and_keeps_history(
     await _migrate(database_url, "downgrade", "0028")
     assert [(title, address) for _, title, address in await _modems(app)] == [("Свой", "x")]
     await _migrate(database_url, "upgrade", "head")
-    assert [(title, address) for _, title, address in await _modems(app)] == list(CLASSROOM)
+    assert [(title, address) for _, title, address in await _modems(app)] == list(RENAMED)
+
+
+async def test_rename_migration_skips_modems_renamed_by_teacher(app: FastAPI, database_url: str):
+    # Тесты чистят таблицы: модемы аудитории заводит заново 0029.
+    await _migrate(database_url, "downgrade", "0028")
+    await _migrate(database_url, "upgrade", "0035")
+    async with app.state.engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE lab_modems SET title = 'Мой центр' WHERE address = '10.10.10.109'")
+        )
+    await _migrate(database_url, "upgrade", "head")
+    titles = {address: title for _, title, address in await _modems(app)}
+    assert titles["10.10.10.105"] == "РМ № 2 · DAMA Hub"
+    assert titles["10.10.10.109"] == "Мой центр"
+    assert titles["10.10.10.101"] == "РМ № 1 · станция № 1"
+
+    await _migrate(database_url, "downgrade", "0035")
+    titles = {address: title for _, title, address in await _modems(app)}
+    assert titles["10.10.10.105"] == "РМ № 2 · центр"
+    await _migrate(database_url, "upgrade", "head")
