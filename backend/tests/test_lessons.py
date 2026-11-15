@@ -290,7 +290,8 @@ async def test_lesson_tests_default_to_rm_admission(app: FastAPI, teacher_client
     assert seat["admitted"] is None
 
 
-async def test_group_332_has_six_cadets_for_quick_lesson(app: FastAPI, database_url: str):
+async def test_group_332_roster_includes_quick_lesson_cadets(app: FastAPI, database_url: str):
+    """Группа 332 — полный список (0033, 0034), шесть курсантов быстрого занятия в нём."""
     from sqlalchemy import select
 
     from heimdall_server.models import Group, Student
@@ -299,15 +300,17 @@ async def test_group_332_has_six_cadets_for_quick_lesson(app: FastAPI, database_
     await _migrate(database_url, "downgrade", "0032")
     await _migrate(database_url, "upgrade", "head")
     async with app.state.sessionmaker() as db:
-        names = sorted(
+        names = {
             student.full_name
             for student in await db.scalars(select(Student).join(Group).where(Group.name == "332"))
-        )
-    assert names == [
+        }
+    assert len(names) == 19
+    assert {"Атмачиди Дмитрий Панаётович", "Шапаков Климентий Эдуардович"} <= names
+    assert {
         "Атаманчук Егор Игоревич",
         "Галиев Рафаэль Радикович",
         "Жиляева Валерия Алексеевна",
         "Максимова Виктория Вадимовна",
         "Тормышов Степан Сергеевич",
         "Шаройко Александр Сергеевич",
-    ]
+    } <= names
