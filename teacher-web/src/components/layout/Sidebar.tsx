@@ -15,7 +15,7 @@ function SidebarLink({
   onNavigate,
 }: {
   item: NavItem
-  /** Счётчик справа от пункта (например, идущие практические занятия). */
+  /** Счётчик справа от пункта (например, идущие РМ). */
   count?: number
   onNavigate?: () => void
 }) {

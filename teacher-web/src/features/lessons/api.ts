@@ -21,7 +21,7 @@ export const lessonKeys = {
   detail: (id: number) => ["lessons", "detail", id] as const,
 }
 
-/** Тесты и запуски РМ ПРЗ видны и в своих разделах: их списки тоже сбрасываем. */
+/** Тесты и запуски РМ практического занятия видны и в своих разделах: их списки тоже сбрасываем. */
 function invalidateAround(queryClient: QueryClient) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: lessonKeys.all }),
@@ -46,7 +46,7 @@ export function lessonQuery(lessonId: number) {
   }
 }
 
-/** ПРЗ; пока идёт — опрос раз в 3 с: оценки за тесты приходят сами. */
+/** Практическое занятие; пока идёт — опрос раз в 3 с: оценки за тесты приходят сами. */
 export function useLesson(lessonId: number | undefined) {
   return useQuery({
     ...lessonQuery(lessonId ?? 0),
@@ -114,7 +114,7 @@ export function useDeleteLesson() {
   })
 }
 
-/** Оценка за РМ одному курсанту прямо из ПРЗ: та же ручка, что и на странице запуска. */
+/** Оценка за РМ одному курсанту прямо из практического занятия: та же ручка, что и на странице запуска. */
 export function useGradeLessonRm(lessonId: number) {
   const queryClient = useQueryClient()
   return useMutation({
@@ -141,7 +141,7 @@ export function useGradeLessonRm(lessonId: number) {
   })
 }
 
-/** Сколько курсантов на РМ ПРЗ, по порядку: 6 на 3 РМ — по двое, лишние — на первые РМ. */
+/** Сколько курсантов на РМ практического занятия, по порядку: 6 на 3 РМ — по двое, лишние — на первые РМ. */
 export function evenSeating(labKeys: string[], studentIds: number[]): Seating {
   const seating: Seating = {}
   const perRm = Math.floor(studentIds.length / labKeys.length)

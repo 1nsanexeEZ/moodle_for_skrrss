@@ -262,3 +262,52 @@ async def test_lesson_flow(
     assert response.status_code == 200 and response.json()["status"] == "completed"
     response = await teacher_client.post(f"/api/lessons/{lesson['id']}/tests", json={})
     assert response.status_code == 409
+
+
+async def test_lesson_tests_default_to_rm_admission(app: FastAPI, teacher_client: AsyncClient):
+    """Перед РМ курсант пишет его тест-допуск: без test_ids занятие берёт допуски РМ."""
+    from heimdall_server.models import Test
+
+    group_id, students = await _make_group(app, 6)
+    rm1_test = await _create_published_test(teacher_client)
+    async with app.state.sessionmaker() as db:
+        test = await db.get(Test, rm1_test["id"])
+        assert test is not None
+        test.lab_key = "r448tn-c-band"
+        await db.commit()
+    response = await teacher_client.post(
+        "/api/lessons",
+        json={
+            "group_id": group_id,
+            "lab_keys": RMS,
+            "seating": {"r448tn-c-band": [students[0]["id"]], "rm2": [students[1]["id"]]},
+        },
+    )
+    assert response.status_code == 201, response.text
+    lesson = response.json()
+    assert [rm["test_id"] for rm in lesson["rms"]] == [rm1_test["id"], None, None]
+    seat = lesson["rounds"][0]["rms"][0]["students"][0]
+    assert seat["admitted"] is None
+
+
+async def test_group_332_has_six_cadets_for_quick_lesson(app: FastAPI, database_url: str):
+    from sqlalchemy import select
+
+    from heimdall_server.models import Group, Student
+    from tests.test_demo_data import _migrate
+
+    await _migrate(database_url, "downgrade", "0032")
+    await _migrate(database_url, "upgrade", "head")
+    async with app.state.sessionmaker() as db:
+        names = sorted(
+            student.full_name
+            for student in await db.scalars(select(Student).join(Group).where(Group.name == "332"))
+        )
+    assert names == [
+        "Атаманчук Егор Игоревич",
+        "Галиев Рафаэль Радикович",
+        "Жиляева Валерия Алексеевна",
+        "Максимова Виктория Вадимовна",
+        "Тормышов Степан Сергеевич",
+        "Шаройко Александр Сергеевич",
+    ]

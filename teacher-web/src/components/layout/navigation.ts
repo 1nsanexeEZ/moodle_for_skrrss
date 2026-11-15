@@ -39,11 +39,11 @@ export const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
     items: [
       { to: "/groups", label: "Группы и студенты", icon: Users },
       { to: "/tests", label: "Тесты", icon: ClipboardList },
-      { to: "/labs", label: "Практические занятия", icon: FlaskConical },
+      { to: "/labs", label: "Рабочие места", icon: FlaskConical },
       { to: "/modems", label: "Модемы", icon: SatelliteDish, discipline: "skrrss" },
       { to: "/network", label: "Сеть курсантов", icon: Network },
       { to: "/materials", label: "Методички", icon: BookText },
-      { to: "/plans", label: "ПРЗ", icon: CalendarRange, discipline: "skrrss" },
+      { to: "/plans", label: "Практические занятия", icon: CalendarRange, discipline: "skrrss" },
       { to: "/gradebook", label: "Журнал", icon: BookOpen, soon: true },
     ],
   },

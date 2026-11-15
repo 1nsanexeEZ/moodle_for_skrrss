@@ -151,7 +151,7 @@ function EditorForm({ testId, initial }: { testId?: number; initial: TestFormVal
                 {...form.register("time_limit_min", { valueAsNumber: true })}
               />
             </FormField>
-            <FormField label="Тест-допуск к практическому занятию" htmlFor="test-lab">
+            <FormField label="Тест-допуск к рабочему месту" htmlFor="test-lab">
               <Controller
                 control={form.control}
                 name="lab_key"

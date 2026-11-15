@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { CalendarRange, LoaderCircle, Play } from "lucide-react"
-import { useMemo, useState } from "react"
-import { useNavigate } from "react-router"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { useNavigate, useSearchParams } from "react-router"
 import { toast } from "sonner"
 
 import { PageHeader } from "@/components/PageHeader"
@@ -10,18 +10,18 @@ import { Button } from "@/components/ui/button"
 import { useGroups } from "@/features/groups/api"
 import { labKeys, useLabGroupStudents, type Lab } from "@/features/labs/api"
 import { HINT_MODES, type HintMode } from "@/features/labs/hintModes"
-import { testKeys, type TestListItem } from "@/features/tests/api"
 import { api, errorText, unwrap } from "@/lib/api/client"
 import { pluralize } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 import { evenSeating, shortTitle, useCreateLesson, type LessonCreate, type Seating } from "./api"
+import { QUICK_LESSONS } from "./quickLessons"
 import { SeatingEditor } from "./SeatingEditor"
 
 const SELECT =
   "h-9 w-full rounded-lg border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
 
-/** ПРЗ — по спутниковым модемам: РМ и тесты берутся из СКРРСС, какой бы режим ни был выбран. */
+/** Практическое занятие — по спутниковым модемам: РМ и допуски берутся из СКРРСС в любом режиме. */
 function useRmCatalog() {
   return useQuery({
     queryKey: labKeys.catalog("skrrss"),
@@ -30,30 +30,15 @@ function useRmCatalog() {
   })
 }
 
-function useRmTests() {
-  return useQuery({
-    queryKey: testKeys.list("skrrss"),
-    queryFn: () => unwrap(api.GET("/api/tests", { params: { query: { discipline: "skrrss" } } })),
-  })
-}
-
-/** Тест по РМ по умолчанию: «РМ № N… проверка знаний», иначе другой тест РМ, иначе тест-допуск. */
-function defaultTest(lab: Lab, tests: TestListItem[]): number | undefined {
-  const published = tests.filter((test) => test.status === "published")
-  const prefix = shortTitle(lab.title)
-  const ofRm = published.filter((test) => test.title.startsWith(prefix))
-  return (
-    ofRm.find((test) => test.title.toLowerCase().includes("проверка знаний"))?.id ??
-    ofRm[0]?.id ??
-    published.find((test) => test.lab_key === lab.key)?.id
-  )
+/** Тест-допуск РМ: перед РМ курсант пишет его. Опубликованный — первым. */
+function admissionTest(lab: Lab) {
+  return lab.admission_tests.find((test) => test.status === "published") ?? lab.admission_tests[0]
 }
 
 export function LessonPlanPage() {
   const navigate = useNavigate()
   const { data: groups } = useGroups()
   const { data: catalog, isPending: catalogPending } = useRmCatalog()
-  const { data: tests } = useRmTests()
   const rmLabs = useMemo(
     () =>
       (catalog ?? []).filter(
@@ -65,14 +50,10 @@ export function LessonPlanPage() {
   const { data: students } = useLabGroupStudents(groupId)
   const [hintMode, setHintMode] = useState<HintMode>("training")
   const [excluded, setExcluded] = useState<string[]>([])
-  const [chosenTests, setChosenTests] = useState<Record<string, number | null>>({})
   const [seating, setSeating] = useState<Seating>()
   const createLesson = useCreateLesson()
 
   const rms = rmLabs.filter((lab) => !excluded.includes(lab.key))
-  const testOf = (lab: Lab) =>
-    lab.key in chosenTests ? chosenTests[lab.key] : defaultTest(lab, tests ?? [])
-  const publishedTests = (tests ?? []).filter((test) => test.status === "published")
   // Пока преподаватель не трогал рассадку — вся группа поровну по выбранным РМ.
   const currentSeating =
     seating ??
@@ -84,6 +65,30 @@ export function LessonPlanPage() {
     Object.fromEntries(keys.map((key) => [key, currentSeating[key] ?? []]))
   const seatedCount = rms.reduce((sum, lab) => sum + (currentSeating[lab.key]?.length ?? 0), 0)
 
+  // С главной: «Практическое занятие с 332» — группа и её шесть курсантов сразу по РМ.
+  const [searchParams] = useSearchParams()
+  const quick = QUICK_LESSONS[searchParams.get("quick") ?? ""]
+  const quickGroup = quick && groups?.find((group) => group.name === quick.group)
+  const quickApplied = useRef(false)
+  useEffect(() => {
+    if (quickGroup && groupId === undefined && !quickApplied.current) setGroupId(quickGroup.id)
+  }, [quickGroup, groupId])
+  useEffect(() => {
+    if (!quick || !quickGroup || groupId !== quickGroup.id || !students || !rmLabs.length) return
+    if (quickApplied.current) return
+    quickApplied.current = true
+    const ids = quick.students.flatMap((name) => {
+      const found = students.find((student) => student.full_name === name)
+      return found ? [found.id] : []
+    })
+    setSeating(
+      evenSeating(
+        rmLabs.map((lab) => lab.key),
+        ids,
+      ),
+    )
+  }, [quick, quickGroup, groupId, students, rmLabs])
+
   function toggleRm(key: string) {
     setExcluded((current) =>
       current.includes(key) ? current.filter((item) => item !== key) : [...current, key],
@@ -94,23 +99,16 @@ export function LessonPlanPage() {
   function submit() {
     if (groupId === undefined) return
     const keys = rms.map((lab) => lab.key)
-    const testIds = Object.fromEntries(
-      rms.flatMap((lab) => {
-        const id = testOf(lab)
-        return id ? [[lab.key, id]] : []
-      }),
-    )
     createLesson.mutate(
       {
         group_id: groupId,
         hint_mode: hintMode,
         lab_keys: keys as LessonCreate["lab_keys"],
-        test_ids: testIds,
         seating: seatingFor(keys),
       },
       {
         onSuccess: (lesson) => {
-          toast.success("ПРЗ запланировано")
+          toast.success("Практическое занятие запланировано")
           navigate(`/plans/${lesson.id}`)
         },
         onError: (error) => toast.error(errorText(error)),
@@ -123,9 +121,9 @@ export function LessonPlanPage() {
   return (
     <>
       <PageHeader
-        back={{ to: "/plans", label: "К ПРЗ" }}
-        title="Новое ПРЗ"
-        description="Курсанты рассаживаются по РМ, пишут тест по своему РМ и работают на нём. Затем меняются: с РМ № 1 на № 2, с № 2 на № 3, с № 3 на № 1."
+        back={{ to: "/plans", label: "К практическим занятиям" }}
+        title="Новое практическое занятие"
+        description="Курсанты рассаживаются по РМ. Перед РМ — тест-допуск к нему, затем работа на РМ и оценка. Потом меняются: с РМ № 1 на № 2, с № 2 на № 3, с № 3 на № 1."
       />
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
@@ -176,9 +174,10 @@ export function LessonPlanPage() {
 
         <aside className="space-y-4">
           <section className="rounded-2xl bg-card p-4 shadow-card">
-            <h2 className="text-sm font-semibold">РМ и тесты по ним</h2>
+            <h2 className="text-sm font-semibold">РМ и допуски к ним</h2>
             <p className="mt-1 text-xs text-muted-foreground">
-              Порядок РМ — порядок смены мест. Тест по РМ получат только курсанты этого РМ.
+              Порядок РМ — порядок смены мест. Перед каждым РМ курсант пишет его тест-допуск, другие
+              РМ свой тест не видят.
             </p>
             <ul className="mt-3 space-y-3">
               {rmLabs.map((lab) => {
@@ -198,24 +197,16 @@ export function LessonPlanPage() {
                       </span>
                     </label>
                     {included && (
-                      <select
-                        className={cn(SELECT, "h-8 text-xs")}
-                        value={testOf(lab) ?? ""}
-                        onChange={(event) =>
-                          setChosenTests((current) => ({
-                            ...current,
-                            [lab.key]: event.target.value ? Number(event.target.value) : null,
-                          }))
-                        }
-                        aria-label={`Тест по ${shortTitle(lab.title)}`}
+                      <p
+                        className={cn(
+                          "pl-6 text-xs",
+                          admissionTest(lab) ? "text-muted-foreground" : "text-warning",
+                        )}
                       >
-                        <option value="">Без тестирования</option>
-                        {publishedTests.map((test) => (
-                          <option key={test.id} value={test.id}>
-                            {test.title}
-                          </option>
-                        ))}
-                      </select>
+                        {admissionTest(lab)
+                          ? `Тест-допуск: «${admissionTest(lab)?.title}»${admissionTest(lab)?.status === "published" ? "" : " (не опубликован)"}`
+                          : "Тест-допуска нет — к РМ без тестирования"}
+                      </p>
                     )}
                   </li>
                 )
@@ -255,11 +246,11 @@ export function LessonPlanPage() {
             onClick={submit}
           >
             {createLesson.isPending ? <LoaderCircle className="animate-spin" /> : <Play />}
-            Начать ПРЗ
+            Начать практическое занятие
           </Button>
           {rms.length < 2 && (
             <p className="flex items-center gap-1.5 text-xs text-warning">
-              <CalendarRange className="size-3.5" />В ПРЗ нужно хотя бы два РМ.
+              <CalendarRange className="size-3.5" />В практическом занятии нужно хотя бы два РМ.
             </p>
           )}
         </aside>

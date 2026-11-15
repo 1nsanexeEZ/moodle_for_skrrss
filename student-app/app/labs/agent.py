@@ -20,7 +20,7 @@ ROLE_TITLES = {
 
 def _describe_computer(command: dict, computer: dict) -> str:
     """РМ № 3, курсант со станциями: только то, что делать на этом компьютере."""
-    parts = [f"Идёт практическое занятие «{command.get('lab_title', '')}»."]
+    parts = [f"Идёт работа на РМ «{command.get('lab_title', '')}»."]
     if computer.get("pc_number"):
         where = f"«{computer.get('modem_title', 'модем')}»"
         if url := computer.get("web_url"):
@@ -53,7 +53,7 @@ def describe_modem_task(command: dict) -> str:
         return name(modem) + (f" — {url}" if url else "")
 
     yours = [modem for modem in modems if modem.get("is_yours")]
-    parts = [f"Идёт практическое занятие «{command.get('lab_title', '')}»."]
+    parts = [f"Идёт работа на РМ «{command.get('lab_title', '')}»."]
     if len(yours) == 1:
         parts.append(f"Ваш модем {where(yours[0])}.")
     elif yours:
@@ -103,7 +103,7 @@ class LabAgent(QObject):
         if self._running:
             return
         self._running = True
-        self.status_changed.emit("Клиент практических занятий запущен; ожидаем задание преподавателя.")
+        self.status_changed.emit("Клиент рабочих мест запущен; ожидаем задание преподавателя.")
         self._poll()
 
     def stop(self) -> None:
@@ -111,7 +111,7 @@ class LabAgent(QObject):
         self._generation += 1
         self._timer.stop()
         self._request_inflight = False
-        self.status_changed.emit("Клиент практических занятий остановлен.")
+        self.status_changed.emit("Клиент рабочих мест остановлен.")
 
     def select_seat(self, position: int) -> None:
         """Курсант выбрал другое место: этот компьютер берётся за другую станцию."""
@@ -148,7 +148,7 @@ class LabAgent(QObject):
         if data is None:
             self._poll_interval_ms = LAB_POLL_INTERVAL_MS
             self.task_changed.emit(None)
-            self.status_changed.emit("Ожидаем, пока преподаватель запустит практическое занятие.")
+            self.status_changed.emit("Ожидаем, пока преподаватель запустит РМ.")
             self._finish_cycle()
             return
         if isinstance(data, dict) and data.get("action") == "configure_modem":

@@ -328,7 +328,7 @@ class HeimdallStudentWindow(QWidget):
                 lab_agent = LabAgent(self.api_client, parent=self)
             except ValueError as error:
                 self.dashboard_screen.set_status(
-                    f"Не удалось запустить клиент практических занятий: {error}",
+                    f"Не удалось запустить клиент рабочих мест: {error}",
                     is_error=True,
                 )
                 return

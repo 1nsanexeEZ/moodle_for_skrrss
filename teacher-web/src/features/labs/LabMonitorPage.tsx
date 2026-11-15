@@ -50,12 +50,12 @@ export function LabMonitorPage() {
       <PageHeader
         back={
           data.lesson_id
-            ? { to: `/plans/${data.lesson_id}`, label: "К ПРЗ" }
-            : { to: "/labs", label: "К практическим занятиям" }
+            ? { to: `/plans/${data.lesson_id}`, label: "К практическому занятию" }
+            : { to: "/labs", label: "К рабочим местам" }
         }
         title={data.lab_title}
         tag={<DisciplineTag discipline={data.discipline} />}
-        description={`Группа ${data.group_name} · запущена ${formatDateTime(data.started_at)}${data.lesson_round ? ` · ПРЗ, смена ${data.lesson_round}` : ""}`}
+        description={`Группа ${data.group_name} · запущена ${formatDateTime(data.started_at)}${data.lesson_round ? ` · практическое занятие, смена ${data.lesson_round}` : ""}`}
         actions={
           active && (
             <>
@@ -84,7 +84,7 @@ export function LabMonitorPage() {
               </label>
               <Button variant="destructive" onClick={() => setConfirmClose(true)}>
                 <Square />
-                Завершить занятие
+                Завершить РМ
               </Button>
             </>
           )
@@ -219,7 +219,7 @@ export function LabMonitorPage() {
       <ConfirmDialog
         open={confirmClose}
         onOpenChange={setConfirmClose}
-        title="Завершить занятие?"
+        title="Завершить РМ?"
         description="Клиенты перестанут получать задания, а backend перестанет принимать новые наблюдения для этого запуска."
         confirmLabel="Завершить"
         destructive
@@ -227,7 +227,7 @@ export function LabMonitorPage() {
         onConfirm={() =>
           closeLab.mutate(launchId, {
             onSuccess: () => {
-              toast.success("Занятие завершено")
+              toast.success("РМ завершено")
               setConfirmClose(false)
             },
             onError: (error) => toast.error(errorText(error)),

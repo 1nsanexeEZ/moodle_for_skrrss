@@ -1,6 +1,7 @@
 import {
   ArrowRight,
   BookOpen,
+  CalendarRange,
   ClipboardList,
   FileSpreadsheet,
   GraduationCap,
@@ -188,7 +189,7 @@ export function DashboardPage() {
             </div>
           ) : !data?.recent_grades.length ? (
             <div className="border-t border-border/60 px-5 py-12 text-center text-sm text-muted-foreground">
-              Оценок пока нет. Они появятся здесь после тестов, практических занятий или выставления
+              Оценок пока нет. Они появятся здесь после тестов, рабочих мест или выставления
               вручную.
             </div>
           ) : (
@@ -227,6 +228,12 @@ export function DashboardPage() {
               >
                 <Plus />
                 Создать группу
+              </Button>
+              <Button variant="secondary" className="h-10 justify-start rounded-xl" asChild>
+                <Link to="/plans/new?quick=332">
+                  <CalendarRange />
+                  Практическое занятие с 332 группой
+                </Link>
               </Button>
               <Button variant="secondary" className="h-10 justify-start rounded-xl" asChild>
                 <Link to="/groups">

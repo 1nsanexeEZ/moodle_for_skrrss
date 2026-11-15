@@ -391,12 +391,12 @@ def test_card_in_control_mode_hides_progress(qapp):
         "stage_title": None,
     }
     card.show_task(command)
-    assert card.eyebrow.text() == "ЛАБОРАТОРНАЯ · КОНТРОЛЬ"
+    assert card.eyebrow.text() == "РАБОЧЕЕ МЕСТО · КОНТРОЛЬ"
     assert card.percent.isHidden() and card.progress.isHidden()
     assert "контроля" in card.stage.text()
 
     # Преподаватель сменил режим на ходу — процент и этап возвращаются.
     card.show_task({**STAR_COMMAND, "hint_mode": "basic", "stage_title": "Site setup"})
-    assert card.eyebrow.text() == "ЛАБОРАТОРНАЯ · БАЗОВЫЕ ПОДСКАЗКИ"
+    assert card.eyebrow.text() == "РАБОЧЕЕ МЕСТО · БАЗОВЫЕ ПОДСКАЗКИ"
     assert not card.percent.isHidden() and not card.progress.isHidden()
     assert card.stage.text() == "Следующий этап: Site setup"

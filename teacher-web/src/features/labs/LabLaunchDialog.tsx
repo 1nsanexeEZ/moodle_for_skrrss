@@ -80,7 +80,7 @@ function LaunchBody({ lab, onClose }: { lab: Lab; onClose: () => void }) {
       },
       {
         onSuccess: (launch) => {
-          toast.success("Практическое занятие начато")
+          toast.success("РМ запущено")
           onClose()
           navigate(`/labs/launches/${launch.id}`)
         },
@@ -245,7 +245,7 @@ function LaunchBody({ lab, onClose }: { lab: Lab; onClose: () => void }) {
         </Button>
         <Button onClick={submit} disabled={!pairsReady || startLab.isPending}>
           {startLab.isPending ? <LoaderCircle className="animate-spin" /> : <ArrowRight />}
-          Начать занятие
+          Запустить РМ
         </Button>
       </DialogFooter>
     </>
