@@ -28,6 +28,7 @@ import { LessonPlanPage } from "@/features/lessons/LessonPlanPage"
 import { LessonsPage } from "@/features/lessons/LessonsPage"
 import { MaterialsPage } from "@/features/materials/MaterialsPage"
 import { ModemsPage } from "@/features/modems/ModemsPage"
+import { NetInfoPage } from "@/features/netinfo/NetInfoPage"
 import { MonitorPage } from "@/features/tests/MonitorPage"
 import { SessionsPage } from "@/features/tests/SessionsPage"
 import { TestEditorPage } from "@/features/tests/TestEditorPage"
@@ -78,6 +79,7 @@ const router = createBrowserRouter([
           { path: "labs/launches/:launchId", element: <LabMonitorPage /> },
           { path: "labs/setup/:labKey", element: <ModemLabSetupPage /> },
           { path: "modems", element: <ModemsPage /> },
+          { path: "network", element: <NetInfoPage /> },
           { path: "materials", element: <MaterialsPage /> },
           { path: "plans", element: <LessonsPage /> },
           { path: "plans/new", element: <LessonPlanPage /> },
