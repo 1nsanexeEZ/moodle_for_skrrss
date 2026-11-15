@@ -37,7 +37,7 @@ import { StudentFormDialog } from "./StudentFormDialog"
 const SOURCE_LABELS: Record<Grade["source_type"], string> = {
   manual: "Вручную",
   test: "Тест",
-  lab: "Практическое занятие",
+  lab: "Рабочее место",
 }
 
 function Stat({ label, children }: { label: string; children: React.ReactNode }) {
@@ -150,7 +150,7 @@ export function StudentPage() {
             <EmptyState
               icon={GraduationCap}
               title="Оценок пока нет"
-              description="Здесь появятся оценки за тесты и практические занятия, а также выставленные вручную."
+              description="Здесь появятся оценки за тесты и рабочие места, а также выставленные вручную."
               className="m-5 border-none"
             />
           ) : (

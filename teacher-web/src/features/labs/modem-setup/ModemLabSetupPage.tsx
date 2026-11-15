@@ -446,7 +446,7 @@ function Rm3PlanPicker({
 export function ModemLabSetupPage() {
   const { labKey } = useParams()
   const navigate = useNavigate()
-  // Запуск РМ из ПРЗ: группа и курсанты — из рассадки текущей смены на этом РМ.
+  // Запуск РМ из практического занятия: группа и курсанты — из рассадки текущей смены на этом РМ.
   const [searchParams] = useSearchParams()
   const lessonId = Number(searchParams.get("lesson")) || undefined
   const { data: lesson } = useLesson(lessonId)
@@ -590,7 +590,7 @@ export function ModemLabSetupPage() {
   }
 
   /**
-   * ПРЗ: группа ПРЗ, модемы своего рабочего места (по названию «РМ № N · …») и курсанты смены за
+   * Практическое занятие: его группа, модемы своего рабочего места (по названию «РМ № N · …») и курсанты смены за
    * ними по порядку. Пары без курсантов не остаются: их нельзя запустить.
    */
   const lessonStarted = useRef(false)
@@ -860,7 +860,7 @@ export function ModemLabSetupPage() {
       },
       {
         onSuccess: (launch) => {
-          toast.success("Практическое занятие начато")
+          toast.success("РМ запущено")
           navigate(`/labs/launches/${launch.id}`)
         },
         onError: (error) => toast.error(errorText(error)),
@@ -869,15 +869,15 @@ export function ModemLabSetupPage() {
   }
 
   if (catalogPending || modemsPending) return <InlineLoader />
-  if (!lab) return <p className="text-sm text-destructive">Практическое занятие не найдено.</p>
+  if (!lab) return <p className="text-sm text-destructive">Рабочее место не найдено.</p>
 
   return (
     <>
       <PageHeader
         back={
           lessonId
-            ? { to: `/plans/${lessonId}`, label: "К ПРЗ" }
-            : { to: "/labs", label: "К практическим занятиям" }
+            ? { to: `/plans/${lessonId}`, label: "К практическому занятию" }
+            : { to: "/labs", label: "К рабочим местам" }
         }
         title={isGroup ? "Схема группы" : "Схема пары"}
         tag={<DisciplineTag discipline={lab.discipline} />}
@@ -902,7 +902,11 @@ export function ModemLabSetupPage() {
               <select
                 value={groupId ?? ""}
                 disabled={lessonId !== undefined}
-                title={lessonId !== undefined ? "Группа и курсанты — из ПРЗ" : undefined}
+                title={
+                  lessonId !== undefined
+                    ? "Группа и курсанты — из практического занятия"
+                    : undefined
+                }
                 onChange={(event) => void selectGroup(event.target.value)}
                 className="h-9 min-w-48 rounded-lg border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 aria-label="Группа"
@@ -1220,7 +1224,7 @@ export function ModemLabSetupPage() {
                     Не сдан тест-допуск ({notAdmitted.length}): {notAdmittedNames}
                   </p>
                   <p className="text-muted-foreground">
-                    Начать занятие можно — они будут допущены без теста.
+                    Запустить РМ можно — они будут допущены без теста.
                   </p>
                 </div>
               </div>
@@ -1230,7 +1234,7 @@ export function ModemLabSetupPage() {
               <h2 className="text-sm font-semibold">Режим подсказок</h2>
               <p className="mt-1 text-xs text-muted-foreground">
                 {lesson
-                  ? `ПРЗ, смена ${lesson.current_round}: курсанты этого РМ по рассадке.`
+                  ? `Практическое занятие, смена ${lesson.current_round}: курсанты этого РМ по рассадке.`
                   : "Что курсант видит в задании. Режим можно сменить и во время работы."}
               </p>
               <div className="mt-3 space-y-2">
@@ -1279,7 +1283,7 @@ export function ModemLabSetupPage() {
               }
             >
               {startLab.isPending ? <LoaderCircle className="animate-spin" /> : <Play />}
-              Начать занятие
+              Запустить РМ
             </Button>
           </aside>
         </div>
@@ -1300,8 +1304,8 @@ export function ModemLabSetupPage() {
             )}
             {notAdmitted.length > 0 && (
               <p>
-                {notAdmittedNames} не сдали тест-допуск к этому занятию. Начать всё равно — они
-                будут допущены без теста.
+                {notAdmittedNames} не сдали тест-допуск к этому РМ. Начать всё равно — они будут
+                допущены без теста.
               </p>
             )}
           </div>

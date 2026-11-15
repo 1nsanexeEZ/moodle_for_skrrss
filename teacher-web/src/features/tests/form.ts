@@ -51,7 +51,7 @@ export const testSchema = z.object({
   five: z.number().int().min(1).max(100),
   four: z.number().int().min(1).max(100),
   three: z.number().int().min(1).max(100),
-  /** Тест-допуск к практическому занятию: ключ занятия или "none". */
+  /** Тест-допуск к рабочему месту: ключ занятия или "none". */
   lab_key: z.string(),
   questions: z.array(questionSchema).min(1, "Добавьте хотя бы один вопрос"),
 })

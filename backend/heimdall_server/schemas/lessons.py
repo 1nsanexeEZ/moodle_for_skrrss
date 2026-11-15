@@ -16,14 +16,15 @@ class LessonCreate(BaseModel):
     group_id: int
     hint_mode: HintMode = "training"
     lab_keys: Annotated[list[LabKey], Field(min_length=2, max_length=8)]
-    # Тест по РМ: {lab_key: test_id}. РМ без теста — тестирования по нему нет.
-    test_ids: dict[LabKey, int] = {}
+    # Тест по РМ: {lab_key: test_id}. None — тест-допуск каждого РМ (перед РМ курсант пишет его
+    # допуск); РМ без теста — тестирования по нему нет.
+    test_ids: dict[LabKey, int] | None = None
     seating: Seating
 
     @model_validator(mode="after")
     def _unique_rms(self) -> "LessonCreate":
         if len(self.lab_keys) != len(set(self.lab_keys)):
-            raise ValueError("Каждое РМ в ПРЗ — один раз")
+            raise ValueError("Каждое РМ в практическом занятии — один раз")
         return self
 
 
@@ -67,9 +68,11 @@ class LessonSeatOut(BaseModel):
 
     student_id: int
     full_name: str
-    # Тест по РМ: оценка завершённой попытки и её статус (None — не начинал).
+    # Тест-допуск по РМ: оценка завершённой попытки и её статус (None — не начинал).
     test_grade: GradeValue | None = None
     test_status: str | None = None
+    # Допущен к РМ: тест этой смены сдан на 3 и выше. None — тест ещё не сдан.
+    admitted: bool | None = None
     # Оценка за работу на РМ в журнале и подсказка по проценту выполнения.
     lab_grade: GradeValue | None = None
     suggested_grade: GradeValue | None = None

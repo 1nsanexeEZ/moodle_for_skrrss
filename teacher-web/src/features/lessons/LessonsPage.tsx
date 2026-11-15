@@ -18,13 +18,13 @@ export function LessonsPage() {
   return (
     <>
       <PageHeader
-        title="ПРЗ"
-        description="Практическое занятие из нескольких РМ: тест по своему РМ, работа на нём и оценка, затем смена мест по кругу. За занятие у курсанта несколько оценок."
+        title="Практические занятия"
+        description="Пара из нескольких РМ: перед каждым РМ тест-допуск, затем работа на РМ и оценка, потом смена мест по кругу. За занятие у курсанта несколько оценок."
         actions={
           <Button asChild>
             <Link to="/plans/new">
               <Plus />
-              Запланировать ПРЗ
+              Запланировать практическое занятие
             </Link>
           </Button>
         }
@@ -34,13 +34,13 @@ export function LessonsPage() {
       ) : !lessons?.length ? (
         <EmptyState
           icon={CalendarRange}
-          title="ПРЗ пока не было"
+          title="Практических занятий пока не было"
           description="Выберите группу, РМ и тесты по ним, рассадите курсантов — и начинайте."
           actions={
             <Button asChild>
               <Link to="/plans/new">
                 <Plus />
-                Запланировать ПРЗ
+                Запланировать практическое занятие
               </Link>
             </Button>
           }

@@ -28,9 +28,9 @@ export function LabsPage() {
   return (
     <>
       <PageHeader
-        title="Практические занятия"
+        title="Рабочие места"
         tag={<DisciplineTag discipline={discipline} />}
-        description="К занятию допускаются студенты, сдавшие его тест-допуск на 3 и выше. Запускайте занятия для пар и следите за ходом работы."
+        description="К РМ допускаются курсанты, сдавшие его тест-допуск на 3 и выше. Запускайте РМ для пар и следите за ходом работы."
       />
 
       <LabsBoard />
@@ -38,15 +38,15 @@ export function LabsPage() {
       <section className="mb-10">
         <div className="mb-4 flex items-center gap-2">
           <FlaskConical className="size-4 text-primary" />
-          <h2 className="font-semibold">Каталог практических занятий</h2>
+          <h2 className="font-semibold">Каталог рабочих мест</h2>
         </div>
         {catalogPending ? (
           <InlineLoader />
         ) : !catalog?.length ? (
           <EmptyState
             icon={FlaskConical}
-            title="Практических занятий пока нет"
-            description="Каталог практических занятий появится здесь."
+            title="Рабочих мест пока нет"
+            description="Каталог рабочих мест появится здесь."
           />
         ) : (
           <div className="grid gap-4 md:grid-cols-2">
@@ -99,7 +99,7 @@ export function LabsPage() {
                           ))}
                         </span>
                       ) : (
-                        "Тест-допуск не назначен — к занятию допускаются все"
+                        "Тест-допуск не назначен — к РМ допускаются все"
                       )}
                     </p>
                   </div>
@@ -141,7 +141,7 @@ export function LabsPage() {
           <EmptyState
             icon={Users}
             title="Запусков пока нет"
-            description="После формирования пар запустите занятие — его состояние появится здесь."
+            description="После формирования пар запустите РМ — его состояние появится здесь."
           />
         ) : (
           <div className="space-y-2">

@@ -26,7 +26,7 @@ from heimdall_server.schemas.lab_board import (
 from heimdall_server.schemas.labs import LabLaunchOut, LabPairModemOut, LabPairOut
 from heimdall_server.services.lab_catalog import LABS_BY_KEY
 
-router = APIRouter(prefix="/labs", tags=["Практические занятия"], dependencies=teacher_required)
+router = APIRouter(prefix="/labs", tags=["Рабочие места"], dependencies=teacher_required)
 
 
 def _is_jammed(pair: LabPairOut) -> bool:

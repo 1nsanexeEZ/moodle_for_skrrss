@@ -71,7 +71,7 @@ class LabCatalogItem(BaseModel):
 
 
 class AdmissionTestOut(BaseModel):
-    """Тест-допуск к практическому занятию."""
+    """Тест-допуск к рабочему месту."""
 
     id: int
     title: str

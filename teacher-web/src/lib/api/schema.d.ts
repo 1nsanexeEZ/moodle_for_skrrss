@@ -1368,7 +1368,7 @@ export interface components {
         };
         /**
          * AdmissionTestOut
-         * @description Тест-допуск к практическому занятию.
+         * @description Тест-допуск к рабочему месту.
          */
         AdmissionTestOut: {
             /** Id */
@@ -2432,13 +2432,10 @@ export interface components {
             hint_mode: "training" | "basic" | "control";
             /** Lab Keys */
             lab_keys: ("uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic" | "rm2" | "rm3")[];
-            /**
-             * Test Ids
-             * @default {}
-             */
-            test_ids: {
+            /** Test Ids */
+            test_ids?: {
                 [key: string]: number;
-            };
+            } | null;
             /** Seating */
             seating: {
                 [key: string]: number[];
@@ -2541,6 +2538,8 @@ export interface components {
             test_grade?: number | null;
             /** Test Status */
             test_status?: string | null;
+            /** Admitted */
+            admitted?: boolean | null;
             /** Lab Grade */
             lab_grade?: number | null;
             /** Suggested Grade */

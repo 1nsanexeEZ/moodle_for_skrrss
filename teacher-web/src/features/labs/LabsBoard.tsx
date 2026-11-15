@@ -43,7 +43,7 @@ export function LabsBoard() {
     return (
       <p className="mb-6 flex items-center gap-2 text-sm text-muted-foreground">
         <Radio className="size-4" />
-        Сейчас занятия не идут — запущенные появятся здесь с прогрессом по группам.
+        Сейчас РМ не идут — запущенные появятся здесь с прогрессом по группам.
       </p>
     )
   }
@@ -89,7 +89,7 @@ function LaunchCard({ launch, now }: { launch: BoardLaunch; now: string }) {
     <Link
       to={`/labs/launches/${launch.id}`}
       className="group block lift overflow-hidden rounded-2xl bg-card shadow-card"
-      aria-label={`${launch.lab_title}, группа ${launch.group_name}: открыть занятие`}
+      aria-label={`${launch.lab_title}, группа ${launch.group_name}: открыть РМ`}
     >
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3 border-b px-5 py-4">
         <div className="min-w-0 flex-1 basis-64">
@@ -99,7 +99,7 @@ function LaunchCard({ launch, now }: { launch: BoardLaunch; now: string }) {
           </div>
           <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
             <span className="font-semibold text-foreground">Группа {launch.group_name}</span>
-            <span className="flex items-center gap-1.5" title="Сколько идёт занятие">
+            <span className="flex items-center gap-1.5" title="Сколько идёт РМ">
               <Clock3 className="size-3.5" />
               идёт {elapsed(launch.started_at, now)} · с{" "}
               {timeFormat.format(new Date(launch.started_at))}

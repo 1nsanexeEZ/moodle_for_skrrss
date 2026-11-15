@@ -20,7 +20,8 @@ ENTRY_TEST_TITLE = "РМ № 1: входной контроль"
 OLD_ENTRY_TEST_TITLE = "СКРРСС: входной контроль"
 RM2_TEST_TITLE = "РМ № 2: входной контроль"
 RM3_TEST_TITLE = "РМ № 3: входной контроль"
-# Тесты «проверка знаний» по РМ № 1–3 (0030): не допуски, создаются вместе с ними.
+# Тесты «проверка знаний» по РМ № 1–3 (0030): с 0033 они — допуски к своим РМ, а прежние допуски
+# «входной контроль» в архиве.
 KNOWLEDGE_TEST_TITLES = [
     "РМ № 1. Точка-точка: проверка знаний",
     "РМ № 2. Точка-многоточка: проверка знаний",
@@ -58,8 +59,8 @@ async def test_demo_data_migration_seeds_once_and_rolls_back(
     await _migrate(database_url, "upgrade", "head")
     # Один преподаватель — администратор 2026 (0018, 0020; демо-аккаунт удалён); группы 332 и
     # 333 (0018) вместо демо; демо-тест (0007), допуски к РМ № 1 (0017), № 2 (0019) и № 3 (0026)
-    # и три теста «проверка знаний» по РМ № 1–3 (0030).
-    assert await _counts(app) == (1, 2, 18, 7)
+    # и три теста «проверка знаний» по РМ № 1–3 (0030); шесть курсантов группы 332 (0033).
+    assert await _counts(app) == (1, 2, 18 + 6, 7)
     async with app.state.sessionmaker() as db:
         # Демо-тест не модемный, значит относится к СКРС (бэкфилл миграции 0008).
         demo = await db.scalar(select(QuizTest).where(QuizTest.title == DEMO_TEST_TITLE))
@@ -91,7 +92,7 @@ async def test_demo_data_migration_seeds_once_and_rolls_back(
         db.add(Group(name="333"))
         await db.commit()
     await _migrate(database_url, "upgrade", "head")
-    assert await _counts(app) == (1, 2, 18, 7)
+    assert await _counts(app) == (1, 2, 18 + 6, 7)
 
 
 async def test_real_groups_migration_keeps_added_students(app: FastAPI, database_url: str) -> None:
@@ -112,13 +113,13 @@ async def test_real_groups_migration_keeps_added_students(app: FastAPI, database
             select(func.count()).select_from(Student).join(Group).where(Group.name == "333")
         )
         assert count_333 == 18 + 1
-    assert await _counts(app) == (1, 3, 19 + 9, 7)
+    assert await _counts(app) == (1, 3, 19 + 9 + 6, 7)
     # Откат возвращает демо-аккаунт, убирает профиль 2026 и пустую группу 332;
     # повторный подъём ничего не дублирует.
     await _migrate(database_url, "downgrade", "0017")
     assert await _counts(app) == (1, 2, 19 + 9, 2)
     await _migrate(database_url, "upgrade", "head")
-    assert await _counts(app) == (1, 3, 19 + 9, 7)
+    assert await _counts(app) == (1, 3, 19 + 9 + 6, 7)
 
 
 async def test_skrrss_entry_test_migration(app: FastAPI, database_url: str) -> None:
@@ -129,15 +130,26 @@ async def test_skrrss_entry_test_migration(app: FastAPI, database_url: str) -> N
     async with app.state.sessionmaker() as db:
         rm2 = await db.scalar(select(QuizTest).where(QuizTest.title == RM2_TEST_TITLE))
         assert rm2 is not None
-        assert (rm2.lab_key, rm2.status, rm2.discipline) == ("rm2", "draft", "skrrss")
+        # Прежний допуск в архиве (0033): допуск к РМ № 2 теперь «проверка знаний».
+        assert (rm2.lab_key, rm2.status, rm2.discipline) == (None, "archived", "skrrss")
+        admissions = dict(
+            (
+                await db.execute(
+                    select(QuizTest.lab_key, QuizTest.title).where(QuizTest.lab_key.is_not(None))
+                )
+            ).all()
+        )
+        assert admissions == dict(
+            zip(("r448tn-c-band", "rm2", "rm3"), KNOWLEDGE_TEST_TITLES, strict=True)
+        )
         test = await db.scalar(
             select(QuizTest)
             .where(QuizTest.title == ENTRY_TEST_TITLE)
             .options(selectinload(QuizTest.questions).selectinload(Question.options))
         )
         assert test is not None
-        assert (test.discipline, test.status) == ("skrrss", "published")
-        assert test.lab_key == "r448tn-c-band"
+        assert (test.discipline, test.status) == ("skrrss", "archived")
+        assert test.lab_key is None
         assert (test.time_limit_sec, test.questions_per_attempt) == (300, None)
         assert test.shuffle_questions and test.shuffle_options and test.show_result_to_student
         assert test.pass_thresholds == {"5": 90, "4": 75, "3": 60}

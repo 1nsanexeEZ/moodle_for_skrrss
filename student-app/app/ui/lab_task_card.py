@@ -83,7 +83,7 @@ class LabTaskCard(QFrame):
         header = QHBoxLayout()
         title_box = QVBoxLayout()
         title_box.setSpacing(2)
-        self.eyebrow = QLabel("ЛАБОРАТОРНАЯ", objectName="eyebrow")
+        self.eyebrow = QLabel("РАБОЧЕЕ МЕСТО", objectName="eyebrow")
         title_box.addWidget(self.eyebrow)
         self.title = QLabel("", objectName="sectionTitle")
         self.title.setWordWrap(True)
@@ -132,7 +132,7 @@ class LabTaskCard(QFrame):
         self.title.setText(str(command.get("lab_title", "")))
         mode = str(command.get("hint_mode") or "training")
         self.eyebrow.setText(
-            f"ЛАБОРАТОРНАЯ · {HINT_MODE_TITLES.get(mode, HINT_MODE_TITLES['training'])}"
+            f"РАБОЧЕЕ МЕСТО · {HINT_MODE_TITLES.get(mode, HINT_MODE_TITLES['training'])}"
         )
         # Контроль: процента и следующего этапа нет — по ним можно подбирать настройку.
         control = mode == "control"

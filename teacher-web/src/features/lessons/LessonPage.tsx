@@ -76,9 +76,10 @@ export function LessonPage() {
   const [editSeating, setEditSeating] = useState(false)
 
   if (!Number.isSafeInteger(lessonId) || lessonId <= 0)
-    return <p className="text-sm text-destructive">Некорректное ПРЗ.</p>
+    return <p className="text-sm text-destructive">Некорректное практическое занятие.</p>
   if (isPending) return <InlineLoader />
-  if (isError || !lesson) return <p className="text-sm text-destructive">ПРЗ не найдено.</p>
+  if (isError || !lesson)
+    return <p className="text-sm text-destructive">Практическое занятие не найдено.</p>
 
   const active = lesson.status === "active"
   const round = lesson.rounds[lesson.rounds.length - 1]
@@ -107,8 +108,8 @@ export function LessonPage() {
   return (
     <>
       <PageHeader
-        back={{ to: "/plans", label: "К ПРЗ" }}
-        title={`ПРЗ · группа ${lesson.group_name}`}
+        back={{ to: "/plans", label: "К практическим занятиям" }}
+        title={`Практическое занятие · группа ${lesson.group_name}`}
         description={`${lesson.rms.map((rm) => rm.short_title).join(", ")} · начато ${formatDateTime(lesson.started_at)}${lesson.ended_at ? ` · завершено ${formatDateTime(lesson.ended_at)}` : ""}`}
         actions={
           active ? (
@@ -119,7 +120,7 @@ export function LessonPage() {
               </Button>
               <Button variant="outline" onClick={() => setConfirm("close")}>
                 <Square />
-                Завершить ПРЗ
+                Завершить занятие
               </Button>
             </>
           ) : (
@@ -137,8 +138,8 @@ export function LessonPage() {
             <div>
               <h2 className="text-lg font-semibold">Смена {lesson.current_round}</h2>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                Сначала тест по своему РМ, затем работа на РМ и оценка за неё. Следующая смена:{" "}
-                {nextSeating}.
+                Сначала тест-допуск к своему РМ, затем работа на РМ и оценка за неё. Следующая
+                смена: {nextSeating}.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -171,7 +172,7 @@ export function LessonPage() {
                 disabled={!testsLeft.length || startTests.isPending}
                 onClick={() =>
                   startTests.mutate([], {
-                    onSuccess: () => toast.success("Тестирование по РМ запущено"),
+                    onSuccess: () => toast.success("Тесты-допуски запущены"),
                     onError: (error) => toast.error(errorText(error)),
                   })
                 }
@@ -181,7 +182,7 @@ export function LessonPage() {
                 ) : (
                   <ClipboardCheck />
                 )}
-                Запустить тестирование
+                Запустить допуски
               </Button>
             </div>
           </div>
@@ -241,7 +242,7 @@ export function LessonPage() {
       <ConfirmDialog
         open={confirm === "close"}
         onOpenChange={(open) => !open && setConfirm(undefined)}
-        title="Завершить ПРЗ?"
+        title="Завершить занятие?"
         description="Идущие тесты и РМ завершатся, незаконченные попытки получат оценку. Оценки за РМ можно будет поставить и после."
         confirmLabel="Завершить"
         destructive
@@ -249,7 +250,7 @@ export function LessonPage() {
         onConfirm={() =>
           closeLesson.mutate(undefined, {
             onSuccess: () => {
-              toast.success("ПРЗ завершено")
+              toast.success("Практическое занятие завершено")
               setConfirm(undefined)
             },
             onError: (error) => toast.error(errorText(error)),
@@ -259,7 +260,7 @@ export function LessonPage() {
       <ConfirmDialog
         open={confirm === "delete"}
         onOpenChange={(open) => !open && setConfirm(undefined)}
-        title="Удалить план ПРЗ?"
+        title="Удалить практическое занятие?"
         description="Оценки за тесты и РМ останутся в журнале, пропадёт только эта сводка."
         confirmLabel="Удалить"
         destructive
@@ -267,7 +268,7 @@ export function LessonPage() {
         onConfirm={() =>
           deleteLesson.mutate(lesson.id, {
             onSuccess: () => {
-              toast.success("План ПРЗ удалён")
+              toast.success("Практическое занятие удалено")
               navigate("/plans")
             },
             onError: (error) => toast.error(errorText(error)),
@@ -315,7 +316,9 @@ function RmCard({
       <div className="mt-3 flex items-center justify-between gap-2 rounded-lg bg-muted/40 px-2.5 py-1.5 text-xs">
         <span className="flex min-w-0 items-center gap-1.5">
           <ClipboardCheck className="size-3.5 shrink-0 text-muted-foreground" />
-          <span className="truncate">{info?.test_title ?? "Без тестирования"}</span>
+          <span className="truncate">
+            {info?.test_title ? `Допуск: ${info.test_title}` : "Без допуска"}
+          </span>
         </span>
         {session ? (
           <Link
@@ -375,9 +378,14 @@ function SeatRow({
       <div className="flex items-center justify-between gap-2">
         <span className="min-w-0 truncate text-sm font-medium">{seat.full_name}</span>
         <span className="flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground">
-          тест
+          допуск
           {seat.test_grade != null ? (
-            <GradeBadge value={seat.test_grade} size="sm" />
+            <>
+              <GradeBadge value={seat.test_grade} size="sm" />
+              <span className={seat.admitted ? "text-success" : "text-destructive"}>
+                {seat.admitted ? "допущен" : "не допущен"}
+              </span>
+            </>
           ) : (
             <span>{seat.test_status ? TEST_STATUS[seat.test_status] : "—"}</span>
           )}
@@ -424,7 +432,7 @@ function SeatRow({
   )
 }
 
-/** Сводка оценок: курсанты по строкам, по каждой смене — тест и работа на РМ. */
+/** Сводка оценок: курсанты по строкам, по каждой смене — тест-допуск и работа на РМ. */
 function GradesMatrix({ lesson }: { lesson: Lesson }) {
   const studentIds = [
     ...new Set(
@@ -445,7 +453,7 @@ function GradesMatrix({ lesson }: { lesson: Lesson }) {
     <section className="rounded-2xl bg-card p-4 shadow-card">
       <div className="mb-3 flex items-center gap-2">
         <FlaskConical className="size-4 text-primary" />
-        <h2 className="font-semibold">Оценки за ПРЗ</h2>
+        <h2 className="font-semibold">Оценки за занятие</h2>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[560px] text-sm">
@@ -472,7 +480,7 @@ function GradesMatrix({ lesson }: { lesson: Lesson }) {
             <tr className="text-[11px] text-muted-foreground">
               {lesson.rounds.map((round) => [
                 <th key={`${round.number}-t`} className="border-l px-2 pb-2 font-normal">
-                  Тест
+                  Допуск
                 </th>,
                 <th key={`${round.number}-r`} className="px-2 pb-2 font-normal">
                   РМ
@@ -517,8 +525,8 @@ function GradesMatrix({ lesson }: { lesson: Lesson }) {
         </table>
       </div>
       <p className="mt-3 text-xs text-muted-foreground">
-        Оценки за тесты и РМ попадают в журнал курсанта: тест — с названием теста, РМ — с названием
-        практического занятия.
+        Оценки за допуски и РМ попадают в журнал курсанта: допуск — с названием теста, РМ — с
+        названием рабочего места.
       </p>
     </section>
   )

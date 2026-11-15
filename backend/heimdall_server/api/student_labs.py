@@ -43,7 +43,7 @@ from heimdall_server.services.rm3_progress import TOPOLOGY as RM3_TOPOLOGY
 from heimdall_server.services.rm3_progress import group_assignment as rm3_group_assignment
 from heimdall_server.services.rm3_progress import roles_of as rm3_roles_of
 
-router = APIRouter(prefix="/student/labs", tags=["Приложение студента: практические занятия"])
+router = APIRouter(prefix="/student/labs", tags=["Приложение студента: рабочие места"])
 
 # Задание в лабораторной с модемами за пару не меняется, но опрос держит студента «на связи»:
 # свежим считается контакт не старше 15 секунд.
@@ -212,12 +212,10 @@ async def _participant_for_launch(
         .where(LabPair.launch_id == launch_id, LabParticipant.student_id == student_id)
     )
     if participant is None:
-        raise HTTPException(
-            status.HTTP_404_NOT_FOUND, "Вы не назначены на это практическое занятие"
-        )
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Вы не назначены на это РМ")
     launch = await db.get(LabLaunch, launch_id)
     if launch is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Запуск практического занятия не найден")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Запуск РМ не найден")
     return launch, participant
 
 
@@ -249,12 +247,10 @@ async def next_command(
         return Response(status_code=status.HTTP_204_NO_CONTENT)
     launch = await db.get(LabLaunch, participant.pair.launch_id)
     if launch is None:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Запуск практического занятия не найден")
+        raise HTTPException(status.HTTP_409_CONFLICT, "Запуск РМ не найден")
     lab = LABS_BY_KEY.get(launch.lab_key)
     if lab is None:
-        raise HTTPException(
-            status.HTTP_409_CONFLICT, "Практическое занятие больше не поддерживается"
-        )
+        raise HTTPException(status.HTTP_409_CONFLICT, "Это РМ больше не поддерживается")
     if lab.setup == "modems":
         # Модемы опрашивает сервер, а студент настраивает свой модем в браузере: в задании —
         # модемы пары, что настроить и процент. Выполненная пара видит задание до конца
@@ -297,7 +293,7 @@ async def choose_computer_seat(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Приложение не определило компьютер")
     participant = await _active_participant(db, session.student_id)
     if participant is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Нет идущего практического занятия")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Нет идущего РМ")
     launch = await db.get(LabLaunch, participant.pair.launch_id)
     lab = LABS_BY_KEY.get(launch.lab_key) if launch else None
     if launch is None or lab is None or lab.topology != RM3_TOPOLOGY:
@@ -322,7 +318,7 @@ async def report_observation(
 ) -> dict[str, str]:
     launch, participant = await _participant_for_launch(db, launch_id, session.student_id)
     if launch.status != "active":
-        raise HTTPException(status.HTTP_409_CONFLICT, "Практическое занятие уже завершено")
+        raise HTTPException(status.HTTP_409_CONFLICT, "РМ уже завершено")
     if participant.pair.status == "completed":
         raise HTTPException(status.HTTP_409_CONFLICT, "Пара уже завершила занятие")
 

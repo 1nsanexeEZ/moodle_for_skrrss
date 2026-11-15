@@ -43,7 +43,7 @@ def seating_error(seating: Mapping[str, Sequence[int]], lab_keys: Sequence[str])
     """Ошибка рассадки или None: РМ только из ПРЗ, курсант — на одном РМ, хотя бы один курсант."""
     unknown = set(seating) - set(lab_keys)
     if unknown:
-        return "В рассадке РМ, которого нет в ПРЗ"
+        return "В рассадке РМ, которого нет в практическом занятии"
     students = [student_id for ids in seating.values() for student_id in ids]
     if not students:
         return "Рассадите хотя бы одного курсанта"

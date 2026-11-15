@@ -40,7 +40,7 @@ from heimdall_server.schemas.lessons import (
     LessonTestsIn,
     LessonUpdate,
 )
-from heimdall_server.services.admission import FINISHED_STATUSES
+from heimdall_server.services.admission import FINISHED_STATUSES, PASSING_GRADE, admission_tests
 from heimdall_server.services.attempts import close_test_session
 from heimdall_server.services.hint_modes import hint_mode_of
 from heimdall_server.services.lab_catalog import LABS_BY_KEY
@@ -48,9 +48,9 @@ from heimdall_server.services.lab_progress import suggested_grade
 from heimdall_server.services.lessons import normalized, rotate, seating_error, short_title
 from heimdall_server.services.students import by_full_name
 
-router = APIRouter(prefix="/lessons", tags=["ПРЗ"], dependencies=teacher_required)
+router = APIRouter(prefix="/lessons", tags=["Практические занятия"], dependencies=teacher_required)
 
-LESSON_NOT_FOUND = "ПРЗ не найдено"
+LESSON_NOT_FOUND = "Практическое занятие не найдено"
 # Попытка с оценкой: сдана, вышло время или аннулирована (оценка 2).
 DONE_STATUSES = (*FINISHED_STATUSES, "annulled")
 
@@ -69,7 +69,7 @@ async def _get_lesson(db: DbSession, lesson_id: int, *, lock: bool = False) -> P
 
 def _require_active(lesson: PracticeLesson) -> None:
     if lesson.status != "active":
-        raise HTTPException(status.HTTP_409_CONFLICT, "ПРЗ уже завершено")
+        raise HTTPException(status.HTTP_409_CONFLICT, "Практическое занятие уже завершено")
 
 
 async def _check_seating(
@@ -83,13 +83,15 @@ async def _check_seating(
     )
     if found != len(ids):
         raise HTTPException(
-            status.HTTP_400_BAD_REQUEST, "Рассаживать можно только курсантов группы ПРЗ"
+            status.HTTP_400_BAD_REQUEST, "Рассаживать можно только курсантов группы этого занятия"
         )
 
 
 async def _check_tests(db: DbSession, test_ids: dict[str, int], lab_keys: list[str]) -> None:
     if set(test_ids) - set(lab_keys):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Тест назначен РМ, которого нет в ПРЗ")
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, "Тест назначен РМ, которого нет в практическом занятии"
+        )
     if not test_ids:
         return
     found = await db.scalar(select(func.count(Test.id)).where(Test.id.in_(set(test_ids.values()))))
@@ -179,6 +181,9 @@ async def _load(db: DbSession, lesson_id: int) -> LessonOut:
                         full_name=names.get(student_id, "Курсант удалён"),
                         test_grade=attempt.grade if finished and attempt else None,
                         test_status=attempt.status if attempt else None,
+                        admitted=(
+                            (attempt.grade or 0) >= PASSING_GRADE if finished and attempt else None
+                        ),
                         lab_grade=lab_grades.get((launch.id, student_id)) if launch else None,
                         suggested_grade=suggested_grade(percent) if percent is not None else None,
                         best_percent=percent,
@@ -266,6 +271,17 @@ async def list_lessons(db: DbSession) -> list[LessonBrief]:
     ]
 
 
+async def _admission_test_ids(db: DbSession, lab_keys: list[str]) -> dict[str, int]:
+    """Тест-допуск каждого РМ: опубликованный, если есть. Перед РМ курсант пишет его допуск."""
+    result = {}
+    for key in lab_keys:
+        tests = await admission_tests(db, key)
+        test = next((t for t in tests if t.status == "published"), tests[0] if tests else None)
+        if test is not None:
+            result[key] = test.id
+    return result
+
+
 @router.post("", response_model=LessonOut, status_code=status.HTTP_201_CREATED)
 async def create_lesson(body: LessonCreate, db: DbSession) -> LessonOut:
     if await db.get(Group, body.group_id) is None:
@@ -276,7 +292,11 @@ async def create_lesson(body: LessonCreate, db: DbSession) -> LessonOut:
         if lab is None or lab.integration_status == "planned":
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "РМ нельзя запустить")
     seating: dict[str, list[int]] = dict(body.seating)  # type: ignore[arg-type]
-    test_ids: dict[str, int] = dict(body.test_ids)  # type: ignore[arg-type]
+    test_ids: dict[str, int] = (
+        dict(body.test_ids)  # type: ignore[arg-type]
+        if body.test_ids is not None
+        else await _admission_test_ids(db, lab_keys)
+    )
     await _check_seating(db, body.group_id, seating, lab_keys)
     await _check_tests(db, test_ids, lab_keys)
     lesson = PracticeLesson(
