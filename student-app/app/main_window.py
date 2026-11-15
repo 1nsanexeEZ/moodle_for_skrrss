@@ -21,6 +21,7 @@ from app.disciplines import DISCIPLINE_TITLES, Discipline
 from app.discovery import ServerDiscovery
 from app.labs.agent import LabAgent
 from app.models import AttemptState, AvailableTest, Material, StudentSession
+from app.netinfo import collect as collect_netinfo
 from app.radio.agent import RadioAgent
 from app.ui.dashboard_screen import DashboardScreen
 from app.ui.discipline_screen import DisciplineScreen
@@ -36,6 +37,8 @@ MINIMUM_SIZE = (560, 480)
 SCREEN_MARGIN = 24
 # Заголовок окна Windows не входит в resize(): оставляем под него место.
 TITLE_BAR_RESERVE = 40
+# Как часто после входа отправлять адрес, маску и шлюз: курсант меняет их по ходу занятия.
+NETINFO_INTERVAL_MS = 60_000
 
 
 class HeimdallStudentWindow(QWidget):
@@ -90,6 +93,9 @@ class HeimdallStudentWindow(QWidget):
         self.dashboard_refresh_timer = QTimer(self)
         self.dashboard_refresh_timer.setInterval(15_000)
         self.dashboard_refresh_timer.timeout.connect(self.refresh_dashboard)
+        self.netinfo_timer = QTimer(self)
+        self.netinfo_timer.setInterval(NETINFO_INTERVAL_MS)
+        self.netinfo_timer.timeout.connect(self.send_netinfo)
 
         # Если экран не вмещает содержимое (ноутбук 1366×768, масштаб 150 % на Full HD), окно
         # прокручивается, а не сжимает поля и кнопки друг на друга.
@@ -140,6 +146,7 @@ class HeimdallStudentWindow(QWidget):
 
     def _connect_api(self, base_url: str) -> None:
         self._request_generation += 1
+        self.netinfo_timer.stop()
         if self.controller is not None:
             self.controller.logout()
             self.controller.deleteLater()
@@ -246,7 +253,17 @@ class HeimdallStudentWindow(QWidget):
     def _on_authenticated(self, session: StudentSession) -> None:
         self.student_session = session
         self.login_screen.set_busy(False)
+        self.send_netinfo()
+        self.netinfo_timer.start()
         self.show_discipline_picker()
+
+    def send_netinfo(self) -> None:
+        """Адрес, маска и шлюз этого компьютера — во вкладку «Сеть курсантов» кабинета."""
+        if self.api_client is None or self.student_session is None:
+            self.netinfo_timer.stop()
+            return
+        # Ошибку не показываем: сведения о сети нужны преподавателю, курсанту они не мешают.
+        self.api_client.send_netinfo(collect_netinfo(), lambda _data, _error: None)
 
     def show_discipline_picker(self) -> None:
         self.dashboard_refresh_timer.stop()
@@ -437,6 +454,7 @@ class HeimdallStudentWindow(QWidget):
         self.login_screen.set_status(message, True)
 
     def logout(self) -> None:
+        self.netinfo_timer.stop()
         self._stop_runtime()
         if self.api_client is not None:
             self.api_client.logout()
@@ -456,6 +474,7 @@ class HeimdallStudentWindow(QWidget):
 
     def _disconnect_api(self) -> None:
         self._request_generation += 1
+        self.netinfo_timer.stop()
         self._stop_runtime()
         if self.controller is not None:
             self.controller.deleteLater()
@@ -471,6 +490,7 @@ class HeimdallStudentWindow(QWidget):
         self.student_session = None
 
     def closeEvent(self, event) -> None:
+        self.netinfo_timer.stop()
         self._stop_runtime()
         if self.api_client is not None and self.student_session is not None:
             self.api_client.logout()

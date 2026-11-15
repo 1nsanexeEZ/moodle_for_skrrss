@@ -18,6 +18,8 @@ from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequ
 from app.config import REQUEST_TIMEOUT_MS
 
 ApiCallback = Callable[[object | None, str | None], None]
+# Запросы, к которым приложение прикладывает ID и имя компьютера.
+DEVICE_PATHS = ("/api/student/labs/", "/api/student/netinfo")
 DownloadCallback = Callable[[str | None], None]
 
 
@@ -36,7 +38,7 @@ class ApiClient(QObject):
         self.access_token = token
 
     def set_device(self, device_id: str, device_name: str) -> None:
-        """Этот компьютер: отправляется с запросами практических занятий."""
+        """Этот компьютер: отправляется с запросами практических занятий и сведениями о сети."""
         self.device_id = device_id
         self.device_name = device_name
 
@@ -57,7 +59,7 @@ class ApiClient(QObject):
         req.setHeader(QNetworkRequest.KnownHeaders.ContentTypeHeader, "application/json")
         if self.access_token:
             req.setRawHeader(b"Authorization", f"Bearer {self.access_token}".encode("ascii"))
-        if self.device_id and path.startswith("/api/student/labs/"):
+        if self.device_id and path.startswith(DEVICE_PATHS):
             # Заголовки — только ASCII, а имя компьютера бывает кириллицей.
             req.setRawHeader(b"X-Heimdall-Device-Id", quote(self.device_id).encode("ascii"))
             req.setRawHeader(
@@ -195,6 +197,10 @@ class ApiClient(QObject):
 
     def get_grades(self, callback: ApiCallback) -> None:
         self.request("GET", "/api/student/grades", callback)
+
+    def send_netinfo(self, adapters: list, callback: ApiCallback) -> None:
+        """Адрес, маска и шлюз адаптеров этого компьютера — для вкладки «Сеть курсантов»."""
+        self.request("POST", "/api/student/netinfo", callback, {"adapters": adapters})
 
     # --- Методички ---
 

@@ -266,6 +266,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/student/netinfo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report Netinfo
+         * @description Адаптеры компьютера курсанта: снимок этого компьютера перезаписывается.
+         */
+        post: operations["report_netinfo_api_student_netinfo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/status": {
         parameters: {
             query?: never;
@@ -877,6 +897,26 @@ export interface paths {
          * @description Опросить модем прямо сейчас, не дожидаясь фонового опроса.
          */
         post: operations["check_modem_api_labs_modems__modem_id__check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/netinfo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Netinfo
+         * @description Компьютеры курсантов, приславшие сеть за последние 10 минут, с местом на занятии.
+         */
+        get: operations["list_netinfo_api_netinfo_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2603,6 +2643,56 @@ export interface components {
             discipline?: ("skrrss" | "skrs") | null;
             /** Description */
             description?: string | null;
+        };
+        /** NetAdapter */
+        NetAdapter: {
+            /** Adapter */
+            adapter: string;
+            /** Address */
+            address: string;
+            /** Mask */
+            mask?: string | null;
+            /** Gateway */
+            gateway?: string | null;
+        };
+        /** NetInfoIn */
+        NetInfoIn: {
+            /** Adapters */
+            adapters: components["schemas"]["NetAdapter"][];
+        };
+        /** NetInfoOut */
+        NetInfoOut: {
+            /**
+             * Now
+             * Format: date-time
+             */
+            now: string;
+            /** Rows */
+            rows: components["schemas"]["NetInfoRowOut"][];
+        };
+        /** NetInfoRowOut */
+        NetInfoRowOut: {
+            /** Device Id */
+            device_id: string;
+            /** Device Name */
+            device_name: string | null;
+            /** Student Id */
+            student_id: number;
+            /** Full Name */
+            full_name: string;
+            /** Group Name */
+            group_name: string;
+            /** Workplace */
+            workplace: string | null;
+            /** Launch Id */
+            launch_id: number | null;
+            /** Adapters */
+            adapters: components["schemas"]["NetAdapter"][];
+            /**
+             * Reported At
+             * Format: date-time
+             */
+            reported_at: string;
         };
         /** OptionIn */
         OptionIn: {
@@ -4387,6 +4477,40 @@ export interface operations {
             };
         };
     };
+    report_netinfo_api_student_netinfo_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Heimdall-Device-Id"?: string | null;
+                "X-Heimdall-Device-Name"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NetInfoIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     auth_status_api_auth_status_get: {
         parameters: {
             query?: never;
@@ -5847,6 +5971,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_netinfo_api_netinfo_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetInfoOut"];
                 };
             };
         };

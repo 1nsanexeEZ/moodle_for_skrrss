@@ -263,3 +263,33 @@ def test_lab_requests_carry_this_computer_and_others_do_not():
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)
+
+
+def test_netinfo_is_posted_with_session_and_computer():
+    server = ThreadingHTTPServer(("127.0.0.1", 0), LabApiHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        client = ApiClient(f"http://127.0.0.1:{server.server_port}")
+        client.set_access_token("net-session-token")
+        client.set_device("pc-id", "КЛАСС-1")
+        adapters = [
+            {
+                "adapter": "Ethernet",
+                "address": "192.168.1.2",
+                "mask": "255.255.255.0",
+                "gateway": "192.168.1.1",
+            }
+        ]
+        _data, error = _run_request(lambda callback: client.send_netinfo(adapters, callback))
+        assert error is None
+        assert server.path == "/api/student/netinfo"
+        assert server.authorization == "Bearer net-session-token"
+        assert server.payload == {"adapters": adapters}
+        assert server.device_id == "pc-id"
+        assert server.device_name == "%D0%9A%D0%9B%D0%90%D0%A1%D0%A1-1"
+        client.deleteLater()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
