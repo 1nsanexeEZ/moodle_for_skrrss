@@ -26,6 +26,15 @@ class LabLaunch(CreatedAtMixin, Base):
     ended_at: Mapped[datetime | None]
     # Параметры запуска, например {"translation_khz": 0} для лабораторной с модемами.
     settings: Mapped[dict[str, Any] | None] = mapped_column(JSON_TYPE)
+    # Сколько подсказок видит курсант: training, basic или control (services/hint_modes).
+    hint_mode: Mapped[str] = mapped_column(
+        String(20), default="training", server_default="training"
+    )
+    # Запуск РМ в составе ПРЗ и номер смены; None — отдельный запуск.
+    lesson_id: Mapped[int | None] = mapped_column(
+        ForeignKey("practice_lessons.id", ondelete="SET NULL"), index=True
+    )
+    lesson_round: Mapped[int | None]
 
     group: Mapped["Group"] = relationship()
     pairs: Mapped[list["LabPair"]] = relationship(

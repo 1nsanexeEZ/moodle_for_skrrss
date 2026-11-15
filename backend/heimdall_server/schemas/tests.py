@@ -232,6 +232,9 @@ class TestSessionOut(BaseModel):
     starts_at: datetime
     ends_at: datetime | None
     created_at: datetime
+    # Кому доступен тест; None — всей группе. Тесты ПРЗ — только курсантам своего РМ.
+    student_ids: list[int] | None = None
+    lesson_id: int | None = None
 
 
 class TestSessionMonitor(TestSessionOut):

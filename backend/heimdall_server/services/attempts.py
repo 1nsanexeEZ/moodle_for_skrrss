@@ -123,3 +123,16 @@ async def finalize_attempt(
             comment=comment,
         )
     )
+
+
+async def close_test_session(db: AsyncSession, session: TestSession, test: Test) -> None:
+    """Завершить запуск теста: незаконченные попытки сдаются принудительно и получают оценку."""
+    session.status = "closed"
+    session.ends_at = datetime.now(UTC)
+    attempts = await db.scalars(
+        select(Attempt)
+        .options(selectinload(Attempt.answers))
+        .where(Attempt.session_id == session.id, Attempt.status.in_(("in_progress", "locked")))
+    )
+    for attempt in attempts:
+        await finalize_attempt(db, attempt, test, status="timed_out")

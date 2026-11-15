@@ -169,3 +169,21 @@ export function useLabBoard() {
     refetchInterval: (query) => (query.state.data?.launches.length ? 2000 : 10_000),
   })
 }
+
+/** Сменить режим подсказок идущего запуска: курсант увидит его при следующем опросе задания. */
+export function useChangeHintMode(launchId: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (hintMode: LabLaunch["hint_mode"]) =>
+      unwrap(
+        api.POST("/api/labs/launches/{launch_id}/mode", {
+          params: { path: { launch_id: launchId } },
+          body: { hint_mode: hintMode ?? "training" },
+        }),
+      ),
+    onSuccess: (launch) => {
+      queryClient.setQueryData(labKeys.monitor(launchId), launch)
+      void queryClient.invalidateQueries({ queryKey: ["lessons"] })
+    },
+  })
+}

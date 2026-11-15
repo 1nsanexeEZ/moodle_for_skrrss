@@ -18,6 +18,7 @@ from heimdall_server.models import (
     LabPair,
     LabPairModem,
     LabParticipant,
+    PracticeLesson,
     Student,
 )
 from heimdall_server.schemas.labs import (
@@ -26,6 +27,7 @@ from heimdall_server.schemas.labs import (
     LabCatalogEntryOut,
     LabCatalogItem,
     LabGradesIn,
+    LabHintModeIn,
     LabLaunchCreate,
     LabLaunchOut,
     LabLayoutPairOut,
@@ -44,6 +46,7 @@ from heimdall_server.schemas.labs import (
     UhpDeviceStatus,
 )
 from heimdall_server.services.admission import admission_tests, admitted_students
+from heimdall_server.services.hint_modes import hint_mode_of
 from heimdall_server.services.lab_catalog import LAB_CATALOG, LABS_BY_KEY
 from heimdall_server.services.lab_progress import (
     MODEM_LAB_KEYS,
@@ -391,6 +394,9 @@ async def _load_launch(db: DbSession, launch_id: int, settings: Settings) -> Lab
         ended_at=launch.ended_at,
         setup=lab.setup,
         link=_link_out(launch_link(launch)) if with_modems else None,
+        hint_mode=hint_mode_of(launch.hint_mode),
+        lesson_id=launch.lesson_id,
+        lesson_round=launch.lesson_round,
         pairs=[
             LabPairOut(
                 id=pair.id,
@@ -612,6 +618,38 @@ async def _modem_pairs(db: DbSession, body: LabLaunchCreate, lab: LabCatalogItem
     ]
 
 
+async def _check_lesson(
+    db: DbSession, body: LabLaunchCreate, student_ids: list[int]
+) -> PracticeLesson:
+    """Запуск РМ в составе ПРЗ: идущий ПРЗ этой группы, РМ из него и курсанты текущей смены."""
+    lesson = await db.get(PracticeLesson, body.lesson_id, with_for_update=True)
+    if lesson is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "ПРЗ не найдено")
+    if lesson.status != "active":
+        raise HTTPException(status.HTTP_409_CONFLICT, "ПРЗ уже завершено")
+    if lesson.group_id != body.group_id:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "ПРЗ запланировано для другой группы")
+    if body.lab_key not in lesson.lab_keys:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Этого РМ нет в ПРЗ")
+    seated = set(lesson.rounds[-1].get(body.lab_key, []))
+    if not set(student_ids) <= seated:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "В этой смене на РМ сидят другие курсанты: поправьте рассадку в ПРЗ",
+        )
+    running = await db.scalar(
+        select(LabLaunch.id).where(
+            LabLaunch.lesson_id == lesson.id,
+            LabLaunch.lesson_round == lesson.current_round,
+            LabLaunch.lab_key == body.lab_key,
+            LabLaunch.status == "active",
+        )
+    )
+    if running is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Это РМ в текущей смене уже запущено")
+    return lesson
+
+
 @router.post("/launches", response_model=LabLaunchOut, status_code=status.HTTP_201_CREATED)
 async def start_lab(body: LabLaunchCreate, db: DbSession, settings: AppSettings) -> LabLaunchOut:
     lab = LABS_BY_KEY.get(body.lab_key)
@@ -633,6 +671,7 @@ async def start_lab(body: LabLaunchCreate, db: DbSession, settings: AppSettings)
     await _check_students(db, group, student_ids)
     if not body.allow_without_admission:
         await _check_admission(db, lab, student_ids)
+    lesson = await _check_lesson(db, body, student_ids) if body.lesson_id is not None else None
 
     now = datetime.now(UTC)
     if with_modems:
@@ -651,6 +690,9 @@ async def start_lab(body: LabLaunchCreate, db: DbSession, settings: AppSettings)
         started_at=now,
         ended_at=None,
         settings=body.link.model_dump() if with_modems else None,
+        hint_mode=body.hint_mode,
+        lesson_id=lesson.id if lesson else None,
+        lesson_round=lesson.current_round if lesson else None,
         pairs=pairs,
     )
     db.add(launch)
@@ -766,6 +808,21 @@ async def close_launch(launch_id: int, db: DbSession, settings: AppSettings) -> 
         raise HTTPException(status.HTTP_409_CONFLICT, "Запуск уже завершён")
     launch.status = "completed"
     launch.ended_at = datetime.now(UTC)
+    await db.commit()
+    return await _load_launch(db, launch_id, settings)
+
+
+@router.post("/launches/{launch_id}/mode", response_model=LabLaunchOut)
+async def change_hint_mode(
+    launch_id: int, body: LabHintModeIn, db: DbSession, settings: AppSettings
+) -> LabLaunchOut:
+    """Сменить режим подсказок на ходу: курсант увидит его при следующем опросе задания."""
+    launch = await db.get(LabLaunch, launch_id)
+    if launch is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Запуск практического занятия не найден")
+    if launch.status != "active":
+        raise HTTPException(status.HTTP_409_CONFLICT, "Запуск уже завершён")
+    launch.hint_mode = body.hint_mode
     await db.commit()
     return await _load_launch(db, launch_id, settings)
 

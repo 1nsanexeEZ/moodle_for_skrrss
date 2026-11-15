@@ -27,8 +27,8 @@ import {
   Users,
 } from "lucide-react"
 import { useQueryClient } from "@tanstack/react-query"
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react"
-import { Link, useNavigate, useParams } from "react-router"
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { Link, useNavigate, useParams, useSearchParams } from "react-router"
 import { toast } from "sonner"
 
 import { ConfirmDialog } from "@/components/ConfirmDialog"
@@ -55,6 +55,8 @@ import {
   useStartLab,
   type ModemLayout,
 } from "../api"
+import { HINT_MODES, type HintMode } from "../hintModes"
+import { useLesson } from "@/features/lessons/api"
 import {
   FIELD_ORDER,
   FIELD_TITLES,
@@ -444,6 +446,16 @@ function Rm3PlanPicker({
 export function ModemLabSetupPage() {
   const { labKey } = useParams()
   const navigate = useNavigate()
+  // Запуск РМ из ПРЗ: группа и курсанты — из рассадки текущей смены на этом РМ.
+  const [searchParams] = useSearchParams()
+  const lessonId = Number(searchParams.get("lesson")) || undefined
+  const { data: lesson } = useLesson(lessonId)
+  const lessonSeated = useMemo(() => {
+    const round = lesson?.rounds[lesson.rounds.length - 1]
+    return round?.rms.find((rm) => rm.lab_key === labKey)?.students.map((s) => s.student_id)
+  }, [lesson, labKey])
+  const [hintMode, setHintMode] = useState<HintMode>()
+  const currentHintMode = hintMode ?? lesson?.hint_mode ?? "training"
   const { resolvedTheme } = useTheme()
   const { data: catalog, isPending: catalogPending } = useLabCatalog()
   const lab = catalog?.find((item) => item.key === labKey)
@@ -513,8 +525,11 @@ export function ModemLabSetupPage() {
 
   const modemList = useMemo(() => modems ?? [], [modems])
   const studentList = useMemo(
-    () => [...(students ?? [])].sort((a, b) => byName(a.full_name, b.full_name)),
-    [students],
+    () =>
+      [...(students ?? [])]
+        .filter((student) => !lessonSeated || lessonSeated.includes(student.id))
+        .sort((a, b) => byName(a.full_name, b.full_name)),
+    [students, lessonSeated],
   )
   const modemIds = useMemo(() => modemList.map((modem) => modem.id), [modemList])
   const studentIds = useMemo(() => studentList.map((student) => student.id), [studentList])
@@ -573,6 +588,35 @@ export function ModemLabSetupPage() {
       // без прошлой схемы — собираем с нуля
     }
   }
+
+  /**
+   * ПРЗ: группа ПРЗ, модемы своего рабочего места (по названию «РМ № N · …») и курсанты смены за
+   * ними по порядку. Пары без курсантов не остаются: их нельзя запустить.
+   */
+  const lessonStarted = useRef(false)
+  useEffect(() => {
+    if (!lesson || !lessonSeated || !labKey || !lab || !modemIds.length || lessonStarted.current)
+      return
+    lessonStarted.current = true
+    const workplace = lab.title.split(".")[0]?.trim() ?? ""
+    setGroupId(lesson.group_id)
+    void (async () => {
+      let next = EMPTY_WIRING
+      try {
+        const groups = await queryClient.fetchQuery(modemGroupsQuery(labKey))
+        const titleOf = (id: number) => modemList.find((modem) => modem.id === id)?.title ?? ""
+        const own = groups.filter((group) => group.every((id) => titleOf(id).startsWith(workplace)))
+        next = linkGroups(next, own.length ? own : groups.slice(0, 1), modemIds)
+      } catch {
+        next = linkInOrder(next, modemIds, size)
+      }
+      next = seatInOrder(next, lessonSeated, roles)
+      const seated = next.links.filter((group) =>
+        group.some((modem) => seatedStudent(next, modem, roles) !== undefined),
+      )
+      setWiring({ ...next, links: seated })
+    })()
+  }, [lesson, lessonSeated, labKey, lab, modemIds, modemList, queryClient, roles, size])
 
   /**
    * Модемы по рабочим местам аудитории: РМ № 1 — парами, РМ № 2 и № 3 — группами по 4, роли по
@@ -811,6 +855,8 @@ export function ModemLabSetupPage() {
         }),
         link: { medium: mode.medium, translation_khz: translation },
         allow_without_admission: notAdmitted.length > 0,
+        hint_mode: currentHintMode,
+        lesson_id: lessonId ?? null,
       },
       {
         onSuccess: (launch) => {
@@ -828,7 +874,11 @@ export function ModemLabSetupPage() {
   return (
     <>
       <PageHeader
-        back={{ to: "/labs", label: "К практическим занятиям" }}
+        back={
+          lessonId
+            ? { to: `/plans/${lessonId}`, label: "К ПРЗ" }
+            : { to: "/labs", label: "К практическим занятиям" }
+        }
         title={isGroup ? "Схема группы" : "Схема пары"}
         tag={<DisciplineTag discipline={lab.discipline} />}
         description={`${lab.title}. Протяните связь от студента к модему, за которым он сидит, а затем соедините модемы ${isGroup ? `в группу из ${size}` : "в пары"} — точкой справа у модема.${ROLES_HINT[lab.topology ?? "scpc"] ?? ""}`}
@@ -851,6 +901,8 @@ export function ModemLabSetupPage() {
             <div className="flex flex-wrap items-center gap-2">
               <select
                 value={groupId ?? ""}
+                disabled={lessonId !== undefined}
+                title={lessonId !== undefined ? "Группа и курсанты — из ПРЗ" : undefined}
                 onChange={(event) => void selectGroup(event.target.value)}
                 className="h-9 min-w-48 rounded-lg border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 aria-label="Группа"
@@ -1173,6 +1225,34 @@ export function ModemLabSetupPage() {
                 </div>
               </div>
             )}
+
+            <section className="rounded-2xl bg-card p-4 shadow-card">
+              <h2 className="text-sm font-semibold">Режим подсказок</h2>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {lesson
+                  ? `ПРЗ, смена ${lesson.current_round}: курсанты этого РМ по рассадке.`
+                  : "Что курсант видит в задании. Режим можно сменить и во время работы."}
+              </p>
+              <div className="mt-3 space-y-2">
+                {HINT_MODES.map((item) => (
+                  <label key={item.value} className="flex items-start gap-2 text-sm">
+                    <input
+                      type="radio"
+                      name="hint-mode"
+                      className="mt-1 accent-primary"
+                      checked={currentHintMode === item.value}
+                      onChange={() => setHintMode(item.value)}
+                    />
+                    <span>
+                      <span className="block font-medium">{item.label}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        {item.description}
+                      </span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </section>
 
             {planned && (
               <p

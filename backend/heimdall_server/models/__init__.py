@@ -6,6 +6,7 @@ from heimdall_server.models.lab import (
     LabPairModem,
     LabParticipant,
 )
+from heimdall_server.models.lesson import PracticeLesson
 from heimdall_server.models.material import Material
 from heimdall_server.models.modem import LabModem
 from heimdall_server.models.student import Grade, Group, Student
@@ -34,6 +35,7 @@ __all__ = [
     "LabPairModem",
     "LabParticipant",
     "Material",
+    "PracticeLesson",
     "Question",
     "QuestionOption",
     "Student",

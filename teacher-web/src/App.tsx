@@ -1,5 +1,5 @@
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { BookOpen, CalendarRange } from "lucide-react"
+import { BookOpen } from "lucide-react"
 import { createBrowserRouter, RouterProvider } from "react-router"
 
 import { AppLayout } from "@/components/layout/AppLayout"
@@ -23,6 +23,9 @@ import { StudentPage } from "@/features/students/StudentPage"
 import { LabMonitorPage } from "@/features/labs/LabMonitorPage"
 import { LabsPage } from "@/features/labs/LabsPage"
 import { ModemLabSetupPage } from "@/features/labs/modem-setup/ModemLabSetupPage"
+import { LessonPage } from "@/features/lessons/LessonPage"
+import { LessonPlanPage } from "@/features/lessons/LessonPlanPage"
+import { LessonsPage } from "@/features/lessons/LessonsPage"
 import { MaterialsPage } from "@/features/materials/MaterialsPage"
 import { ModemsPage } from "@/features/modems/ModemsPage"
 import { MonitorPage } from "@/features/tests/MonitorPage"
@@ -76,21 +79,9 @@ const router = createBrowserRouter([
           { path: "labs/setup/:labKey", element: <ModemLabSetupPage /> },
           { path: "modems", element: <ModemsPage /> },
           { path: "materials", element: <MaterialsPage /> },
-          {
-            path: "plans",
-            element: (
-              <ComingSoonPage
-                icon={CalendarRange}
-                title="Планы пар"
-                description="Пара как набор практических занятий"
-                features={[
-                  "Конструктор плана: практические занятия по порядку с длительностью",
-                  "Запуск пары для группы одной кнопкой",
-                  "Живая матрица «студенты × проверки»",
-                ]}
-              />
-            ),
-          },
+          { path: "plans", element: <LessonsPage /> },
+          { path: "plans/new", element: <LessonPlanPage /> },
+          { path: "plans/:lessonId", element: <LessonPage /> },
           {
             path: "gradebook",
             element: (

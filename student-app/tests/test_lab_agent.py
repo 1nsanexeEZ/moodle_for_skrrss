@@ -379,3 +379,24 @@ def test_agent_changes_seat_and_shows_the_new_task(qapp):
     assert api.chosen == 3
     assert tasks == [STAR_COMMAND]
     assert any("ПК № 2" in status for status in statuses)
+
+
+def test_card_in_control_mode_hides_progress(qapp):
+    card = LabTaskCard()
+    command = {
+        **STAR_COMMAND,
+        "hint_mode": "control",
+        "progress_percent": 0,
+        "my_progress_percent": 0,
+        "stage_title": None,
+    }
+    card.show_task(command)
+    assert card.eyebrow.text() == "ЛАБОРАТОРНАЯ · КОНТРОЛЬ"
+    assert card.percent.isHidden() and card.progress.isHidden()
+    assert "контроля" in card.stage.text()
+
+    # Преподаватель сменил режим на ходу — процент и этап возвращаются.
+    card.show_task({**STAR_COMMAND, "hint_mode": "basic", "stage_title": "Site setup"})
+    assert card.eyebrow.text() == "ЛАБОРАТОРНАЯ · БАЗОВЫЕ ПОДСКАЗКИ"
+    assert not card.percent.isHidden() and not card.progress.isHidden()
+    assert card.stage.text() == "Следующий этап: Site setup"

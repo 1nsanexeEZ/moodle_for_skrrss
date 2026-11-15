@@ -49,6 +49,8 @@ CommandAction = Literal["collect_observation", "operate_station", "configure_mod
 # students — пары студентов с клиентом в приложении; modems — студенты работают на модемах из
 # справочника, сервер сам опрашивает модемы и считает процент выполнения.
 LabSetup = Literal["students", "modems"]
+# Сколько подсказок видит курсант на запуске РМ (services/hint_modes).
+HintMode = Literal["training", "basic", "control"]
 RadioMode = Literal["AM", "FM", "USB", "LSB", "CW"]
 FrequencyKhz = Annotated[int, Field(ge=1, le=300_000)]
 StudentName = Annotated[str, StringConstraints(max_length=302)]
@@ -194,6 +196,9 @@ class LabLaunchCreate(BaseModel):
     link: LabLinkSettings = LabLinkSettings()
     # Преподаватель осознанно допускает к занятию студентов без сданного теста-допуска.
     allow_without_admission: bool = False
+    hint_mode: HintMode = "training"
+    # Запуск РМ в составе ПРЗ: курсанты — из рассадки текущей смены на этом РМ.
+    lesson_id: int | None = None
 
     @model_validator(mode="after")
     def _students_are_unique(self) -> "LabLaunchCreate":
@@ -313,7 +318,14 @@ class LabLaunchOut(BaseModel):
     ended_at: datetime | None
     setup: LabSetup = "students"
     link: LabLinkSettings | None = None
+    hint_mode: HintMode = "training"
+    lesson_id: int | None = None
+    lesson_round: int | None = None
     pairs: list[LabPairOut]
+
+
+class LabHintModeIn(BaseModel):
+    hint_mode: HintMode
 
 
 class LabObservationIn(BaseModel):
@@ -424,6 +436,8 @@ class LabCommandOut(BaseModel):
     stage_title: str | None = None
     # РМ № 3, курсант со станциями и известный компьютер; иначе None, и всё как раньше.
     computer: LabComputerOut | None = None
+    # Режим подсказок: в контроле процента и этапа нет, в задании только цель и значения.
+    hint_mode: HintMode = "training"
 
 
 class LabGradeIn(BaseModel):

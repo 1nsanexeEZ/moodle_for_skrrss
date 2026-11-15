@@ -129,6 +129,8 @@ async def available_tests(
     rows = await db.execute(query)
     result: list[AvailableTest] = []
     for test_session, test, question_count in rows.all():
+        if not test_session.allows(session.student_id):
+            continue
         attempt = await db.scalar(
             select(Attempt).where(
                 Attempt.session_id == test_session.id,
@@ -154,7 +156,11 @@ async def start_or_resume(
     session_id: int, session: CurrentStudentSession, db: DbSession
 ) -> AttemptState:
     test_session = await db.scalar(select(TestSession).where(TestSession.id == session_id))
-    if test_session is None or test_session.group_id != session.student.group_id:
+    if (
+        test_session is None
+        or test_session.group_id != session.student.group_id
+        or not test_session.allows(session.student_id)
+    ):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Тест для вашей группы не найден")
     test = await db.get(Test, test_session.test_id)
     assert test is not None
