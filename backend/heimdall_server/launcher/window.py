@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from heimdall_server import __version__
+from heimdall_server import RELEASE_DATE, __version__
 from heimdall_server.config import Settings
 from heimdall_server.launcher.branding import AUTHORS_LINE, logo_icon, logo_pixmap
 from heimdall_server.launcher.runtime import RuntimeCallbacks, ServerRuntime
@@ -225,7 +225,8 @@ class LauncherWindow(QWidget):
         layout.addSpacing(22)
 
         footer = QLabel(
-            f"Heimdall {__version__} · Разработано: {AUTHORS_LINE}", objectName="footer"
+            f"Heimdall {__version__} от {RELEASE_DATE} · Разработано: {AUTHORS_LINE}",
+            objectName="footer",
         )
         footer.setAlignment(Qt.AlignmentFlag.AlignCenter)
         footer.setWordWrap(True)

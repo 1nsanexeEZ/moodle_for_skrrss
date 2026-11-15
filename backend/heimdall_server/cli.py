@@ -6,7 +6,7 @@ import os
 import sys
 from pathlib import Path
 
-from heimdall_server import AUTHORS, __version__
+from heimdall_server import AUTHORS, RELEASE_DATE, __version__
 from heimdall_server.config import get_settings
 from heimdall_server.db import resolve_database_url
 from heimdall_server.netinfo import lan_addresses
@@ -14,7 +14,7 @@ from heimdall_server.netinfo import lan_addresses
 
 def _banner(port: int, public_port: int | None = None) -> None:
     print("=" * 60)
-    print(f"  Heimdall Server {__version__}")
+    print(f"  Heimdall Server {__version__} от {RELEASE_DATE}")
     print(f"  Авторы: {', '.join(AUTHORS)}")
     if public_port is not None:
         # В Docker свои адреса контейнера студентам не нужны: заходят на адрес компьютера.

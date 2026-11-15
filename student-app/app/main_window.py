@@ -3,10 +3,18 @@ from urllib.parse import urlsplit
 
 from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QFrame, QScrollArea, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QFrame,
+    QLabel,
+    QScrollArea,
+    QSizePolicy,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
+)
 
 from app.api_client import ApiClient
-from app.config import DEFAULT_SERVER_PORT
+from app.config import APP_NAME, APP_VERSION, DEFAULT_SERVER_PORT, RELEASE_DATE
 from app.controllers import StudentController
 from app.device import device_identity
 from app.disciplines import DISCIPLINE_TITLES, Discipline
@@ -93,6 +101,13 @@ class HeimdallStudentWindow(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.scroll)
+        # Версия внизу окна на всех экранах: по ней видно, какая сборка стоит на компьютере.
+        self.version_label = QLabel(f"{APP_NAME} {APP_VERSION} от {RELEASE_DATE}")
+        self.version_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.version_label.setStyleSheet(
+            "QLabel { color: #8a98ab; background: #eef2f7; font-size: 11px; padding: 3px; }"
+        )
+        layout.addWidget(self.version_label)
         self.stack.currentChanged.connect(self._fit_stack_to_current)
         self.stack.setCurrentWidget(self.login_screen)
         self._fit_stack_to_current()

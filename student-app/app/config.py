@@ -4,7 +4,8 @@ import os
 from typing import Final
 
 APP_NAME: Final = "Heimdall"
-APP_VERSION: Final = "0.1.0"
+APP_VERSION: Final = "1.0.0"
+RELEASE_DATE: Final = "15.11.2026"
 AUTHORS: Final = ("Пиминов М.А. 333gr", "Паршиков Р.Е. 333gr", "Остриков В.А. 333gr")
 
 DEFAULT_SERVER_PORT: Final = 80  # сервер в Docker; лаунчер на 8000 находит автопоиск
