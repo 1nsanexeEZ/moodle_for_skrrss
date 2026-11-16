@@ -506,6 +506,7 @@ class HeimdallStudentWindow(QWidget):
         self.student_session = None
         self.discipline_screen.set_materials([])
         self.login_screen.code_edit.clear()
+        self.login_screen.code_visibility_action.setChecked(False)
         self.dashboard_screen.setEnabled(True)
         self._leave_exam_mode()
         self.stack.setCurrentWidget(self.login_screen)

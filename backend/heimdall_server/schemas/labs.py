@@ -81,20 +81,37 @@ class AdmissionTestOut(BaseModel):
 
 
 class FrequencyPlanOut(PairAssignment):
-    """Частотный план РМ № 1: значения из пула, которые подставляются в задание пары."""
+    """Частотный план РМ № 1: значения, которые подставляются в задание пары. № 1 — по умолчанию,
+    остальные создал преподаватель."""
 
     number: int
 
 
 class Rm2PlanOut(Rm2Assignment):
-    """План РМ № 2: значения из пула, которые подставляются в задание группы."""
+    """Частотный план РМ № 2: значения, которые подставляются в задание группы."""
 
     number: int
 
 
 class Rm3PlanOut(Rm3Assignment):
-    """План РМ № 3: значения из пула, которые подставляются в задание группы."""
+    """Частотный план РМ № 3: значения, которые подставляются в задание группы."""
 
+    number: int
+
+
+class FrequencyPlanCreate(BaseModel):
+    """Новый частотный план РМ. Значения — задание пары или группы этого РМ (PairAssignment,
+    Rm2Assignment или Rm3Assignment), сервер проверяет их по топологии РМ."""
+
+    lab_key: LabKey
+    assignment: dict[str, Any]
+
+
+class FrequencyPlanUpdate(BaseModel):
+    assignment: dict[str, Any]
+
+
+class FrequencyPlanCreated(BaseModel):
     number: int
 
 
@@ -102,11 +119,12 @@ class LabCatalogEntryOut(LabCatalogItem):
     # Тесты-допуски: студент приступает к занятию, только сдав один из них на 3 и выше.
     # Пустой список — допуск не требуется.
     admission_tests: list[AdmissionTestOut]
-    # Частотные планы на выбор (РМ № 1); у остальных занятий пусто.
+    # Частотные планы на выбор (РМ № 1): № 1 по умолчанию, затем созданные преподавателем; у
+    # остальных занятий пусто.
     frequency_plans: list[FrequencyPlanOut]
-    # Планы РМ № 2; у остальных занятий пусто.
+    # То же для РМ № 2.
     rm2_plans: list[Rm2PlanOut]
-    # Планы РМ № 3; у остальных занятий пусто.
+    # То же для РМ № 3.
     rm3_plans: list[Rm3PlanOut]
     # Роли модемов по местам в паре или группе; пусто — модемы равны (SCPC).
     modem_roles: list[ModemRole]
@@ -138,12 +156,12 @@ class LabModemPairIn(BaseModel):
 
     # Точный размер проверяет сервер по каталогу (team_size), как и у LabPairIn.
     modems: Annotated[list[LabModemSlotIn], Field(min_length=2, max_length=8)]
-    # РМ № 1–3: частотный план пары или группы; None — по её номеру. Верхнюю границу проверяет
-    # сервер: у каждого занятия свой пул.
+    # РМ № 1–3: частотный план пары или группы; None — план № 1. Есть ли такой план, проверяет
+    # сервер: планы с № 2 создаёт преподаватель.
     frequency_plan: Annotated[int, Field(ge=1)] | None = None
-    # РМ № 1: частоты и адреса пары; None — значения её частотного плана из пула.
+    # РМ № 1: частоты и адреса пары; None — значения её частотного плана.
     assignment: PairAssignment | None = None
-    # РМ № 2: частоты и адреса группы; None — значения её плана из пула.
+    # РМ № 2: частоты и адреса группы; None — значения её плана.
     rm2_assignment: Rm2Assignment | None = None
     # РМ № 3: то же для группы РМ № 3.
     rm3_assignment: Rm3Assignment | None = None

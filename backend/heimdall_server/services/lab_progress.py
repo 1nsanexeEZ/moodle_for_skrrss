@@ -214,12 +214,12 @@ def update_pair(
     if topology == RM2_TOPOLOGY:
         progress = evaluate_rm2(
             {roles[slot.position]: _slot_view(slot, settings, now) for slot in slots},
-            group_assignment(pair.frequency_plan, pair.assignment),
+            group_assignment(pair.assignment),
         )
     elif topology == RM3_TOPOLOGY:
         progress = evaluate_rm3(
             {roles[slot.position]: _slot_view(slot, settings, now) for slot in slots},
-            assigned_plan(rm3_group_assignment(pair.frequency_plan, pair.assignment)),
+            assigned_plan(rm3_group_assignment(pair.assignment)),
         )
     elif topology == "dama":
         hub = next(slot for slot in slots if roles[slot.position] == "hub")
@@ -228,7 +228,7 @@ def update_pair(
             _slot_view(hub, settings, now), _slot_view(station, settings, now), link, carriers
         )
     elif topology == "r448tn":
-        assignment = pair_assignment(pair.frequency_plan, pair.assignment)
+        assignment = pair_assignment(pair.assignment)
         progress, roles = _r448tn_progress(slots, roles, settings, now, assignment)
     else:
         progress = evaluate_pair(

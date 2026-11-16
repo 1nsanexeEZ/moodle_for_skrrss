@@ -102,6 +102,44 @@ export function useCloseLab() {
   })
 }
 
+/** Значения частотного плана: задание пары РМ № 1 или группы РМ № 2 и № 3. */
+export type PlanValues = Schemas["FrequencyPlanCreate"]["assignment"]
+
+/**
+ * Частотные планы РМ: № 1 по умолчанию задан на сервере, планы с № 2 создаёт преподаватель. После
+ * любой правки каталог перечитывается — планы приходят в нём.
+ */
+export function useFrequencyPlans(labKey: string | undefined) {
+  const queryClient = useQueryClient()
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["labs", "catalog"] })
+  const path = (number: number) => ({ params: { path: { lab_key: labKey ?? "", number } } })
+  const create = useMutation({
+    mutationFn: (assignment: PlanValues) =>
+      unwrap(
+        api.POST("/api/labs/frequency-plans", {
+          body: { lab_key: labKey as Lab["key"], assignment },
+        }),
+      ),
+    onSuccess: refresh,
+  })
+  const update = useMutation({
+    mutationFn: ({ number, assignment }: { number: number; assignment: PlanValues }) =>
+      unwrap(
+        api.PUT("/api/labs/frequency-plans/{lab_key}/{number}", {
+          ...path(number),
+          body: { assignment },
+        }),
+      ),
+    onSuccess: refresh,
+  })
+  const remove = useMutation({
+    mutationFn: (number: number) =>
+      unwrap(api.DELETE("/api/labs/frequency-plans/{lab_key}/{number}", path(number))),
+    onSuccess: refresh,
+  })
+  return { create, update, remove }
+}
+
 /** Оценки участникам запуска в журнал. Повторно — заменяют прежние. */
 export function useGradeLab(launchId: number) {
   const queryClient = useQueryClient()

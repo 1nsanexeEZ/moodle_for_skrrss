@@ -22,12 +22,15 @@ import {
   Link2,
   LoaderCircle,
   Play,
+  Plus,
   SatelliteDish,
+  Save,
+  Trash2,
   TriangleAlert,
   Users,
 } from "lucide-react"
 import { useQueryClient } from "@tanstack/react-query"
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { Link, useNavigate, useParams, useSearchParams } from "react-router"
 import { toast } from "sonner"
 
@@ -49,11 +52,13 @@ import {
   groupStudentsQuery,
   modemGroupsQuery,
   modemLayoutQuery,
+  useFrequencyPlans,
   useLabCatalog,
   useLabGroupStudents,
   useModemLayout,
   useStartLab,
   type ModemLayout,
+  type PlanValues,
 } from "../api"
 import { HINT_MODES, type HintMode } from "../hintModes"
 import { useLesson } from "@/features/lessons/api"
@@ -225,12 +230,81 @@ type FrequencyPlan = NonNullable<
   ReturnType<typeof useLabCatalog>["data"]
 >[number]["frequency_plans"][number]
 
+/** Одинаковые значения формы: план не правили. */
+function sameValues(first: unknown, second: unknown) {
+  return JSON.stringify(first) === JSON.stringify(second)
+}
+
+/**
+ * Действия с планом пары или группы. План № 1 — по умолчанию на каждом рабочем месте, его не
+ * меняют; поправленные значения можно сохранить новым планом или в выбранный план с № 2.
+ */
+function PlanActions({
+  plan,
+  edited,
+  busy,
+  onSaveNew,
+  onOverwrite,
+  onDelete,
+}: {
+  plan: number
+  edited: boolean
+  busy: boolean
+  onSaveNew: () => void
+  onOverwrite: () => void
+  onDelete: () => void
+}) {
+  if (!edited && plan === 1) return null
+  const buttonClass = "h-6 px-2 text-[11px]"
+  return (
+    <span className="mt-1 flex flex-wrap justify-end gap-1">
+      {edited && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className={buttonClass}
+          disabled={busy}
+          onClick={onSaveNew}
+        >
+          <Plus />
+          Сохранить новым планом
+        </Button>
+      )}
+      {edited && plan > 1 && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className={buttonClass}
+          disabled={busy}
+          onClick={onOverwrite}
+        >
+          <Save />
+          Сохранить в план № {plan}
+        </Button>
+      )}
+      {!edited && plan > 1 && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className={cn(buttonClass, "text-destructive hover:text-destructive")}
+          disabled={busy}
+          onClick={onDelete}
+        >
+          <Trash2 />
+          Удалить план № {plan}
+        </Button>
+      )}
+    </span>
+  )
+}
+
 /** Частотный план пары РМ № 1: выбор плана подставляет значения, их можно поправить руками. */
 function FrequencyPlanPicker({
   plans,
   value,
   form,
   pairNumber,
+  actions,
   onPlanChange,
   onFieldChange,
 }: {
@@ -238,6 +312,7 @@ function FrequencyPlanPicker({
   value: number
   form: AssignmentForm
   pairNumber: number
+  actions: ReactNode
   onPlanChange: (plan: number) => void
   onFieldChange: (station: StationKey, field: StationField, value: string) => void
 }) {
@@ -258,6 +333,7 @@ function FrequencyPlanPicker({
           ))}
         </select>
       </label>
+      {actions}
       <span className="mt-1 grid grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-1.5 gap-y-1 text-[11px] text-muted-foreground">
         <span />
         {STATION_KEYS.map((station) => (
@@ -290,6 +366,7 @@ function Rm2PlanPicker({
   value,
   form,
   groupNumber,
+  actions,
   onPlanChange,
   onFieldChange,
 }: {
@@ -297,6 +374,7 @@ function Rm2PlanPicker({
   value: number
   form: Rm2Form
   groupNumber: number
+  actions: ReactNode
   onPlanChange: (plan: number) => void
   onFieldChange: (role: Rm2Role, field: Rm2Field, value: string) => void
 }) {
@@ -317,6 +395,7 @@ function Rm2PlanPicker({
           ))}
         </select>
       </label>
+      {actions}
       {RM2_ROLES.map((role) => (
         <span key={role} className="mt-1.5 block">
           <span className="block text-[11px] font-medium">{RM2_ROLE_TITLES[role]}</span>
@@ -388,6 +467,7 @@ function Rm3PlanPicker({
   value,
   form,
   groupNumber,
+  actions,
   onPlanChange,
   onFieldChange,
 }: {
@@ -395,6 +475,7 @@ function Rm3PlanPicker({
   value: number
   form: Rm3Form
   groupNumber: number
+  actions: ReactNode
   onPlanChange: (plan: number) => void
   onFieldChange: (
     part: Rm3Carrier | Rm3Node,
@@ -419,6 +500,7 @@ function Rm3PlanPicker({
           ))}
         </select>
       </label>
+      {actions}
       {RM3_CARRIERS.map((part) => (
         <Rm3PlanRow
           key={part}
@@ -484,9 +566,9 @@ export function ModemLabSetupPage() {
   const [linkMode, setLinkMode] = useState<LinkMode>("bus")
   const [customShift, setCustomShift] = useState("")
   const [confirmStart, setConfirmStart] = useState(false)
-  // РМ № 1: частотный план пары, если преподаватель выбрал не план по умолчанию.
+  // РМ № 1–3: частотный план пары или группы, если преподаватель выбрал не план № 1.
   const [plans, setPlans] = useState<Record<string, number>>({})
-  // РМ № 1: значения пары, если преподаватель их менял; иначе — из пула по плану.
+  // РМ № 1: значения пары, если преподаватель их менял; иначе — значения её плана.
   const [forms, setForms] = useState<Record<string, AssignmentForm>>({})
   // РМ № 2: то же для группы, значения у неё свои.
   const [rm2Forms, setRm2Forms] = useState<Record<string, Rm2Form>>({})
@@ -495,30 +577,86 @@ export function ModemLabSetupPage() {
   const frequencyPlans = useMemo(() => lab?.frequency_plans ?? [], [lab])
   const rm2Plans = useMemo(() => lab?.rm2_plans ?? [], [lab])
   const rm3Plans = useMemo(() => lab?.rm3_plans ?? [], [lab])
-  // У занятия пул только один из трёх, план по умолчанию — по номеру пары или группы, по кругу.
-  const planCount = Math.max(frequencyPlans.length, rm2Plans.length, rm3Plans.length)
-  const planOf = (index: number, a: number, b: number) =>
-    plans[pairKey(a, b)] ?? (index % Math.max(planCount, 1)) + 1
-  const formOf = (index: number, a: number, b: number): AssignmentForm | undefined => {
-    const saved = forms[pairKey(a, b)]
-    if (saved) return saved
-    const plan = planOf(index, a, b)
-    const pool = frequencyPlans.find((item) => item.number === plan) ?? frequencyPlans[0]
-    return pool && toForm(pool)
+  // У РМ планы только одного из трёх видов: № 1 по умолчанию на каждом рабочем месте, дальше —
+  // созданные преподавателем.
+  const planNumbers = [...frequencyPlans, ...rm2Plans, ...rm3Plans].map((item) => item.number)
+  const planCount = planNumbers.length
+  // Выбранный план удалили — пара возвращается к плану № 1.
+  const planOf = (a: number, b: number) => {
+    const chosen = plans[pairKey(a, b)]
+    return chosen !== undefined && planNumbers.includes(chosen) ? chosen : 1
   }
-  const rm2FormOf = (index: number, a: number, b: number): Rm2Form | undefined => {
-    const saved = rm2Forms[pairKey(a, b)]
-    if (saved) return saved
-    const plan = planOf(index, a, b)
-    const pool = rm2Plans.find((item) => item.number === plan) ?? rm2Plans[0]
-    return pool && toRm2Form(pool)
+  const planValuesOf = <Plan extends { number: number }>(list: Plan[], a: number, b: number) =>
+    list.find((item) => item.number === planOf(a, b)) ?? list[0]
+  const formOf = (a: number, b: number): AssignmentForm | undefined => {
+    const pool = planValuesOf(frequencyPlans, a, b)
+    return forms[pairKey(a, b)] ?? (pool && toForm(pool))
   }
-  const rm3FormOf = (index: number, a: number, b: number): Rm3Form | undefined => {
-    const saved = rm3Forms[pairKey(a, b)]
-    if (saved) return saved
-    const plan = planOf(index, a, b)
-    const pool = rm3Plans.find((item) => item.number === plan) ?? rm3Plans[0]
-    return pool && toRm3Form(pool)
+  const rm2FormOf = (a: number, b: number): Rm2Form | undefined => {
+    const pool = planValuesOf(rm2Plans, a, b)
+    return rm2Forms[pairKey(a, b)] ?? (pool && toRm2Form(pool))
+  }
+  const rm3FormOf = (a: number, b: number): Rm3Form | undefined => {
+    const pool = planValuesOf(rm3Plans, a, b)
+    return rm3Forms[pairKey(a, b)] ?? (pool && toRm3Form(pool))
+  }
+  // Создание, перезапись и удаление планов; удаление — через подтверждение.
+  const planApi = useFrequencyPlans(labKey)
+  const planBusy = planApi.create.isPending || planApi.update.isPending || planApi.remove.isPending
+  const [planToDelete, setPlanToDelete] = useState<number>()
+
+  function saveAsNewPlan(key: string, values: PlanValues, clearForm: () => void) {
+    planApi.create.mutate(values, {
+      onSuccess: ({ number }) => {
+        setPlans((current) => ({ ...current, [key]: number }))
+        clearForm()
+        toast.success(`Создан частотный план № ${number}`)
+      },
+      onError: (error) => toast.error(errorText(error)),
+    })
+  }
+
+  function overwritePlan(number: number, values: PlanValues, clearForm: () => void) {
+    planApi.update.mutate(
+      { number, assignment: values },
+      {
+        onSuccess: () => {
+          clearForm()
+          toast.success(`Частотный план № ${number} сохранён`)
+        },
+        onError: (error) => toast.error(errorText(error)),
+      },
+    )
+  }
+
+  function deletePlan(number: number) {
+    planApi.remove.mutate(number, {
+      onSuccess: () => {
+        setPlanToDelete(undefined)
+        toast.success(`Частотный план № ${number} удалён`)
+      },
+      onError: (error) => toast.error(errorText(error)),
+    })
+  }
+
+  /** Кнопки плана пары или группы: `values` — её значения, `clearForm` — забыть ручные правки. */
+  function planActions(
+    key: string,
+    plan: number,
+    edited: boolean,
+    values: () => PlanValues,
+    clearForm: () => void,
+  ) {
+    return (
+      <PlanActions
+        plan={plan}
+        edited={edited}
+        busy={planBusy}
+        onSaveNew={() => saveAsNewPlan(key, values(), clearForm)}
+        onOverwrite={() => overwritePlan(plan, values(), clearForm)}
+        onDelete={() => setPlanToDelete(plan)}
+      />
+    )
   }
   const [nodes, setNodes, onNodesChange] = useNodesState<AppNode>([])
   const [flow, setFlow] = useState<ReactFlowInstance<AppNode, Edge>>()
@@ -803,7 +941,7 @@ export function ModemLabSetupPage() {
   const planIssues = firstPlan
     ? assignmentIssues(
         wiring.links.flatMap(([a, b], index) => {
-          const form = formOf(index, a, b)
+          const form = formOf(a, b)
           return form ? [{ pair: index + 1, form }] : []
         }),
         firstPlan.station1.tx_khz + firstPlan.station2.rx_khz,
@@ -814,7 +952,7 @@ export function ModemLabSetupPage() {
   const rm2PlanIssues = firstRm2Plan
     ? rm2Issues(
         wiring.links.flatMap(([a, b], index) => {
-          const form = rm2FormOf(index, a, b)
+          const form = rm2FormOf(a, b)
           return form ? [{ group: index + 1, form }] : []
         }),
         firstRm2Plan.hub.tx_khz + firstRm2Plan.station1.rx_khz,
@@ -824,7 +962,7 @@ export function ModemLabSetupPage() {
   const rm3PlanIssues = rm3Plans.length
     ? rm3Issues(
         wiring.links.flatMap(([a, b], index) => {
-          const form = rm3FormOf(index, a, b)
+          const form = rm3FormOf(a, b)
           return form ? [{ group: index + 1, form }] : []
         }),
       )
@@ -842,12 +980,12 @@ export function ModemLabSetupPage() {
         // Пары без ошибок идут в том же порядке, что и связи схемы: план — по связи.
         modem_pairs: summary.pairs.map((pair, index) => {
           const [a, b] = wiring.links[index] ?? [0, 0]
-          const form = formOf(index, a, b)
-          const rm2Form = rm2FormOf(index, a, b)
-          const rm3Form = rm3FormOf(index, a, b)
+          const form = formOf(a, b)
+          const rm2Form = rm2FormOf(a, b)
+          const rm3Form = rm3FormOf(a, b)
           return {
             ...pair,
-            frequency_plan: planCount ? planOf(index, a, b) : null,
+            frequency_plan: planCount ? planOf(a, b) : null,
             assignment: form ? toAssignment(form) : null,
             rm2_assignment: rm2Form ? toRm2Assignment(rm2Form) : null,
             rm3_assignment: rm3Form ? toRm3Assignment(rm3Form) : null,
@@ -1052,9 +1190,9 @@ export function ModemLabSetupPage() {
                       ),
                     }))
                     if (group.length !== size || seats.every((seat) => !seat.student)) return null
-                    const form = formOf(index, a, b)
-                    const rm2Form = rm2FormOf(index, a, b)
-                    const rm3Form = rm3FormOf(index, a, b)
+                    const form = formOf(a, b)
+                    const rm2Form = rm2FormOf(a, b)
+                    const rm3Form = rm3FormOf(a, b)
                     return (
                       <li
                         key={group.join("-")}
@@ -1079,9 +1217,20 @@ export function ModemLabSetupPage() {
                         {form && (
                           <FrequencyPlanPicker
                             plans={frequencyPlans}
-                            value={planOf(index, a, b)}
+                            value={planOf(a, b)}
                             form={form}
                             pairNumber={index + 1}
+                            actions={planActions(
+                              pairKey(a, b),
+                              planOf(a, b),
+                              !!forms[pairKey(a, b)] &&
+                                !sameValues(
+                                  form,
+                                  toForm(planValuesOf(frequencyPlans, a, b) ?? toAssignment(form)),
+                                ),
+                              () => toAssignment(form),
+                              () => setForms(({ [pairKey(a, b)]: _dropped, ...rest }) => rest),
+                            )}
                             onPlanChange={(plan) => {
                               const key = pairKey(a, b)
                               setPlans((current) => ({ ...current, [key]: plan }))
@@ -1098,10 +1247,23 @@ export function ModemLabSetupPage() {
                         )}
                         {rm2Form && (
                           <Rm2PlanPicker
-                            planNumbers={rm2Plans.map((item) => item.number)}
-                            value={planOf(index, a, b)}
+                            planNumbers={planNumbers}
+                            value={planOf(a, b)}
                             form={rm2Form}
                             groupNumber={index + 1}
+                            actions={planActions(
+                              pairKey(a, b),
+                              planOf(a, b),
+                              !!rm2Forms[pairKey(a, b)] &&
+                                !sameValues(
+                                  rm2Form,
+                                  toRm2Form(
+                                    planValuesOf(rm2Plans, a, b) ?? toRm2Assignment(rm2Form),
+                                  ),
+                                ),
+                              () => toRm2Assignment(rm2Form),
+                              () => setRm2Forms(({ [pairKey(a, b)]: _dropped, ...rest }) => rest),
+                            )}
                             onPlanChange={(plan) => {
                               const key = pairKey(a, b)
                               setPlans((current) => ({ ...current, [key]: plan }))
@@ -1118,10 +1280,23 @@ export function ModemLabSetupPage() {
                         )}
                         {rm3Form && (
                           <Rm3PlanPicker
-                            planNumbers={rm3Plans.map((item) => item.number)}
-                            value={planOf(index, a, b)}
+                            planNumbers={planNumbers}
+                            value={planOf(a, b)}
                             form={rm3Form}
                             groupNumber={index + 1}
+                            actions={planActions(
+                              pairKey(a, b),
+                              planOf(a, b),
+                              !!rm3Forms[pairKey(a, b)] &&
+                                !sameValues(
+                                  rm3Form,
+                                  toRm3Form(
+                                    planValuesOf(rm3Plans, a, b) ?? toRm3Assignment(rm3Form),
+                                  ),
+                                ),
+                              () => toRm3Assignment(rm3Form),
+                              () => setRm3Forms(({ [pairKey(a, b)]: _dropped, ...rest }) => rest),
+                            )}
                             onPlanChange={(plan) => {
                               const key = pairKey(a, b)
                               setPlans((current) => ({ ...current, [key]: plan }))
@@ -1289,6 +1464,16 @@ export function ModemLabSetupPage() {
         </div>
       )}
 
+      <ConfirmDialog
+        open={planToDelete !== undefined}
+        onOpenChange={(open) => !open && setPlanToDelete(undefined)}
+        title={`Удалить частотный план № ${planToDelete ?? ""}?`}
+        description="Пары и группы, где он выбран, перейдут на план № 1. Уже запущенные РМ не изменятся: их значения сохранены."
+        confirmLabel="Удалить"
+        destructive
+        pending={planApi.remove.isPending}
+        onConfirm={() => planToDelete !== undefined && deletePlan(planToDelete)}
+      />
       <ConfirmDialog
         open={confirmStart}
         onOpenChange={setConfirmStart}

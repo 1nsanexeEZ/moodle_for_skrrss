@@ -12,13 +12,13 @@ import json
 from collections.abc import Callable
 
 from PySide6.QtCore import QObject, QTimer
-from PySide6.QtNetwork import QHostAddress, QUdpSocket
+from PySide6.QtNetwork import QAbstractSocket, QHostAddress, QNetworkInterface, QUdpSocket
 
 from app.config import (
     DEFAULT_SERVER_PORT,
     DISCOVERY_PORT,
     DISCOVERY_REQUEST,
-    DISCOVERY_SUBNET,
+    DISCOVERY_SUBNETS,
     DISCOVERY_TIMEOUT_MS,
 )
 from app.models import ServerInfo
@@ -26,15 +26,43 @@ from app.models import ServerInfo
 DiscoveryCallback = Callable[[ServerInfo | None], None]
 
 
-def discovery_targets(subnet: str = DISCOVERY_SUBNET) -> list[QHostAddress]:
-    """Куда слать запрос: широковещательный адрес, localhost, затем вся подсеть `subnet`."""
-    network = ipaddress.ip_network(subnet)
-    return [
-        QHostAddress(QHostAddress.SpecialAddress.Broadcast),
-        QHostAddress(QHostAddress.SpecialAddress.LocalHost),
-        QHostAddress(str(network.broadcast_address)),
-        *(QHostAddress(str(host)) for host in network.hosts()),
-    ]
+def interface_broadcasts() -> list[str]:
+    """Широковещательные адреса всех поднятых IPv4-адаптеров этого компьютера.
+
+    255.255.255.255 Windows отправляет только через один адаптер, а у ПК курсанта их бывает
+    несколько (сеть аудитории, кабель к модему). Широковещание подсети уходит через свой адаптер.
+    """
+    addresses: list[str] = []
+    for interface in QNetworkInterface.allInterfaces():
+        flags = interface.flags()
+        if not (flags & QNetworkInterface.InterfaceFlag.IsUp) or (
+            flags & QNetworkInterface.InterfaceFlag.IsLoopBack
+        ):
+            continue
+        for entry in interface.addressEntries():
+            ip = entry.ip()
+            if ip.protocol() != QAbstractSocket.NetworkLayerProtocol.IPv4Protocol:
+                continue
+            broadcast = entry.broadcast().toString()
+            if broadcast and broadcast not in addresses:
+                addresses.append(broadcast)
+    return addresses
+
+
+def discovery_targets(
+    subnets: tuple[str, ...] = DISCOVERY_SUBNETS, local_broadcasts: list[str] | None = None
+) -> list[QHostAddress]:
+    """Куда слать запрос: сначала все широковещательные адреса и localhost, затем подсети адрес
+    за адресом — по очереди, начиная с первой."""
+    if local_broadcasts is None:
+        local_broadcasts = interface_broadcasts()
+    networks = [ipaddress.ip_network(subnet) for subnet in subnets]
+    first = ["255.255.255.255", "127.0.0.1"]
+    for address in [*(str(n.broadcast_address) for n in networks), *local_broadcasts]:
+        if address not in first:
+            first.append(address)
+    hosts = [str(host) for network in networks for host in network.hosts()]
+    return [QHostAddress(address) for address in first + hosts]
 
 
 class ServerDiscovery(QObject):
@@ -56,8 +84,8 @@ class ServerDiscovery(QObject):
         if not self._socket.bind(QHostAddress(QHostAddress.SpecialAddress.AnyIPv4), 0):
             self._deliver(None)
             return
-        # Рассылаем на широковещательный адрес, на localhost (сервер на этом же компьютере) и по
-        # подсети модемов: её широковещательному адресу и каждому адресу по отдельности.
+        # Рассылаем на широковещательные адреса, на localhost (сервер на этом же компьютере) и по
+        # подсетям из DISCOVERY_SUBNETS: каждому адресу по отдельности.
         for target in discovery_targets():
             self._socket.writeDatagram(DISCOVERY_REQUEST, target, DISCOVERY_PORT)
         self._timer.start(DISCOVERY_TIMEOUT_MS)

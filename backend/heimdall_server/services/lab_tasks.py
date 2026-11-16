@@ -13,17 +13,18 @@
 Правила, по которым сервер засчитывает настройку, — services/scpc_progress и dama_progress:
 задание с ними согласовано (зазор между частотами пары больше Carrier search bw + полосы).
 
-У Р-448ТН (С-диапазон, без КА) частоты и адреса станций № 1 и № 2 берутся из задания пары: пул по
-частотному плану, значения правит преподаватель (services/r448tn_progress.PairAssignment), названия
+У Р-448ТН (С-диапазон, без КА) частоты и адреса станций № 1 и № 2 берутся из задания пары: значения
+частотного плана, значения правит преподаватель (services/r448tn_progress.PairAssignment), названия
 полей — как на UHP-20X 3.5 (tests/fixtures/r448tn_c_station*).
 
-У РМ № 2 значения берутся из задания группы: пул из 6 планов, значения правит преподаватель, план
-№ 1 снят с настроенного рабочего места (services/rm2_progress). Названия полей — как на UHP-20X 3.5
-(tests/fixtures/rm2_*).
+У РМ № 2 значения берутся из задания группы: значения частотного плана, их правит преподаватель,
+план № 1 снят с настроенного рабочего места (services/rm2_progress). Названия полей — как на
+UHP-20X 3.5 (tests/fixtures/rm2_*).
 
-У РМ № 3 значения тоже берутся из задания группы: пул из 6 планов, значения правит преподаватель,
-план № 1 снят с настроенного рабочего места (services/rm3_progress). Названия полей — как на CEL-20X
-3.8.1.40 (tests/fixtures/rm3_*). Курсант со станциями видит разделы только модема своего компьютера.
+У РМ № 3 значения тоже берутся из задания группы: значения частотного плана, их правит
+преподаватель, план № 1 снят с настроенного рабочего места (services/rm3_progress). Названия
+полей — как на CEL-20X 3.8.1.40 (tests/fixtures/rm3_*). Курсант со станциями видит разделы только
+модема своего компьютера.
 """
 
 from collections.abc import Mapping, Sequence
@@ -964,29 +965,29 @@ def build_task(
     link: Link,
     frequency_plan: int | None = None,
     assignment: r448tn.PairAssignment | rm2.Rm2Assignment | rm3.Rm3Assignment | None = None,
+    plan_edited: bool = False,
 ) -> LabTaskOut | None:
-    """Задание для студента: разделы только по его модемам. `modems` — модемы пары по порядку."""
+    """Задание для студента: разделы только по его модемам. `modems` — модемы пары по порядку.
+    Без `assignment` — частотный план № 1; `plan_edited` — значения плана поправлены руками."""
     if topology not in ("scpc", "dama", "r448tn", rm2.TOPOLOGY, rm3.TOPOLOGY):
         return None
     if len(modems) != modems_in_group(topology):
         return None
     if topology == rm3.TOPOLOGY:
         assert assignment is None or isinstance(assignment, rm3.Rm3Assignment)
-        assigned = assignment or rm3.pool_assignment(frequency_plan or 1)
+        assigned = assignment or rm3.default_assignment()
         return _rm3_task(position, modems, rm3.assigned_plan(assigned))
     if topology == rm2.TOPOLOGY:
         assert assignment is None or isinstance(assignment, rm2.Rm2Assignment)
-        return _rm2_task(position, modems, assignment or rm2.pool_assignment(frequency_plan or 1))
+        return _rm2_task(position, modems, assignment or rm2.default_assignment())
     if topology == "r448tn":
         numbers = station_numbers(modems)
         by_number = dict(zip(numbers, modems, strict=True))
         assert assignment is None or isinstance(assignment, r448tn.PairAssignment)
-        plan_number = frequency_plan or 1
-        pool = r448tn.pool_assignment(plan_number)
-        assigned = assignment or pool
+        assigned = assignment or r448tn.default_assignment()
         # Значения, исправленные преподавателем, уже не план № N — номер только запутает.
         title = f"Пара {position}" + (
-            f", частотный план № {plan_number}" if assigned == pool else ""
+            "" if plan_edited else f", частотный план № {frequency_plan or 1}"
         )
         return LabTaskOut(
             goal=(

@@ -62,11 +62,12 @@ class LabPair(CreatedAtMixin, Base):
     start_percent: Mapped[int] = mapped_column(default=0, server_default="0")
     completed_at: Mapped[datetime | None]
     progress: Mapped[dict[str, Any] | None] = mapped_column(JSON_TYPE)
-    # РМ № 1–3: частотный план пары или группы — откуда подставились значения; None — план № 1.
+    # РМ № 1–3: номер частотного плана пары или группы — откуда подставились значения; None — № 1.
+    # № 1 задан в коде, остальные — в таблице frequency_plans.
     frequency_plan: Mapped[int | None]
-    # РМ № 1–3: задание с правками преподавателя (r448tn_progress.PairAssignment,
-    # rm2_progress.Rm2Assignment, rm3_progress.Rm3Assignment — по занятию); None — задание по плану
-    # из пула.
+    # РМ № 1–3: задание пары или группы целиком, с правками преподавателя
+    # (r448tn_progress.PairAssignment, rm2_progress.Rm2Assignment, rm3_progress.Rm3Assignment — по
+    # занятию); None — план № 1.
     assignment: Mapped[dict[str, Any] | None] = mapped_column(JSON_TYPE)
 
     launch: Mapped[LabLaunch] = relationship(back_populates="pairs")
