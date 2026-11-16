@@ -109,7 +109,7 @@ export function AboutPage() {
             <div>
               <div className="text-lg font-semibold">{author.name}</div>
               <div className="text-sm text-muted-foreground">
-                Группа {author.group.replace("gr", "")}
+                {author.group.replace(" гр", "")} группа
               </div>
             </div>
           </div>
