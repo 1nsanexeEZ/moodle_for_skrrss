@@ -2,7 +2,8 @@
 
 Маршрут по умолчанию не годится как подсказка: на ноутбуке он часто ведёт через VPN или
 виртуальный адаптер (WSL, Docker, VMware), а студенты сидят в обычной сети аудитории.
-Поэтому сначала идут физические интерфейсы с частными адресами, виртуальные — в конце.
+Поэтому сначала идут физические интерфейсы с частными адресами, виртуальные — в конце. Сеть
+аудитории 10.10.10.0/24 (сервер, модемы и компьютеры курсантов) — первой из частных.
 """
 
 import ipaddress
@@ -37,8 +38,13 @@ def _is_virtual(interface_name: str) -> bool:
     return any(marker in name for marker in VIRTUAL_MARKERS)
 
 
+CLASSROOM_NETWORK = ipaddress.IPv4Network("10.10.10.0/24")
+
+
 def _private_rank(address: str) -> int:
     ip = ipaddress.IPv4Address(address)
+    if ip in CLASSROOM_NETWORK:
+        return -1
     if ip in ipaddress.IPv4Network("192.168.0.0/16"):
         return 0
     if ip in ipaddress.IPv4Network("10.0.0.0/8"):

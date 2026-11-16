@@ -25,3 +25,16 @@ def test_lan_addresses_prefers_physical_private_networks(monkeypatch: pytest.Mon
     monkeypatch.setattr(netinfo.psutil, "net_if_stats", lambda: stats)
 
     assert netinfo.lan_addresses() == ["192.168.3.66", "10.0.5.20", "172.17.240.1", "172.18.0.1"]
+
+
+def test_classroom_network_comes_first(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Аудитория — 10.10.10.0/24: её адрес курсантам показывается раньше домашней 192.168.x."""
+    interfaces = {
+        "Беспроводная сеть": [SimpleNamespace(family=socket.AF_INET, address="192.168.3.66")],
+        "Ethernet": [SimpleNamespace(family=socket.AF_INET, address="10.10.10.100")],
+    }
+    stats = {name: SimpleNamespace(isup=True) for name in interfaces}
+    monkeypatch.setattr(netinfo.psutil, "net_if_addrs", lambda: interfaces)
+    monkeypatch.setattr(netinfo.psutil, "net_if_stats", lambda: stats)
+
+    assert netinfo.lan_addresses() == ["10.10.10.100", "192.168.3.66"]

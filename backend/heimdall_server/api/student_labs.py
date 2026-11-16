@@ -25,6 +25,7 @@ from heimdall_server.schemas.labs import (
     LabSeatOut,
 )
 from heimdall_server.schemas.materials import StudentMaterialOut
+from heimdall_server.services.frequency_plans import plan_edited, plans_of
 from heimdall_server.services.hint_modes import apply_hint_mode, hint_mode_of, shows_progress
 from heimdall_server.services.lab_catalog import LABS_BY_KEY
 from heimdall_server.services.lab_progress import launch_link
@@ -155,6 +156,13 @@ async def _modem_task(
         )
         for slot, is_yours in zip(slots, yours, strict=True)
     ]
+    assignment = (
+        group_assignment(pair.assignment)
+        if lab.topology == RM2_TOPOLOGY
+        else rm3_group_assignment(pair.assignment)
+        if lab.topology == RM3_TOPOLOGY
+        else pair_assignment(pair.assignment)
+    )
     task = build_task(
         lab.topology,
         pair.position,
@@ -170,13 +178,8 @@ async def _modem_task(
         ],
         launch_link(launch),
         pair.frequency_plan,
-        (
-            group_assignment(pair.frequency_plan, pair.assignment)
-            if lab.topology == RM2_TOPOLOGY
-            else rm3_group_assignment(pair.frequency_plan, pair.assignment)
-            if lab.topology == RM3_TOPOLOGY
-            else pair_assignment(pair.frequency_plan, pair.assignment)
-        ),
+        assignment,
+        plan_edited(await plans_of(db, lab.topology), pair.frequency_plan, assignment),
     )
     progress = pair.progress or {}
     # Контроль: ни процента, ни этапа, ни «пара выполнила» — по ним можно подбирать настройку.

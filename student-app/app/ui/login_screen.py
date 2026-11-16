@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.config import DEFAULT_SERVER_PORT
+from app.ui.resources import eye_icon
 from app.ui.styles import APP_STYLES
 
 
@@ -121,6 +122,13 @@ class LoginScreen(QWidget):
         self.code_edit.setPlaceholderText("Код из 4 символов")
         self.code_edit.setMaxLength(20)
         self.code_edit.setEchoMode(QLineEdit.EchoMode.Password)
+        # Глазик в поле: курсант может посмотреть, что набрал, и не ошибиться в коде.
+        self.code_visibility_action = self.code_edit.addAction(
+            eye_icon(crossed=False), QLineEdit.ActionPosition.TrailingPosition
+        )
+        self.code_visibility_action.setCheckable(True)
+        self.code_visibility_action.setToolTip("Показать код")
+        self.code_visibility_action.toggled.connect(self._set_code_visible)
         form, student_labels = _form_grid(
             [("Группа", self.group_edit), ("ФИО", self.name_edit), ("Код доступа", self.code_edit)]
         )
@@ -152,6 +160,13 @@ class LoginScreen(QWidget):
         card_layout.addWidget(self.status_label)
         outer.addWidget(card)
         outer.addStretch()
+
+    def _set_code_visible(self, visible: bool) -> None:
+        self.code_edit.setEchoMode(
+            QLineEdit.EchoMode.Normal if visible else QLineEdit.EchoMode.Password
+        )
+        self.code_visibility_action.setIcon(eye_icon(crossed=visible))
+        self.code_visibility_action.setToolTip("Скрыть код" if visible else "Показать код")
 
     def set_icon(self, pixmap) -> None:
         self.brand_icon.setPixmap(pixmap)

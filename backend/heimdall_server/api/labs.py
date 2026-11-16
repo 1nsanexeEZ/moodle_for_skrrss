@@ -1,8 +1,9 @@
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, status
-from sqlalchemy import func, select
+from fastapi import APIRouter, HTTPException, Response, status
+from pydantic import BaseModel, ValidationError
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import selectinload
 
 from heimdall_server.api.common import teacher_required
@@ -10,6 +11,7 @@ from heimdall_server.api.deps import AppSettings, DbSession
 from heimdall_server.config import Settings
 from heimdall_server.disciplines import Discipline
 from heimdall_server.models import (
+    FrequencyPlan,
     Grade,
     Group,
     LabLaunch,
@@ -23,7 +25,10 @@ from heimdall_server.models import (
 )
 from heimdall_server.schemas.labs import (
     AdmissionTestOut,
+    FrequencyPlanCreate,
+    FrequencyPlanCreated,
     FrequencyPlanOut,
+    FrequencyPlanUpdate,
     LabCatalogEntryOut,
     LabCatalogItem,
     LabGradesIn,
@@ -46,6 +51,15 @@ from heimdall_server.schemas.labs import (
     UhpDeviceStatus,
 )
 from heimdall_server.services.admission import admission_tests, admitted_students
+from heimdall_server.services.frequency_plans import (
+    DEFAULT_PLAN,
+    Plans,
+    all_plans,
+    parse_assignment,
+    plan_edited,
+    plans_of,
+    with_plans,
+)
 from heimdall_server.services.hint_modes import hint_mode_of
 from heimdall_server.services.lab_catalog import LAB_CATALOG, LABS_BY_KEY
 from heimdall_server.services.lab_progress import (
@@ -65,14 +79,7 @@ from heimdall_server.services.lab_stages import (
 )
 from heimdall_server.services.modem_groups import ModemEntry, suggest_groups
 from heimdall_server.services.modem_poller import modem_base_url, modem_state
-from heimdall_server.services.r448tn_progress import (
-    FREQUENCY_PLANS,
-    PairAssignment,
-    default_frequency_plan,
-    pair_assignment,
-    pool_assignment,
-)
-from heimdall_server.services.rm2_progress import FREQUENCY_PLANS as RM2_PLANS
+from heimdall_server.services.r448tn_progress import PairAssignment, pair_assignment
 from heimdall_server.services.rm2_progress import ROLES as RM2_ROLES
 from heimdall_server.services.rm2_progress import TOPOLOGY as RM2_TOPOLOGY
 from heimdall_server.services.rm2_progress import (
@@ -80,21 +87,10 @@ from heimdall_server.services.rm2_progress import (
     group_assignment,
     seating_error,
 )
-from heimdall_server.services.rm2_progress import (
-    default_frequency_plan as rm2_default_plan,
-)
-from heimdall_server.services.rm2_progress import (
-    pool_assignment as rm2_pool_assignment,
-)
-from heimdall_server.services.rm3_progress import FREQUENCY_PLANS as RM3_PLANS
 from heimdall_server.services.rm3_progress import ROLES as RM3_ROLES
 from heimdall_server.services.rm3_progress import TOPOLOGY as RM3_TOPOLOGY
 from heimdall_server.services.rm3_progress import Rm3Assignment
-from heimdall_server.services.rm3_progress import (
-    default_frequency_plan as rm3_default_plan,
-)
 from heimdall_server.services.rm3_progress import group_assignment as rm3_group_assignment
-from heimdall_server.services.rm3_progress import pool_assignment as rm3_pool_assignment
 from heimdall_server.services.rm3_progress import seating_error as rm3_seating_error
 from heimdall_server.services.scpc_progress import Link, PairProgress
 from heimdall_server.services.students import by_full_name
@@ -107,58 +103,110 @@ def _link_out(link: Link) -> LabLinkSettings:
     return LabLinkSettings(medium=link.medium, translation_khz=link.translation_khz)
 
 
-def _frequency_plans() -> list[FrequencyPlanOut]:
-    return [
-        FrequencyPlanOut(number=number, **pool_assignment(number).model_dump())
-        for number in range(1, FREQUENCY_PLANS + 1)
-    ]
-
-
-def _rm2_plans() -> list[Rm2PlanOut]:
-    return [
-        Rm2PlanOut(number=number, **rm2_pool_assignment(number).model_dump())
-        for number in range(1, RM2_PLANS + 1)
-    ]
-
-
-def _rm3_plans() -> list[Rm3PlanOut]:
-    return [
-        Rm3PlanOut(number=number, **rm3_pool_assignment(number).model_dump())
-        for number in range(1, RM3_PLANS + 1)
-    ]
-
-
 def _pair_assignment(pair: LabPair, topology: str | None) -> PairAssignment | None:
     """Задание пары РМ № 1; у остальных занятий такого плана нет."""
     if topology != "r448tn" or pair.frequency_plan is None:
         return None
-    return pair_assignment(pair.frequency_plan, pair.assignment)
+    return pair_assignment(pair.assignment)
 
 
 def _rm2_assignment(pair: LabPair, topology: str | None) -> Rm2Assignment | None:
     """Задание группы РМ № 2; у остальных занятий его нет."""
     if topology != RM2_TOPOLOGY:
         return None
-    return group_assignment(pair.frequency_plan, pair.assignment)
+    return group_assignment(pair.assignment)
 
 
 def _rm3_assignment(pair: LabPair, topology: str | None) -> Rm3Assignment | None:
-    """Задание группы РМ № 3; у остальных занятий его нет. Группы, запущенные до пула планов,
+    """Задание группы РМ № 3; у остальных занятий его нет. Группы, запущенные до хранения задания,
     идут по плану № 1 — эталону, по которому их и проверяли."""
     if topology != RM3_TOPOLOGY:
         return None
-    return rm3_group_assignment(pair.frequency_plan, pair.assignment)
+    return rm3_group_assignment(pair.assignment)
 
 
-def _plan_edited(pair: LabPair, topology: str | None) -> bool:
-    """Преподаватель менял значения плана из пула."""
-    if pair.frequency_plan is None:
-        return False
-    if topology == RM2_TOPOLOGY:
-        return _rm2_assignment(pair, topology) != rm2_pool_assignment(pair.frequency_plan)
-    if topology == RM3_TOPOLOGY:
-        return _rm3_assignment(pair, topology) != rm3_pool_assignment(pair.frequency_plan)
-    return _pair_assignment(pair, topology) != pool_assignment(pair.frequency_plan)
+def _plan_edited(pair: LabPair, topology: str | None, plans: Plans) -> bool:
+    """Преподаватель менял значения частотного плана пары."""
+    assignment = (
+        _rm2_assignment(pair, topology)
+        or _rm3_assignment(pair, topology)
+        or _pair_assignment(pair, topology)
+    )
+    return plan_edited(plans, pair.frequency_plan, assignment)
+
+
+def _plans_out[Out: BaseModel](plans: Plans, out: type[Out]) -> list[Out]:
+    return [
+        out.model_validate({**values.model_dump(), "number": number})
+        for number, values in plans.items()
+    ]
+
+
+def _plan_topology(lab_key: str) -> str:
+    lab = LABS_BY_KEY.get(lab_key)
+    if lab is None or not with_plans(lab.topology):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "У этого РМ нет частотных планов")
+    return lab.topology  # type: ignore[return-value]
+
+
+def _plan_values(topology: str, values: dict[str, Any]) -> dict[str, Any]:
+    """Значения плана, проверенные по топологии РМ, как они хранятся в базе."""
+    try:
+        return parse_assignment(topology, values).model_dump(mode="json")
+    except ValidationError as error:
+        messages = "; ".join(
+            str(item["msg"]).removeprefix("Value error, ") for item in error.errors()
+        )
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, messages) from error
+
+
+async def _custom_plan(db: DbSession, lab_key: str, number: int) -> FrequencyPlan:
+    topology = _plan_topology(lab_key)
+    if number == DEFAULT_PLAN:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "План № 1 по умолчанию менять нельзя")
+    plan = await db.scalar(
+        select(FrequencyPlan).where(
+            FrequencyPlan.topology == topology, FrequencyPlan.number == number
+        )
+    )
+    if plan is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Частотный план не найден")
+    return plan
+
+
+@router.post(
+    "/frequency-plans", response_model=FrequencyPlanCreated, status_code=status.HTTP_201_CREATED
+)
+async def create_frequency_plan(body: FrequencyPlanCreate, db: DbSession) -> FrequencyPlanCreated:
+    """Новый частотный план РМ: следующий номер после последнего."""
+    topology = _plan_topology(body.lab_key)
+    values = _plan_values(topology, body.assignment)
+    last = await db.scalar(
+        select(func.max(FrequencyPlan.number)).where(FrequencyPlan.topology == topology)
+    )
+    number = max(last or DEFAULT_PLAN, DEFAULT_PLAN) + 1
+    db.add(FrequencyPlan(topology=topology, number=number, assignment=values))
+    await db.commit()
+    return FrequencyPlanCreated(number=number)
+
+
+@router.put("/frequency-plans/{lab_key}/{number}", status_code=status.HTTP_204_NO_CONTENT)
+async def update_frequency_plan(
+    lab_key: str, number: int, body: FrequencyPlanUpdate, db: DbSession
+) -> Response:
+    """Новые значения плана. Уже запущенные РМ не меняются: их задание хранится целиком."""
+    plan = await _custom_plan(db, lab_key, number)
+    plan.assignment = _plan_values(plan.topology, body.assignment)
+    await db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete("/frequency-plans/{lab_key}/{number}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_frequency_plan(lab_key: str, number: int, db: DbSession) -> Response:
+    plan = await _custom_plan(db, lab_key, number)
+    await db.execute(delete(FrequencyPlan).where(FrequencyPlan.id == plan.id))
+    await db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/catalog", response_model=list[LabCatalogEntryOut])
@@ -166,6 +214,7 @@ async def list_labs(
     db: DbSession, discipline: Discipline | None = None
 ) -> list[LabCatalogEntryOut]:
     entries = []
+    plans = await all_plans(db)
     for lab in LAB_CATALOG:
         if discipline is not None and lab.discipline != discipline:
             continue
@@ -173,15 +222,17 @@ async def list_labs(
             AdmissionTestOut(id=test.id, title=test.title, status=test.status)  # type: ignore[arg-type]
             for test in await admission_tests(db, lab.key)
         ]
-        plans = _frequency_plans() if lab.topology == "r448tn" else []
         rule = MODEM_ROLES.get(lab.topology or "")
+        own = plans.get(lab.topology or "", {})
         entries.append(
             LabCatalogEntryOut(
                 **lab.model_dump(),
                 admission_tests=tests,
-                frequency_plans=plans,
-                rm2_plans=_rm2_plans() if lab.topology == RM2_TOPOLOGY else [],
-                rm3_plans=_rm3_plans() if lab.topology == RM3_TOPOLOGY else [],
+                frequency_plans=_plans_out(own, FrequencyPlanOut)
+                if lab.topology == "r448tn"
+                else [],
+                rm2_plans=_plans_out(own, Rm2PlanOut) if lab.topology == RM2_TOPOLOGY else [],
+                rm3_plans=_plans_out(own, Rm3PlanOut) if lab.topology == RM3_TOPOLOGY else [],
                 modem_roles=rule[0] if rule else [],  # type: ignore[arg-type]
             )
         )
@@ -350,6 +401,7 @@ async def _load_launch(db: DbSession, launch_id: int, settings: Settings) -> Lab
     lab = LABS_BY_KEY.get(launch.lab_key)
     if lab is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Это РМ больше не поддерживается")
+    plans = await plans_of(db, lab.topology)
     inputs = StageInputs(
         device_statuses=device_statuses,
         last_transmissions=last_transmissions,
@@ -412,7 +464,7 @@ async def _load_launch(db: DbSession, launch_id: int, settings: Settings) -> Lab
                 assignment=_pair_assignment(pair, lab.topology),
                 rm2_assignment=_rm2_assignment(pair, lab.topology),
                 rm3_assignment=_rm3_assignment(pair, lab.topology),
-                plan_edited=_plan_edited(pair, lab.topology),
+                plan_edited=_plan_edited(pair, lab.topology, plans),
                 members=[
                     LabMemberOut(
                         student_id=member.student_id,
@@ -555,14 +607,6 @@ async def _modem_pairs(db: DbSession, body: LabLaunchCreate, lab: LabCatalogItem
         raise HTTPException(
             status.HTTP_409_CONFLICT, f"Модем «{busy}» уже занят на другом идущем РМ"
         )
-    with_plans = lab.topology == "r448tn"
-    if with_plans and any(
-        (pair.frequency_plan or 1) > FREQUENCY_PLANS for pair in body.modem_pairs
-    ):
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST, f"Частотный план — от 1 до {FREQUENCY_PLANS}"
-        )
-    with_rm2_plans = lab.topology == RM2_TOPOLOGY
     seating_rule = {RM2_TOPOLOGY: seating_error, RM3_TOPOLOGY: rm3_seating_error}.get(
         lab.topology or ""
     )
@@ -571,34 +615,33 @@ async def _modem_pairs(db: DbSession, body: LabLaunchCreate, lab: LabCatalogItem
             error = seating_rule({slot.role: slot.student_id for slot in pair.modems})
             if error:
                 raise HTTPException(status.HTTP_400_BAD_REQUEST, error)
-    if with_rm2_plans and any((pair.frequency_plan or 1) > RM2_PLANS for pair in body.modem_pairs):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"План РМ № 2 — от 1 до {RM2_PLANS}")
-    with_rm3_plans = lab.topology == RM3_TOPOLOGY
-    if with_rm3_plans and any((pair.frequency_plan or 1) > RM3_PLANS for pair in body.modem_pairs):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"План РМ № 3 — от 1 до {RM3_PLANS}")
+    # РМ № 1–3: план № 1 по умолчанию на каждом рабочем месте, остальные — созданные преподавателем.
+    plans = await plans_of(db, lab.topology)
+    for pair in body.modem_pairs:
+        if plans and (pair.frequency_plan or DEFAULT_PLAN) not in plans:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST, f"Частотного плана № {pair.frequency_plan} нет"
+            )
 
-    def plan_of(position: int, pair: LabModemPairIn) -> int | None:
-        if with_rm2_plans:
-            return pair.frequency_plan or rm2_default_plan(position)
-        if with_rm3_plans:
-            return pair.frequency_plan or rm3_default_plan(position)
-        return (pair.frequency_plan or default_frequency_plan(position)) if with_plans else None
+    def plan_of(pair: LabModemPairIn) -> int | None:
+        return (pair.frequency_plan or DEFAULT_PLAN) if plans else None
 
-    def assignment_of(plan: int | None, pair: LabModemPairIn) -> dict[str, Any] | None:
-        """Хранится целиком: задание запуска не меняется, даже если потом поменяется пул."""
+    def assignment_of(pair: LabModemPairIn) -> dict[str, Any] | None:
+        """Хранится целиком: задание запуска не меняется, даже если потом поменяется план."""
+        plan = plan_of(pair)
         if plan is None:
             return None
-        if with_rm2_plans:
-            return (pair.rm2_assignment or rm2_pool_assignment(plan)).model_dump(mode="json")
-        if with_rm3_plans:
-            return (pair.rm3_assignment or rm3_pool_assignment(plan)).model_dump(mode="json")
-        return (pair.assignment or pool_assignment(plan)).model_dump(mode="json")
+        edited = {
+            RM2_TOPOLOGY: pair.rm2_assignment,
+            RM3_TOPOLOGY: pair.rm3_assignment,
+        }.get(lab.topology or "", pair.assignment)
+        return (edited or plans[plan]).model_dump(mode="json")
 
     return [
         LabPair(
             position=position,
-            frequency_plan=plan_of(position, pair),
-            assignment=assignment_of(plan_of(position, pair), pair),
+            frequency_plan=plan_of(pair),
+            assignment=assignment_of(pair),
             status="waiting",
             stage="profile",
             last_report_at=None,

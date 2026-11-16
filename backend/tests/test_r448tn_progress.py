@@ -26,8 +26,8 @@ from heimdall_server.services.modem_checks import (
 from heimdall_server.services.r448tn_progress import (
     STAGES,
     PairAssignment,
+    default_assignment,
     evaluate_r448tn,
-    pool_assignment,
 )
 from heimdall_server.uhp.client import UhpClient
 from heimdall_server.uhp.models import UhpConfig, UhpRoute, UhpStatus
@@ -305,36 +305,17 @@ async def test_power_and_reference_follow_the_task(
     assert hint in (all_items(progress)[key].hint or "")
 
 
-def test_frequency_plans_shift_both_carriers() -> None:
-    from heimdall_server.services.r448tn_progress import (
-        FREQUENCY_PLAN_STEP_KHZ,
-        STATIONS,
-        default_frequency_plan,
-        pool_assignment,
-        station_plan,
-    )
+def test_default_plan_is_the_reference_task() -> None:
+    from heimdall_server.services.r448tn_progress import STATIONS, pair_assignment, station_plan
 
-    # План № 1 — исходное задание целиком, с адресами и SVLAN.
+    # План № 1 — исходное задание целиком, с адресами и SVLAN; без сохранённого задания — он же.
     assert station_plan(1) == STATIONS[1]
-    assert station_plan(2, pool_assignment(1)) == STATIONS[2]
-    two = station_plan(1, pool_assignment(2))
-    assert two.tx_khz == STATIONS[1].tx_khz + FREQUENCY_PLAN_STEP_KHZ
-    assert two.rx_khz == STATIONS[1].rx_khz - FREQUENCY_PLAN_STEP_KHZ
-    subnets = set()
-    for plan in range(1, 7):
-        pool = pool_assignment(plan)
-        one, other = station_plan(1, pool), station_plan(2, pool)
-        # Передача станции № 1 и приём станции № 2 — одна и та же несущая на ПЧ в любом плане.
-        assert one.tx_khz - 4_750_000 == 5_150_000 - other.rx_khz
-        assert other.tx_khz - 4_750_000 == 5_150_000 - one.rx_khz
-        # TX map станции ведёт в сеть корреспондента, его SVLAN станция принимает.
-        assert one.tx_map_network == other.ip_address.removesuffix(".1") + ".0"
-        assert other.tx_map_network == one.ip_address.removesuffix(".1") + ".0"
-        assert one.svlan_rx == other.tx_map_svlan and other.svlan_rx == one.tx_map_svlan
-        subnets |= {one.tx_map_network, other.tx_map_network}
-    # На общем коммутаторе у рабочих мест разные сети.
-    assert len(subnets) == 12
-    assert [default_frequency_plan(n) for n in (1, 2, 6, 7)] == [1, 2, 6, 1]
+    assert station_plan(2, default_assignment()) == STATIONS[2]
+    assert pair_assignment(None) == default_assignment()
+    one, other = station_plan(1), station_plan(2)
+    # Передача станции № 1 и приём станции № 2 — одна и та же несущая на ПЧ.
+    assert one.tx_khz - 4_750_000 == 5_150_000 - other.rx_khz
+    assert other.tx_khz - 4_750_000 == 5_150_000 - one.rx_khz
 
 
 # Снимок модемов 10.215.17.101 и .102 от 2026-11-06: связь поднята, но не по плану № 1.
@@ -427,13 +408,13 @@ async def test_link_state_none_without_link() -> None:
     ],
 )
 def test_assignment_rejects_bad_addresses(patch: dict, message: str) -> None:
-    good = pool_assignment(1).model_dump()
+    good = default_assignment().model_dump()
     with pytest.raises(ValueError, match=message):
         PairAssignment(**{**good, "station1": {**good["station1"], **patch}})
 
 
 def test_assignment_rejects_one_network_for_both_stations() -> None:
-    good = pool_assignment(1).model_dump()
+    good = default_assignment().model_dump()
     same = {**good["station2"], "ip_address": "192.168.29.2", "pc_address": "192.168.29.3"}
     with pytest.raises(ValueError, match="одна сеть"):
         PairAssignment(station1=good["station1"], station2=same)

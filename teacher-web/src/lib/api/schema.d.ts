@@ -923,6 +923,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/labs/frequency-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Frequency Plan
+         * @description Новый частотный план РМ: следующий номер после последнего.
+         */
+        post: operations["create_frequency_plan_api_labs_frequency_plans_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/labs/frequency-plans/{lab_key}/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Frequency Plan
+         * @description Новые значения плана. Уже запущенные РМ не меняются: их задание хранится целиком.
+         */
+        put: operations["update_frequency_plan_api_labs_frequency_plans__lab_key___number__put"];
+        post?: never;
+        /** Delete Frequency Plan */
+        delete: operations["delete_frequency_plan_api_labs_frequency_plans__lab_key___number__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/labs/catalog": {
         parameters: {
             query?: never;
@@ -1562,14 +1603,43 @@ export interface components {
             } | null;
         };
         /**
+         * FrequencyPlanCreate
+         * @description Новый частотный план РМ. Значения — задание пары или группы этого РМ (PairAssignment,
+         *     Rm2Assignment или Rm3Assignment), сервер проверяет их по топологии РМ.
+         */
+        FrequencyPlanCreate: {
+            /**
+             * Lab Key
+             * @enum {string}
+             */
+            lab_key: "uhp-dama-link" | "uhp-scpc-link" | "r448tn-c-band" | "uhp-20x-link-setup" | "uhp-200-link-setup" | "radio-net-basic" | "rm2" | "rm3";
+            /** Assignment */
+            assignment: {
+                [key: string]: unknown;
+            };
+        };
+        /** FrequencyPlanCreated */
+        FrequencyPlanCreated: {
+            /** Number */
+            number: number;
+        };
+        /**
          * FrequencyPlanOut
-         * @description Частотный план РМ № 1: значения из пула, которые подставляются в задание пары.
+         * @description Частотный план РМ № 1: значения, которые подставляются в задание пары. № 1 — по умолчанию,
+         *     остальные создал преподаватель.
          */
         FrequencyPlanOut: {
             station1: components["schemas"]["StationAssignment"];
             station2: components["schemas"]["StationAssignment"];
             /** Number */
             number: number;
+        };
+        /** FrequencyPlanUpdate */
+        FrequencyPlanUpdate: {
+            /** Assignment */
+            assignment: {
+                [key: string]: unknown;
+            };
         };
         /** GradeCreate */
         GradeCreate: {
@@ -2955,7 +3025,7 @@ export interface components {
         };
         /**
          * Rm2PlanOut
-         * @description План РМ № 2: значения из пула, которые подставляются в задание группы.
+         * @description Частотный план РМ № 2: значения, которые подставляются в задание группы.
          */
         Rm2PlanOut: {
             hub: components["schemas"]["TransmitterAssignment"];
@@ -3004,7 +3074,7 @@ export interface components {
         };
         /**
          * Rm3PlanOut
-         * @description План РМ № 3: значения из пула, которые подставляются в задание группы.
+         * @description Частотный план РМ № 3: значения, которые подставляются в задание группы.
          */
         Rm3PlanOut: {
             forward: components["schemas"]["Rm3Carrier"];
@@ -6025,6 +6095,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NetInfoOut"];
+                };
+            };
+        };
+    };
+    create_frequency_plan_api_labs_frequency_plans_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FrequencyPlanCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FrequencyPlanCreated"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_frequency_plan_api_labs_frequency_plans__lab_key___number__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_key: string;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FrequencyPlanUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_frequency_plan_api_labs_frequency_plans__lab_key___number__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_key: string;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

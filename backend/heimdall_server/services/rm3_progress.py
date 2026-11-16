@@ -6,7 +6,7 @@
 Один курсант настраивает центр, другой — все три станции, по модему на компьютер. Значения задания
 собраны в Rm3Plan, правила проверки от них не зависят. План № 1 снят с настроенного рабочего места
 2026-11-09 (tests/fixtures/rm3_*, CEL-20X 3.8.1.40). Частоты, адреса и SVLAN — задание группы
-(Rm3Assignment): выбор плана подставляет значения из пула, преподаватель может их поправить.
+(Rm3Assignment): выбор частотного плана подставляет его значения, преподаватель может их поправить.
 
 Какими проверками это отличается от РМ № 2. Станции передают в каналах, заданных на вкладке TDMA RF
 центра, поэтому вкладки TX у станции нет. Настройки «Do not check for stations» достаточно, чтобы
@@ -159,9 +159,9 @@ class Rm3Node(BaseModel):
 
 
 class Rm3Assignment(BaseModel):
-    """Задание группы: значения плана из пула или введённые преподавателем. Сети TX map и SVLAN RX
-    не задаются отдельно — они следуют из сетей и SVLAN других модемов, поэтому задание всегда
-    согласовано. Остальное (LO, SymRate, MODCOD, TDMA prot, уровни) у всех планов одно."""
+    """Задание группы: значения частотного плана или введённые преподавателем. Сети TX map и
+    SVLAN RX не задаются отдельно — они следуют из сетей и SVLAN других модемов, поэтому задание
+    всегда согласовано. Остальное (LO, SymRate, MODCOD, TDMA prot, уровни) у всех планов одно."""
 
     forward: Rm3Carrier  # прямой канал: TX центра и RX всех модемов группы
     tdma1: Rm3Carrier  # каналы TDMA 1 и 2 на вкладке TDMA RF центра
@@ -257,56 +257,22 @@ REFERENCE_PLAN: Final = Rm3Plan(
     stations=(_node(2), _node(3), _node(33)),
 )
 
-# Пул планов. РМ № 1, № 2 и № 3 стоят на одной шине ПЧ и работают одновременно, поэтому у группы
-# каждого плана свой участок ПЧ. Занятая полоса несущей — SymRate × (1 + rolloff), rolloff 20 % (у
-# каналов TDMA галка Rolloff 5% снята): прямой канал 8300 кСимв/с — 9 960 кГц, канал TDMA
+
+# Частотный план № 1 — задание группы по умолчанию (REFERENCE_PLAN). РМ № 1, № 2 и № 3 стоят на
+# одной шине ПЧ и работают одновременно. Занятая полоса несущей — SymRate × (1 + rolloff), rolloff
+# 20 % (у каналов TDMA галка Rolloff 5% снята): прямой канал 8300 кСимв/с — 9 960 кГц, канал TDMA
 # 690 кСимв/с — 828 кГц. План № 1 занимает 1 345 020–1 356 636 кГц: прямой канал с центром
-# 1 350 000 и вплотную к нему каналы TDMA 1 355 394 и 1 356 222. Группа — 11 616 кГц.
-#
-# Кто ещё на шине (сравнивается ПЧ: у РМ № 1 и № 2 тракты С-диапазона, Transmit LO 4 750 000 и
-# Rx1 LO 5 150 000 со SpInv, у РМ № 3 Ku — RX_LO_KHZ и TX_LO_KHZ): РМ № 1 — 1 360 220–1 377 176 кГц
-# по всем его планам, вверх с шагом 3 МГц; РМ № 2 — план № 1 1 356 636–1 359 936 (вплотную к каналам
-# TDMA плана № 1, так сняты эталоны), планы № 2–6 вниз до 1 316 636 кГц с зазорами 1,7 МГц. Между
-# ними группе в 11,6 МГц места нет. Выше РМ № 1, до пар занятия SCPC на общей шине (от 1 400 000
-# кГц, lab_tasks.FIRST_LOW_KHZ), с зазорами поместилась бы одна группа, а не пять. Поэтому планы
-# № 2–6 идут одним рядом вниз от РМ № 2: там шина свободна до нижней границы модема 950 МГц.
-#
-# План сдвигает все частоты группы вниз на одно и то же: прямой канал и оба канала TDMA, RX и TX,
-# поэтому на ПЧ передача и приём несущей по-прежнему совпадают. Сдвиг плана № 2 — 45 МГц: группа
-# 1 300 020–1 311 636 кГц, до плана № 6 РМ № 2 зазор 5 000 кГц. Дальше шаг 15 МГц: между группами
-# 3 384 кГц. Зазор везде больше полосы поиска несущей (Carrier search bw 1800 кГц у РМ № 3, 800 у
-# РМ № 1 и № 2), так что демодулятор не захватит чужую несущую. План № 6 занимает 1 240 020–
-# 1 251 636 кГц, внутри диапазона модема 950–2150 МГц. Сдвиги кратны 5 МГц, поэтому частоты RF
-# круглые, как у эталона: прямой канал плана № 2 — RX 11 305 000, TX 14 105 000.
-PLAN_SHIFTS_KHZ: Final[tuple[int, ...]] = (0, 45_000, 60_000, 75_000, 90_000, 105_000)
-# Третий октет сети и SVLAN центра и станций № 1–3. Ни с одним планом РМ № 1 и № 2 не пересекаются.
-# В планах № 2–6 номер легко запомнить: десяток — номер плана плюс 2, единицы — 0 у центра и номер
-# станции у станций.
-PLAN_SUBNETS: Final[tuple[tuple[int, int, int, int], ...]] = (
-    (1, 2, 3, 33),
-    (40, 41, 42, 43),
-    (50, 51, 52, 53),
-    (60, 61, 62, 63),
-    (70, 71, 72, 73),
-    (80, 81, 82, 83),
-)
-FREQUENCY_PLANS: Final = len(PLAN_SUBNETS)
-
-
-def _shifted(rx_khz: int, tx_khz: int, shift: int) -> Rm3Carrier:
-    return Rm3Carrier(rx_khz=rx_khz - shift, tx_khz=tx_khz - shift)
-
-
-def pool_assignment(frequency_plan: int = 1) -> Rm3Assignment:
-    """Значения плана `frequency_plan` (1…FREQUENCY_PLANS) из пула."""
-    shift = PLAN_SHIFTS_KHZ[frequency_plan - 1]
-    hub, station1, station2, station3 = (_node(net) for net in PLAN_SUBNETS[frequency_plan - 1])
+# 1 350 000 и вплотную к нему каналы TDMA 1 355 394 и 1 356 222. Выше — РМ № 2 (1 356 636–1 359 936)
+# и РМ № 1 (от 1 360 220 кГц). Другие планы преподаватель создаёт сам (services/frequency_plans.py).
+def default_assignment() -> Rm3Assignment:
+    """Частотный план № 1: задание группы по умолчанию."""
     plan = REFERENCE_PLAN
     first, second = plan.tdma_channels
+    hub, station1, station2, station3 = (_node(net) for net in (1, 2, 3, 33))
     return Rm3Assignment(
-        forward=_shifted(plan.forward_rx_khz, plan.forward_tx_khz, shift),
-        tdma1=_shifted(first.rx_khz, first.tx_khz, shift),
-        tdma2=_shifted(second.rx_khz, second.tx_khz, shift),
+        forward=Rm3Carrier(rx_khz=plan.forward_rx_khz, tx_khz=plan.forward_tx_khz),
+        tdma1=Rm3Carrier(rx_khz=first.rx_khz, tx_khz=first.tx_khz),
+        tdma2=Rm3Carrier(rx_khz=second.rx_khz, tx_khz=second.tx_khz),
         hub=hub,
         station1=station1,
         station2=station2,
@@ -314,16 +280,11 @@ def pool_assignment(frequency_plan: int = 1) -> Rm3Assignment:
     )
 
 
-def default_frequency_plan(position: int) -> int:
-    """План по умолчанию: по номеру группы, дальше по кругу."""
-    return (position - 1) % FREQUENCY_PLANS + 1
-
-
-def group_assignment(frequency_plan: int | None, stored: Mapping[str, Any] | None) -> Rm3Assignment:
-    """Задание группы из базы; без него (группы, запущенные до пула планов) — план из пула."""
+def group_assignment(stored: Mapping[str, Any] | None) -> Rm3Assignment:
+    """Задание группы из базы; без него (группы, запущенные до хранения задания) — план № 1."""
     if stored:
         return Rm3Assignment.model_validate(stored)
-    return pool_assignment(frequency_plan or 1)
+    return default_assignment()
 
 
 def assigned_plan(assignment: Rm3Assignment) -> Rm3Plan:

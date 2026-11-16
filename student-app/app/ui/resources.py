@@ -1,7 +1,7 @@
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QByteArray, Qt
 from PySide6.QtGui import QGuiApplication, QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
@@ -46,3 +46,28 @@ def app_pixmap(size: int, device_pixel_ratio: float | None = None) -> QPixmap:
     painter.end()
     pixmap.setDevicePixelRatio(pixels / size)
     return pixmap
+
+
+_EYE_SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#5b6b80" '
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+    '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'
+    "{slash}</svg>"
+)
+_EYE_SLASH = '<path d="M4 4l16 16"/>'
+
+
+def eye_icon(crossed: bool, size: int = 20) -> QIcon:
+    """Глаз для кнопки «показать код»: открытый — показать, перечёркнутый — скрыть."""
+    svg = _EYE_SVG.format(slash=_EYE_SLASH if crossed else "")
+    renderer = QSvgRenderer(QByteArray(svg.encode()))
+    screen = QGuiApplication.primaryScreen()
+    ratio = screen.devicePixelRatio() if screen is not None else 1.0
+    pixels = max(1, round(size * ratio))
+    pixmap = QPixmap(pixels, pixels)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    renderer.render(painter, pixmap.rect())
+    painter.end()
+    pixmap.setDevicePixelRatio(pixels / size)
+    return QIcon(pixmap)

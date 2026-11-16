@@ -520,7 +520,7 @@ async def test_r448tn_launch_needs_station1_and_station2(
     assert response.status_code == 201, response.text
     pair = response.json()["pairs"][0]
     assert [modem["role"] for modem in pair["modems"]] == ["station2", "station1"]
-    # Частотный план по умолчанию — по номеру пары.
+    # Частотный план по умолчанию — № 1.
     assert pair["frequency_plan"] == 1
     stages = pair["progress"]["stages"]
     assert [stage["key"] for stage in stages] == ["site", "profile", "link", "level", "routing"]
@@ -551,6 +551,86 @@ async def test_r448tn_launch_needs_station1_and_station2(
     assert command["stage_title"] == "Site setup: тракты С-диапазона"
 
 
+PLAN_2 = {
+    "station1": {
+        "rx_khz": 3_786_366,
+        "tx_khz": 6_114_762,
+        "ip_address": "192.168.7.1",
+        "svlan": 7,
+        "pc_address": "192.168.7.207",
+    },
+    "station2": {
+        "rx_khz": 3_785_238,
+        "tx_khz": 6_113_634,
+        "ip_address": "192.168.8.1",
+        "svlan": 8,
+        "pc_address": "192.168.8.208",
+    },
+}
+
+
+async def test_frequency_plans_crud(teacher_client: AsyncClient):
+    """По умолчанию у РМ один план — № 1; планы с № 2 создаёт, меняет и удаляет преподаватель."""
+
+    async def numbers(key: str, field: str) -> list[int]:
+        catalog = (await teacher_client.get("/api/labs/catalog")).json()
+        return [plan["number"] for plan in next(i for i in catalog if i["key"] == key)[field]]
+
+    assert await numbers("r448tn-c-band", "frequency_plans") == [1]
+    assert await numbers("rm2", "rm2_plans") == [1]
+    assert await numbers("rm3", "rm3_plans") == [1]
+
+    create = {"lab_key": "r448tn-c-band", "assignment": PLAN_2}
+    response = await teacher_client.post("/api/labs/frequency-plans", json=create)
+    assert response.status_code == 201, response.text
+    assert response.json() == {"number": 2}
+    response = await teacher_client.post("/api/labs/frequency-plans", json=create)
+    assert response.json() == {"number": 3}
+    assert await numbers("r448tn-c-band", "frequency_plans") == [1, 2, 3]
+    # Планы у каждого РМ свои.
+    assert await numbers("rm2", "rm2_plans") == [1]
+
+    # Значения проверяются по РМ: ПК не в сети своего модема.
+    bad = {**PLAN_2, "station1": {**PLAN_2["station1"], "pc_address": "192.168.99.5"}}
+    response = await teacher_client.post(
+        "/api/labs/frequency-plans", json={"lab_key": "r448tn-c-band", "assignment": bad}
+    )
+    assert response.status_code == 400 and "не в сети модема" in response.json()["detail"]
+    # Задание РМ № 1 не подходит РМ № 2.
+    response = await teacher_client.post(
+        "/api/labs/frequency-plans", json={"lab_key": "rm2", "assignment": PLAN_2}
+    )
+    assert response.status_code == 400
+
+    changed = {**PLAN_2, "station1": {**PLAN_2["station1"], "tx_khz": 6_115_000}}
+    response = await teacher_client.put(
+        "/api/labs/frequency-plans/r448tn-c-band/3", json={"assignment": changed}
+    )
+    assert response.status_code == 204, response.text
+    catalog = (await teacher_client.get("/api/labs/catalog")).json()
+    plans = next(i for i in catalog if i["key"] == "r448tn-c-band")["frequency_plans"]
+    assert plans[2]["station1"]["tx_khz"] == 6_115_000
+
+    # План № 1 по умолчанию не меняется и не удаляется.
+    response = await teacher_client.put(
+        "/api/labs/frequency-plans/r448tn-c-band/1", json={"assignment": changed}
+    )
+    assert response.status_code == 400
+    assert (
+        await teacher_client.delete("/api/labs/frequency-plans/r448tn-c-band/1")
+    ).status_code == 400
+    assert (
+        await teacher_client.delete("/api/labs/frequency-plans/r448tn-c-band/2")
+    ).status_code == 204
+    assert (
+        await teacher_client.delete("/api/labs/frequency-plans/r448tn-c-band/2")
+    ).status_code == 404
+    assert await numbers("r448tn-c-band", "frequency_plans") == [1, 3]
+    # Следующий номер — после последнего.
+    response = await teacher_client.post("/api/labs/frequency-plans", json=create)
+    assert response.json() == {"number": 4}
+
+
 async def test_r448tn_frequency_plan_per_pair(
     app: FastAPI, client: AsyncClient, teacher_client: AsyncClient, air: Air
 ):
@@ -559,11 +639,16 @@ async def test_r448tn_frequency_plan_per_pair(
     modem_ids = await register_modems(teacher_client, air)
     await app.state.modem_poller.poll_due()
 
+    for _ in range(2):
+        response = await teacher_client.post(
+            "/api/labs/frequency-plans", json={"lab_key": "r448tn-c-band", "assignment": PLAN_2}
+        )
+        assert response.status_code == 201, response.text
     catalog = (
         await teacher_client.get("/api/labs/catalog", params={"discipline": "skrrss"})
     ).json()
     plans = next(item for item in catalog if item["key"] == "r448tn-c-band")["frequency_plans"]
-    assert [plan["number"] for plan in plans] == [1, 2, 3, 4, 5, 6]
+    assert [plan["number"] for plan in plans] == [1, 2, 3]
     assert plans[0] == {
         "number": 1,
         "station1": {
@@ -581,9 +666,7 @@ async def test_r448tn_frequency_plan_per_pair(
             "pc_address": "192.168.34.234",
         },
     }
-    assert plans[1]["station1"]["tx_khz"] == 6_114_762
-    assert plans[1]["station2"]["rx_khz"] == 3_785_238
-    assert plans[1]["station1"]["ip_address"] == "192.168.7.1"
+    assert plans[1] == {"number": 2, **PLAN_2}
 
     def body(plans: tuple[int | None, int | None], assignment: dict | None = None) -> dict:
         return {
@@ -611,6 +694,7 @@ async def test_r448tn_frequency_plan_per_pair(
             ],
         }
 
+    # Плана № 7 нет.
     assert (
         await teacher_client.post("/api/labs/launches", json=body((7, None)))
     ).status_code == 400
@@ -627,18 +711,17 @@ async def test_r448tn_frequency_plan_per_pair(
         "station1": {
             **edited["station1"],
             "tx_khz": 6_111_178,
-            "ip_address": "192.168.8.1",
-            "svlan": 8,
-            "pc_address": "192.168.8.208",
+            "ip_address": "192.168.9.1",
+            "svlan": 9,
+            "pc_address": "192.168.9.209",
         },
     }
-    response = await teacher_client.post("/api/labs/launches", json=body((3, None), edited))
+    response = await teacher_client.post("/api/labs/launches", json=body((3, 2), edited))
     assert response.status_code == 201, response.text
     pairs = response.json()["pairs"]
-    # Свой план у первой пары, вторая — по номеру.
     assert [pair["frequency_plan"] for pair in pairs] == [3, 2]
-    # Значения первой пары — как ввёл преподаватель, у второй подставлены из пула.
-    assert pairs[0]["assignment"]["station1"]["ip_address"] == "192.168.8.1"
+    # Значения первой пары — как ввёл преподаватель, у второй подставлены из её плана.
+    assert pairs[0]["assignment"]["station1"]["ip_address"] == "192.168.9.1"
     assert pairs[0]["plan_edited"] is True
     assert pairs[1]["assignment"]["station1"]["ip_address"] == "192.168.7.1"
     assert pairs[1]["plan_edited"] is False
@@ -654,12 +737,12 @@ async def test_r448tn_frequency_plan_per_pair(
     (section,) = command["task"]["sections"]
     values = {p["name"]: p["value"] for p in section["params"]}
     assert values["Частота передачи (TX)"] == "6 111 178 кГц"
-    assert values["IP address модема"] == "192.168.8.1 /24"
-    assert values["ПК курсанта"] == "192.168.8.208 /24, шлюз 192.168.8.1"
+    assert values["IP address модема"] == "192.168.9.1 /24"
+    assert values["ПК курсанта"] == "192.168.9.209 /24, шлюз 192.168.9.1"
     routing = next(s for s in pairs[0]["progress"]["stages"] if s["key"] == "routing")
     titles = {item["key"]: item["title"] for item in routing["items"]}
-    assert "192.168.8.1" in titles["ip_a"]
-    assert "192.168.8.0" in titles["txmap_b"]
+    assert "192.168.9.1" in titles["ip_a"]
+    assert "192.168.9.0" in titles["txmap_b"]
 
     headers = await _student_headers(client, students[3])
     command = (await client.get("/api/student/labs/command", headers=headers)).json()
@@ -667,4 +750,10 @@ async def test_r448tn_frequency_plan_per_pair(
     (section,) = command["task"]["sections"]
     values = {p["name"]: p["value"] for p in section["params"]}
     assert values["Частота приёма (RX)"] == "3 785 238 кГц"
+    assert values["Частота передачи (TX)"] == "6 113 634 кГц"
+
+    # Правка и удаление плана не меняют уже запущенные пары: задание хранится в паре.
+    await teacher_client.delete("/api/labs/frequency-plans/r448tn-c-band/2")
+    command = (await client.get("/api/student/labs/command", headers=headers)).json()
+    values = {p["name"]: p["value"] for p in command["task"]["sections"][0]["params"]}
     assert values["Частота передачи (TX)"] == "6 113 634 кГц"

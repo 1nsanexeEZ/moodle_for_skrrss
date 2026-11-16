@@ -1,4 +1,5 @@
 from heimdall_server.models.base import Base
+from heimdall_server.models.frequency_plan import FrequencyPlan
 from heimdall_server.models.lab import (
     LabLaunch,
     LabObservation,
@@ -26,6 +27,7 @@ __all__ = [
     "Attempt",
     "AttemptAnswer",
     "Base",
+    "FrequencyPlan",
     "Grade",
     "Group",
     "IntegrityEvent",

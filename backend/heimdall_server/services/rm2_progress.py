@@ -8,8 +8,8 @@ Inroute принимает обратный канал второй станци
 него нет. Передачу станции задаёт тот модем, что её принимает, в своём Return channel: станцию № 1 —
 центр, станцию № 2 — inroute. Центр и inroute стоят в одной сети.
 
-Частоты, адреса и SVLAN — задание группы (Rm2Assignment): выбор плана подставляет значения из пула,
-преподаватель может их поправить. План № 1 снят с настроенного рабочего места 2026-11-06
+Частоты, адреса и SVLAN — задание группы (Rm2Assignment): выбор частотного плана подставляет его
+значения, преподаватель может их поправить. План № 1 снят с настроенного рабочего места 2026-11-06
 (tests/fixtures/rm2_*). Станция находится в Return channel по последним 5 цифрам своего SN, поэтому
 модемы можно заменить. Адрес, по которому сервер опрашивает модем, на проверки не влияет.
 """
@@ -173,65 +173,31 @@ class Rm2Assignment(BaseModel):
         return self
 
 
-# Пул планов. План № 1 снят с настроенного рабочего места, его значения менять нельзя. Группа
+# Частотный план № 1 снят с настроенного рабочего места — задание группы по умолчанию. Группа
 # занимает на ПЧ около 3,3 МГц (несущие 1 357 458, 1 358 694 и 1 359 522 кГц, полоса — SymRate
-# × 1,2), шаг 5 МГц оставляет между группами ~1,7 МГц — больше полосы поиска. Планы идут вниз по ПЧ,
-# чтобы не попасть на несущие РМ № 1: те выше (от 1 360 220 кГц в его плане № 1), а группа плана
-# № 1 кончается на 1 359 936 кГц. РМ № 2 и РМ № 3 стоят на одной шине ПЧ, а РМ № 3 занимает
-# 1 345 020–1 356 636 кГц, поэтому планы № 2–6 начинаются ниже него: сдвиг плана № 2 — 20 МГц, зазор
-# до прямого канала РМ № 3 около 5 МГц. Группа плана № 6 занимает 1 316 636–1 319 936 кГц, внутри
-# диапазона модема 950–2150 МГц. План № 1 по эталону примыкает к каналам TDMA РМ № 3 без зазора.
-PLAN_SHIFTS_KHZ: Final[tuple[int, ...]] = (0, 20_000, 25_000, 30_000, 35_000, 40_000)
-# Третий октет сети центра и станций № 1 и № 2, он же их SVLAN. Сети и SVLAN не пересекаются с
-# планами РМ № 1, поэтому 29 пропущен: это станция № 1 его плана № 1. N — не больше 54, как там.
-PLAN_SUBNETS: Final[tuple[tuple[int, int, int], ...]] = (
-    (4, 5, 6),
-    (17, 18, 19),
-    (20, 21, 22),
-    (23, 24, 25),
-    (26, 27, 28),
-    (30, 31, 32),
-)
-FREQUENCY_PLANS: Final = len(PLAN_SUBNETS)
-
-
-def pool_assignment(frequency_plan: int = 1) -> Rm2Assignment:
-    """Значения плана `frequency_plan` (1…FREQUENCY_PLANS) из пула."""
-    shift = PLAN_SHIFTS_KHZ[frequency_plan - 1]
-    hub_net, station1_net, station2_net = PLAN_SUBNETS[frequency_plan - 1]
+# × 1,2): вплотную к каналам TDMA РМ № 3 и ниже несущих РМ № 1 (от 1 360 220 кГц в его плане № 1).
+# Другие планы преподаватель создаёт сам (services/frequency_plans.py).
+def default_assignment() -> Rm2Assignment:
+    """Частотный план № 1: задание группы по умолчанию."""
     return Rm2Assignment(
         hub=TransmitterAssignment(
-            tx_khz=6_107_458 - shift,
-            rx_khz=3_791_306 + shift,
-            ip_address=f"192.168.{hub_net}.1",
-            svlan=hub_net,
+            tx_khz=6_107_458, rx_khz=3_791_306, ip_address="192.168.4.1", svlan=4
         ),
-        inroute=InrouteAssignment(rx_khz=3_790_478 + shift, ip_address=f"192.168.{hub_net}.2"),
+        inroute=InrouteAssignment(rx_khz=3_790_478, ip_address="192.168.4.2"),
         station1=TransmitterAssignment(
-            tx_khz=6_108_694 - shift,
-            rx_khz=3_792_542 + shift,
-            ip_address=f"192.168.{station1_net}.1",
-            svlan=station1_net,
+            tx_khz=6_108_694, rx_khz=3_792_542, ip_address="192.168.5.1", svlan=5
         ),
         station2=TransmitterAssignment(
-            tx_khz=6_109_522 - shift,
-            rx_khz=3_792_542 + shift,
-            ip_address=f"192.168.{station2_net}.1",
-            svlan=station2_net,
+            tx_khz=6_109_522, rx_khz=3_792_542, ip_address="192.168.6.1", svlan=6
         ),
     )
 
 
-def default_frequency_plan(position: int) -> int:
-    """План по умолчанию: по номеру группы, дальше по кругу."""
-    return (position - 1) % FREQUENCY_PLANS + 1
-
-
-def group_assignment(frequency_plan: int | None, stored: Mapping[str, Any] | None) -> Rm2Assignment:
-    """Задание группы из базы; без него — значения её плана из пула."""
+def group_assignment(stored: Mapping[str, Any] | None) -> Rm2Assignment:
+    """Задание группы из базы; без него — план № 1."""
     if stored:
         return Rm2Assignment.model_validate(stored)
-    return pool_assignment(frequency_plan or 1)
+    return default_assignment()
 
 
 @dataclass(frozen=True)
@@ -550,7 +516,7 @@ def evaluate_rm2(
     views: Mapping[str, ModemView], assignment: Rm2Assignment | None = None
 ) -> PairProgress:
     """Разбор группы по заданию. `views` — модем каждой роли из ROLES (ключ — Rm2Role.key)."""
-    assigned = assignment or pool_assignment()
+    assigned = assignment or default_assignment()
     modems = [(role, views[role.key], role_values(role, assigned)) for role in ROLES]
     hub = views[HUB.key]
     items: dict[str, list[ProgressItem]] = {

@@ -1,7 +1,7 @@
 """Этапы лабораторной «РМ № 1. Настройка Р-448ТН: С-диапазон, без КА» и процент выполнения пары.
 
 Станции № 1 и № 2 соединены кабелем через сумматор, частоты, адреса и SVLAN каждой станции заданы
-заданием пары (PairAssignment: пул по частотному плану, значения правит преподаватель), поэтому
+заданием пары (PairAssignment: значения частотного плана, их правит преподаватель), поэтому
 здесь не сравниваются частоты пары и не ищутся несущие в эфире, как у SCPC: каждое поле сверяется
 с заданием своей станции. Состояние линка (link_state) показывает ещё, настроена ли рабочая связь
 по заданию или на других значениях.
@@ -95,27 +95,9 @@ STATIONS: Final[dict[int, StationPlan]] = {
     ),
 }
 
-# Частотный план — пул значений по умолчанию. В аудитории может быть несколько рабочих мест РМ № 1
-# на общем сумматоре и коммутаторе, поэтому у каждого плана свои частоты и свои подсети. Выбор плана
-# подставляет значения пары, а преподаватель может поправить их руками (PairAssignment).
-#
-# Частоты: обе несущие пары на ПЧ сдвигаются целиком на шаг плана (передача выше, приём ниже — у
-# приёма LO выше несущей). План № 1 — исходное задание (STATIONS). Несущие пары на ПЧ: 1 361 762
-# (№ 1 → № 2) и 1 360 634 кГц (№ 2 → № 1), разнос 1 128 кГц при полосе ~830 кГц (690 кСимв/с,
-# rolloff 20 %); шаг 3 МГц оставляет между парами ~1,9 МГц — больше полосы поиска несущей
-# (±800 кГц), так что демодулятор чужую пару не захватит.
-FREQUENCY_PLAN_STEP_KHZ: Final = 3_000
-# Адреса: третий октет сети станций № 1 и № 2 в каждом плане. От него по правилу исходного задания
-# идут адрес модема 192.168.N.1, свой SVLAN N и ПК 192.168.N.(200+N), поэтому N — не больше 54.
-PLAN_SUBNETS: Final[tuple[tuple[int, int], ...]] = (
-    (29, 34),
-    (7, 8),
-    (9, 10),
-    (11, 12),
-    (13, 14),
-    (15, 16),
-)
-FREQUENCY_PLANS: Final = len(PLAN_SUBNETS)
+# Частотный план № 1 — задание по умолчанию на каждом рабочем месте (STATIONS). Другие планы
+# преподаватель создаёт сам (services/frequency_plans.py), а значения пары можно поправить руками
+# при запуске (PairAssignment).
 
 
 def _ipv4(value: str) -> str:
@@ -153,8 +135,9 @@ class StationAssignment(BaseModel):
 
 
 class PairAssignment(BaseModel):
-    """Задание пары: значения из пула или введённые преподавателем. Сеть TX map и SVLAN RX станции
-    не задаются отдельно — это сеть и SVLAN корреспондента, поэтому задание всегда согласовано."""
+    """Задание пары: значения частотного плана или введённые преподавателем. Сеть TX map и SVLAN RX
+    станции не задаются отдельно — это сеть и SVLAN корреспондента, поэтому задание всегда
+    согласовано."""
 
     station1: StationAssignment
     station2: StationAssignment
@@ -167,34 +150,32 @@ class PairAssignment(BaseModel):
         return self
 
 
-def pool_assignment(frequency_plan: int = 1) -> PairAssignment:
-    """Значения плана `frequency_plan` (1…FREQUENCY_PLANS) из пула."""
-    shift = (frequency_plan - 1) * FREQUENCY_PLAN_STEP_KHZ
+def default_assignment() -> PairAssignment:
+    """Частотный план № 1: задание пары по умолчанию."""
 
-    def station(number: int, subnet: int) -> StationAssignment:
+    def station(number: int) -> StationAssignment:
         base = STATIONS[number]
         return StationAssignment(
-            rx_khz=base.rx_khz - shift,
-            tx_khz=base.tx_khz + shift,
-            ip_address=f"192.168.{subnet}.1",
-            svlan=subnet,
-            pc_address=f"192.168.{subnet}.{200 + subnet}",
+            rx_khz=base.rx_khz,
+            tx_khz=base.tx_khz,
+            ip_address=base.ip_address,
+            svlan=base.tx_map_svlan,
+            pc_address=base.pc_address,
         )
 
-    first, second = PLAN_SUBNETS[frequency_plan - 1]
-    return PairAssignment(station1=station(1, first), station2=station(2, second))
+    return PairAssignment(station1=station(1), station2=station(2))
 
 
-def pair_assignment(frequency_plan: int | None, stored: Mapping[str, Any] | None) -> PairAssignment:
-    """Задание пары из базы. Пары, запущенные до ручного ввода, идут по своему плану из пула."""
+def pair_assignment(stored: Mapping[str, Any] | None) -> PairAssignment:
+    """Задание пары из базы; без него (пары, запущенные до хранения задания) — план № 1."""
     if stored:
         return PairAssignment.model_validate(stored)
-    return pool_assignment(frequency_plan or 1)
+    return default_assignment()
 
 
 def station_plan(number: int, assignment: PairAssignment | None = None) -> StationPlan:
     """Задание станции `number` (1 или 2) в задании пары; без него — план № 1."""
-    assigned = assignment or pool_assignment()
+    assigned = assignment or default_assignment()
     own, other = (
         (assigned.station1, assigned.station2)
         if number == 1
@@ -210,11 +191,6 @@ def station_plan(number: int, assignment: PairAssignment | None = None) -> Stati
         svlan_rx=other.svlan,
         pc_address=own.pc_address,
     )
-
-
-def default_frequency_plan(pair_position: int) -> int:
-    """План по умолчанию: по номеру пары, дальше по кругу."""
-    return (pair_position - 1) % FREQUENCY_PLANS + 1
 
 
 STAGES: tuple[tuple[str, str, int], ...] = (
