@@ -24,7 +24,7 @@ class DashboardScreen(QWidget):
     refresh_requested = Signal()
     logout_requested = Signal()
     switch_discipline_requested = Signal()
-    open_station_requested = Signal()
+    open_emulator_requested = Signal()
     material_requested = Signal(object)
 
     def __init__(self):
@@ -88,11 +88,11 @@ class DashboardScreen(QWidget):
         summary_layout.addWidget(QLabel("оценок", objectName="subtitle"))
         outer.addWidget(summary)
 
-        # Появляется, когда преподаватель назначил студенту станцию СКРС.
-        self.station_button = QPushButton("Открыть станцию")
-        self.station_button.clicked.connect(self.open_station_requested.emit)
-        self.station_button.hide()
-        outer.addWidget(self.station_button)
+        # Только в СКРС: эмулятор открывается сам при выборе дисциплины, кнопка — открыть снова.
+        self.emulator_button = QPushButton("Открыть эмулятор Р-161А-2М")
+        self.emulator_button.clicked.connect(self.open_emulator_requested.emit)
+        self.emulator_button.hide()
+        outer.addWidget(self.emulator_button)
 
         # Задание лабораторной с модемами: видно, пока идёт лабораторная.
         self.lab_card = LabTaskCard()
@@ -225,8 +225,8 @@ class DashboardScreen(QWidget):
     def set_discipline_title(self, title: str) -> None:
         self.discipline_button.setText(f"Дисциплина: {title}")
 
-    def set_station_available(self, available: bool) -> None:
-        self.station_button.setVisible(available)
+    def set_emulator_available(self, available: bool) -> None:
+        self.emulator_button.setVisible(available)
 
     def set_lab_task(self, command: dict | None) -> None:
         """Задание лабораторной с модемами или None, когда лабораторная не идёт."""

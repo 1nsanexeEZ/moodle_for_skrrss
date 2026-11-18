@@ -4,8 +4,8 @@ import os
 from typing import Final
 
 APP_NAME: Final = "Heimdall"
-APP_VERSION: Final = "1.0.4"
-RELEASE_DATE: Final = "16.11.2026"
+APP_VERSION: Final = "1.0.5"
+RELEASE_DATE: Final = "18.11.2026"
 AUTHORS: Final = ("Пиминов М.А. 333gr", "Паршиков Р.Е. 333gr", "Остриков В.А. 333gr")
 
 DEFAULT_SERVER_PORT: Final = 80  # сервер в Docker; лаунчер на 8000 находит автопоиск
@@ -25,6 +25,12 @@ DISCOVERY_TIMEOUT_MS: Final = 1500
 # отдельности: широковещание может уйти не в тот сетевой адаптер или не дойти до сервера в Docker, а
 # прямой запрос дойдёт.
 DISCOVERY_SUBNETS: Final = ("10.10.10.0/24",)
+
+# Мост «Эфир» эмулятора Р-161А-2М (СКРС), порты как у r161_most.exe из файла эмулятора: эфир —
+# широковещание UDP, одинаковое на всех компьютерах; эмулятор в браузере — WebSocket на 127.0.0.1.
+AIR_UDP_PORT: Final = 47161
+AIR_WS_PORT: Final = 47162
+AIR_BROADCAST: Final = "255.255.255.255"
 
 # Сетевые таймауты и интервалы.
 REQUEST_TIMEOUT_MS: Final = 10_000
