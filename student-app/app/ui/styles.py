@@ -15,7 +15,6 @@ QScrollBar::add-page, QScrollBar::sub-page { background: none; }
 _SCREEN_STYLES = """
 QWidget { color: #142033; }
 QWidget#loginRoot, QWidget#disciplineRoot, QWidget#dashboardRoot, QWidget#examRoot,
-QWidget#radioRoot { background: #f3f6fb; }
 QFrame#hero { background: #10253b; border-radius: 20px; }
 QFrame#formCard, QFrame#summaryCard, QFrame#gradeCard {
     background: #ffffff; border: 1px solid #e3e9f1; border-radius: 18px;

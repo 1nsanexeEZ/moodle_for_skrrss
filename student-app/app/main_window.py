@@ -22,12 +22,12 @@ from app.discovery import ServerDiscovery
 from app.labs.agent import LabAgent
 from app.models import AttemptState, AvailableTest, Material, StudentSession
 from app.netinfo import collect as collect_netinfo
-from app.radio.agent import RadioAgent
+from app.radio.air_bridge import AirBridge
+from app.radio.emulator import open_emulator as open_emulator_page
 from app.ui.dashboard_screen import DashboardScreen
 from app.ui.discipline_screen import DisciplineScreen
 from app.ui.exam_screen import ExamScreen
 from app.ui.login_screen import LoginScreen
-from app.ui.radio_screen import RadioScreen
 from app.ui.resources import app_icon, app_pixmap
 from app.ui.styles import SCROLLBAR_STYLES
 
@@ -47,8 +47,8 @@ class HeimdallStudentWindow(QWidget):
         self.api_client: ApiClient | None = None
         self.controller: StudentController | None = None
         self.discipline: Discipline | None = None
-        # Фоновая работа выбранной дисциплины: LabAgent для СКРРСС, RadioAgent для СКРС.
-        self.runtime: LabAgent | RadioAgent | None = None
+        # Фоновая работа выбранной дисциплины: LabAgent для СКРРСС, мост «Эфир» для СКРС.
+        self.runtime: LabAgent | AirBridge | None = None
         self.server_url: str | None = None
         self.student_session: StudentSession | None = None
         self.discovery = ServerDiscovery(self)
@@ -63,7 +63,6 @@ class HeimdallStudentWindow(QWidget):
         self.discipline_screen = DisciplineScreen()
         self.dashboard_screen = DashboardScreen()
         self.exam_screen = ExamScreen()
-        self.radio_screen = RadioScreen()
         self.login_screen.set_icon(app_pixmap(52))
         self.discipline_screen.set_icon(app_pixmap(46))
         self.dashboard_screen.set_icon(app_pixmap(46))
@@ -72,7 +71,6 @@ class HeimdallStudentWindow(QWidget):
             self.discipline_screen,
             self.dashboard_screen,
             self.exam_screen,
-            self.radio_screen,
         ):
             self.stack.addWidget(screen)
 
@@ -83,13 +81,12 @@ class HeimdallStudentWindow(QWidget):
         self.dashboard_screen.start_test.connect(self.open_test)
         self.dashboard_screen.refresh_requested.connect(self.refresh_dashboard)
         self.dashboard_screen.switch_discipline_requested.connect(self.show_discipline_picker)
-        self.dashboard_screen.open_station_requested.connect(self.open_station)
+        self.dashboard_screen.open_emulator_requested.connect(self.open_emulator)
         self.dashboard_screen.material_requested.connect(self.open_material)
         self.dashboard_screen.logout_requested.connect(self.logout)
         self.exam_screen.answer_changed.connect(self.save_answer)
         self.exam_screen.submit_requested.connect(self.submit_attempt)
         self.exam_screen.return_requested.connect(self.return_to_dashboard)
-        self.radio_screen.return_requested.connect(self.return_from_station)
 
         self.dashboard_refresh_timer = QTimer(self)
         self.dashboard_refresh_timer.setInterval(15_000)
@@ -307,17 +304,21 @@ class HeimdallStudentWindow(QWidget):
         self._stop_runtime()
         self.controller.set_discipline(discipline.value)
         self.dashboard_screen.set_discipline_title(DISCIPLINE_TITLES[discipline])
-        self.dashboard_screen.set_station_available(False)
+        self.dashboard_screen.set_emulator_available(discipline is Discipline.SKRS)
         self.discipline_screen.set_status(
             f"Дисциплина {DISCIPLINE_TITLES[discipline]}: загружаем кабинет…"
         )
         self.controller.load_dashboard()
+        if discipline is Discipline.SKRS:
+            # Эмулятору сервер не нужен: мост и страница — сразу, не дожидаясь кабинета.
+            self._start_runtime()
+            self.open_emulator()
 
     def _on_dashboard_loaded(self, tests: list, grades: list) -> None:
         if self.student_session is None or self.discipline is None:
             return
         self.dashboard_screen.render(self.student_session, tests, grades)
-        # Обновление по таймеру не должно сбивать открытый экран теста или станции.
+        # Обновление по таймеру не должно сбивать открытый экран теста.
         if self.stack.currentWidget() in (
             self.login_screen,
             self.discipline_screen,
@@ -328,9 +329,15 @@ class HeimdallStudentWindow(QWidget):
         self._start_runtime()
 
     def _start_runtime(self) -> None:
-        if self.runtime is not None or self.discipline is None or self.api_client is None:
+        if self.runtime is not None or self.discipline is None:
             return
-        if self.discipline is Discipline.SKRRSS:
+        if self.discipline is Discipline.SKRS:
+            bridge = AirBridge(parent=self)
+            bridge.status_changed.connect(self.dashboard_screen.set_status)
+            self.runtime = bridge
+        else:
+            if self.api_client is None:
+                return
             try:
                 lab_agent = LabAgent(self.api_client, parent=self)
             except ValueError as error:
@@ -343,12 +350,6 @@ class HeimdallStudentWindow(QWidget):
             lab_agent.task_changed.connect(self.dashboard_screen.set_lab_task)
             self.dashboard_screen.lab_card.seat_selected.connect(lab_agent.select_seat)
             self.runtime = lab_agent
-        else:
-            radio_agent = RadioAgent(self.api_client, parent=self)
-            radio_agent.status_changed.connect(self.dashboard_screen.set_status)
-            radio_agent.assignment_changed.connect(self.dashboard_screen.set_station_available)
-            self.radio_screen.attach(radio_agent)
-            self.runtime = radio_agent
         self.runtime.start()
 
     def _stop_runtime(self) -> None:
@@ -357,18 +358,19 @@ class HeimdallStudentWindow(QWidget):
         self.runtime.stop()
         self.runtime.deleteLater()
         self.runtime = None
-        self.dashboard_screen.set_station_available(False)
         self.dashboard_screen.set_lab_task(None)
 
-    def open_station(self) -> None:
-        if not isinstance(self.runtime, RadioAgent) or not self.runtime.has_assignment:
+    def open_emulator(self) -> None:
+        """Эмулятор Р-161А-2М — в браузере; приложение остаётся открытым: в нём работает мост."""
+        if self.discipline is not Discipline.SKRS or self._exam_active():
             return
-        self.dashboard_refresh_timer.stop()
-        self.stack.setCurrentWidget(self.radio_screen)
-
-    def return_from_station(self) -> None:
-        self.stack.setCurrentWidget(self.dashboard_screen)
-        self.dashboard_refresh_timer.start()
+        error = open_emulator_page()
+        if error:
+            self._on_error(error)
+            return
+        self.dashboard_screen.set_status(
+            "Эмулятор Р-161А-2М открыт в браузере. Не закрывайте Heimdall: через него идёт эфир."
+        )
 
     def _on_attempt_loaded(self, state: AttemptState) -> None:
         self._stop_runtime()
@@ -484,9 +486,6 @@ class HeimdallStudentWindow(QWidget):
         if self.stack.currentWidget() is self.dashboard_screen:
             self.dashboard_screen.set_status(message, is_error=True)
             self.dashboard_screen.setEnabled(True)
-            return
-        if self.stack.currentWidget() is self.radio_screen:
-            self.radio_screen.set_status(message, is_error=True)
             return
         if self.stack.currentWidget() is self.discipline_screen:
             self.discipline_screen.set_status(message, is_error=True)
