@@ -155,7 +155,7 @@ export function evenSeating(labKeys: string[], studentIds: number[]): Seating {
   return seating
 }
 
-/** «РМ № 1. Настройка Р-448ТН…» → «РМ № 1». */
+/** «РМ № 1. Точка-точка» → «РМ № 1». */
 export function shortTitle(title: string): string {
   return title.split(".")[0]?.trim() || title
 }
