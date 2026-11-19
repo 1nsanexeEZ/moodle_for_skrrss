@@ -556,7 +556,7 @@ MODEM_ROLES: dict[str, tuple[list[str], str]] = {
     ),
     "r448tn": (
         ["station1", "station2"],
-        "В каждой паре Р-448ТН один модем — станция № 1, другой — станция № 2",
+        "В каждой паре РМ № 1 один модем — станция № 1, другой — станция № 2",
     ),
     RM2_TOPOLOGY: (
         [role.key for role in RM2_ROLES],

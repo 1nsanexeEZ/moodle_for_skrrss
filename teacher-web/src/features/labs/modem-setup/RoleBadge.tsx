@@ -5,8 +5,8 @@ import { ROLE_TITLES, type ModemRole } from "./wiring"
 const ROLE_HINTS: Record<ModemRole, string> = {
   hub: "DAMA hub",
   station: "DAMA station",
-  station1: "Р-448ТН, станция № 1: частоты и адреса из задания для станции № 1",
-  station2: "Р-448ТН, станция № 2: частоты и адреса из задания для станции № 2",
+  station1: "РМ № 1: станция № 1, частоты и адреса из задания для станции № 1",
+  station2: "РМ № 1: станция № 2, частоты и адреса из задания для станции № 2",
   rm2_hub: "РМ № 2: центр сети, DAMA hub",
   rm2_inroute: "РМ № 2: приём обратного канала, DAMA inroute",
   rm2_station1: "РМ № 2: первая станция, DAMA station",
