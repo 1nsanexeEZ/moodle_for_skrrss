@@ -64,7 +64,7 @@ class StationPlan:
     tx_map_network: str  # сеть корреспондента, /24
     tx_map_svlan: int  # свой SVLAN: в него уходят данные корреспонденту
     svlan_rx: int  # SVLAN корреспондента
-    pc_address: str  # ПК курсанта, /24; шлюз — адрес модема
+    pc_address: str  # ПК обучающегося, /24; шлюз — адрес модема
     # Адрес модема станции в управляющей сети аудитории: по нему сервер опрашивает модем. Станция
     # № 1 — левый модем РМ № 1, № 2 — правый (миграция 0029).
     server_address: str
@@ -121,7 +121,7 @@ class StationAssignment(BaseModel):
     tx_khz: Annotated[int, Field(ge=1, le=99_999_999)]
     ip_address: str  # адрес модема в сети станции, /24
     svlan: Annotated[int, Field(ge=1, le=4094)]  # свой SVLAN: в него уходят данные корреспонденту
-    pc_address: str  # ПК курсанта, /24; шлюз — адрес модема
+    pc_address: str  # ПК обучающегося, /24; шлюз — адрес модема
 
     _valid_ip = field_validator("ip_address", "pc_address")(_ipv4)
 

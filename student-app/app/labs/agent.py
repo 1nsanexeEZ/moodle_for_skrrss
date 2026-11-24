@@ -19,7 +19,7 @@ ROLE_TITLES = {
 
 
 def _describe_computer(command: dict, computer: dict) -> str:
-    """РМ № 3, курсант со станциями: только то, что делать на этом компьютере."""
+    """РМ № 3, обучающийся со станциями: только то, что делать на этом компьютере."""
     parts = [f"Идёт работа на РМ «{command.get('lab_title', '')}»."]
     if computer.get("pc_number"):
         where = f"«{computer.get('modem_title', 'модем')}»"
@@ -114,7 +114,7 @@ class LabAgent(QObject):
         self.status_changed.emit("Клиент рабочих мест остановлен.")
 
     def select_seat(self, position: int) -> None:
-        """Курсант выбрал другое место: этот компьютер берётся за другую станцию."""
+        """Обучающийся выбрал другое место: этот компьютер берётся за другую станцию."""
         if not self._running:
             return
         generation = self._generation

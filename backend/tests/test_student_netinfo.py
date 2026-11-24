@@ -50,7 +50,7 @@ def _device(device_id: str, name: str) -> dict[str, str]:
 
 
 async def _launch(app, lab_key: str, members: list[int], seat: tuple[str, int] | None = None):
-    """Идущий запуск с одной парой; seat — (ID компьютера, курсант) за модемом пары."""
+    """Идущий запуск с одной парой; seat — (ID компьютера, обучающийся) за модемом пары."""
     async with app.state.sessionmaker() as db:
         group_id = (await db.get(Student, members[0])).group_id
         launch = LabLaunch(lab_key=lab_key, group_id=group_id, started_at=datetime.now(UTC))
@@ -149,7 +149,7 @@ async def test_bad_addresses_are_rejected_and_teacher_endpoint_is_closed(
     )
     assert response.status_code == 422
 
-    # Маска приходит и длиной префикса; без ID компьютера строка одна на курсанта.
+    # Маска приходит и длиной префикса; без ID компьютера строка одна на обучающегося.
     response = await client.post(
         "/api/student/netinfo", json={"adapters": [{**ETHERNET, "mask": "24"}]}, headers=headers
     )

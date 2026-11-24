@@ -679,7 +679,7 @@ async def _modem_pairs(db: DbSession, body: LabLaunchCreate, lab: LabCatalogItem
 async def _check_lesson(
     db: DbSession, body: LabLaunchCreate, student_ids: list[int]
 ) -> PracticeLesson:
-    """Запуск РМ в составе ПРЗ: идущий ПРЗ этой группы, РМ из него и курсанты текущей смены."""
+    """Запуск РМ в составе ПРЗ: идущий ПРЗ этой группы, РМ из него и обучающиеся текущей смены."""
     lesson = await db.get(PracticeLesson, body.lesson_id, with_for_update=True)
     if lesson is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Практическое занятие не найдено")
@@ -695,7 +695,8 @@ async def _check_lesson(
     if not set(student_ids) <= seated:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
-            "В этой смене на РМ сидят другие курсанты: поправьте рассадку в практическом занятии",
+            "В этой смене на РМ сидят другие обучающиеся: поправьте рассадку в практическом "
+            "занятии",
         )
     running = await db.scalar(
         select(LabLaunch.id).where(
@@ -876,7 +877,7 @@ async def close_launch(launch_id: int, db: DbSession, settings: AppSettings) -> 
 async def change_hint_mode(
     launch_id: int, body: LabHintModeIn, db: DbSession, settings: AppSettings
 ) -> LabLaunchOut:
-    """Сменить режим подсказок на ходу: курсант увидит его при следующем опросе задания."""
+    """Сменить режим подсказок на ходу: обучающийся увидит его при следующем опросе задания."""
     launch = await db.get(LabLaunch, launch_id)
     if launch is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Запуск РМ не найден")

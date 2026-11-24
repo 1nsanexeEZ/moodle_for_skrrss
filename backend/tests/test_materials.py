@@ -1,4 +1,4 @@
-"""Методички: загрузка преподавателем, скачивание курсантом, файлы в резервной копии."""
+"""Методички: загрузка преподавателем, скачивание обучающимся, файлы в резервной копии."""
 
 import base64
 import re
@@ -193,7 +193,7 @@ async def test_student_sees_and_downloads_materials(teacher_client: AsyncClient,
 
     listed = await teacher_client.get("/api/student/materials", headers=headers)
     assert listed.status_code == 200
-    # Группы к дисциплинам не привязаны: курсант выбирает дисциплину сам.
+    # Группы к дисциплинам не привязаны: обучающийся выбирает дисциплину сам.
     assert [item["id"] for item in listed.json()] == [modem["id"], radio["id"]]
     assert "uploaded_by_name" not in listed.json()[0]
     filtered = await teacher_client.get(

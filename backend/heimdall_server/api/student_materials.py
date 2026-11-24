@@ -1,4 +1,4 @@
-"""Методички в приложении курсанта: только чтение и только доступные ему дисциплины."""
+"""Методички в приложении обучающегося: только чтение и только доступные ему дисциплины."""
 
 from fastapi import APIRouter, HTTPException, Response, status
 from sqlalchemy import select

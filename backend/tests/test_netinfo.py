@@ -28,7 +28,7 @@ def test_lan_addresses_prefers_physical_private_networks(monkeypatch: pytest.Mon
 
 
 def test_classroom_network_comes_first(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Аудитория — 10.10.10.0/24: её адрес курсантам показывается раньше домашней 192.168.x."""
+    """Аудитория — 10.10.10.0/24: её адрес обучающимся показывается раньше домашней 192.168.x."""
     interfaces = {
         "Беспроводная сеть": [SimpleNamespace(family=socket.AF_INET, address="192.168.3.66")],
         "Ethernet": [SimpleNamespace(family=socket.AF_INET, address="10.10.10.100")],

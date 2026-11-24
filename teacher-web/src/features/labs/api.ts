@@ -220,7 +220,7 @@ export function useLabBoard() {
   })
 }
 
-/** Сменить режим подсказок идущего запуска: курсант увидит его при следующем опросе задания. */
+/** Сменить режим подсказок идущего запуска: обучающийся увидит его при следующем опросе задания. */
 export function useChangeHintMode(launchId: number) {
   const queryClient = useQueryClient()
   return useMutation({

@@ -122,7 +122,7 @@ class LoginScreen(QWidget):
         self.code_edit.setPlaceholderText("Код из 4 символов")
         self.code_edit.setMaxLength(20)
         self.code_edit.setEchoMode(QLineEdit.EchoMode.Password)
-        # Глазик в поле: курсант может посмотреть, что набрал, и не ошибиться в коде.
+        # Глазик в поле: обучающийся может посмотреть, что набрал, и не ошибиться в коде.
         self.code_visibility_action = self.code_edit.addAction(
             eye_icon(crossed=False), QLineEdit.ActionPosition.TrailingPosition
         )

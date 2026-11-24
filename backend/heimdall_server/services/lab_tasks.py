@@ -23,8 +23,8 @@ UHP-20X 3.5 (tests/fixtures/rm2_*).
 
 У РМ № 3 значения тоже берутся из задания группы: значения частотного плана, их правит
 преподаватель, план № 1 снят с настроенного рабочего места (services/rm3_progress). Названия
-полей — как на CEL-20X 3.8.1.40 (tests/fixtures/rm3_*). Курсант со станциями видит разделы только
-модема своего компьютера.
+полей — как на CEL-20X 3.8.1.40 (tests/fixtures/rm3_*). Обучающийся со станциями видит разделы
+только модема своего компьютера.
 """
 
 from collections.abc import Mapping, Sequence
@@ -385,7 +385,7 @@ def _r448tn_section(
             ),
             LabTaskParam(name="SVLAN RX", value=str(station.svlan_rx)),
             LabTaskParam(
-                name="ПК курсанта",
+                name="ПК обучающегося",
                 value=f"{station.pc_address} /{prefix}, шлюз {station.ip_address}",
             ),
         ],
@@ -452,7 +452,7 @@ def _r448tn_section(
                 "нему сервер опрашивает модем и открывается его веб-интерфейс.",
             ),
             _step(
-                "Адрес ПК курсанта",
+                "Адрес ПК обучающегося",
                 f"В настройках сетевой карты ПК: IP {station.pc_address}, маска 255.255.255.0, "
                 f"шлюз {station.ip_address}.",
                 f"Проверка связи: ping {other.pc_address} (ПК корреспондента).",

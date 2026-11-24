@@ -199,7 +199,7 @@ class ApiClient(QObject):
         self.request("GET", "/api/student/grades", callback)
 
     def send_netinfo(self, adapters: list, callback: ApiCallback) -> None:
-        """Адрес, маска и шлюз адаптеров этого компьютера — для вкладки «Сеть курсантов»."""
+        """Адрес, маска и шлюз адаптеров этого компьютера — для вкладки «Сеть обучающихся»."""
         self.request("POST", "/api/student/netinfo", callback, {"adapters": adapters})
 
     # --- Методички ---
@@ -262,7 +262,7 @@ class ApiClient(QObject):
         self.request("GET", "/api/student/labs/command", callback)
 
     def select_lab_seat(self, position: int, callback: ApiCallback) -> None:
-        """РМ № 3: этот компьютер берётся за другую станцию курсанта."""
+        """РМ № 3: этот компьютер берётся за другую станцию обучающегося."""
         self.request("POST", "/api/student/labs/seat", callback, {"position": position})
 
     def report_lab_observation(

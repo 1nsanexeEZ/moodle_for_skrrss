@@ -83,7 +83,7 @@ async def _check_seating(
     )
     if found != len(ids):
         raise HTTPException(
-            status.HTTP_400_BAD_REQUEST, "Рассаживать можно только курсантов группы этого занятия"
+            status.HTTP_400_BAD_REQUEST, "Рассаживать можно только обучающихся группы этого занятия"
         )
 
 
@@ -178,7 +178,7 @@ async def _load(db: DbSession, lesson_id: int) -> LessonOut:
                 seats.append(
                     LessonSeatOut(
                         student_id=student_id,
-                        full_name=names.get(student_id, "Курсант удалён"),
+                        full_name=names.get(student_id, "Обучающийся удалён"),
                         test_grade=attempt.grade if finished and attempt else None,
                         test_status=attempt.status if attempt else None,
                         admitted=(
@@ -272,7 +272,7 @@ async def list_lessons(db: DbSession) -> list[LessonBrief]:
 
 
 async def _admission_test_ids(db: DbSession, lab_keys: list[str]) -> dict[str, int]:
-    """Тест-допуск каждого РМ: опубликованный, если есть. Перед РМ курсант пишет его допуск."""
+    """Тест-допуск каждого РМ: опубликованный, если есть. Перед РМ обучающийся пишет его допуск."""
     result = {}
     for key in lab_keys:
         tests = await admission_tests(db, key)
@@ -357,7 +357,7 @@ async def update_lesson(lesson_id: int, body: LessonUpdate, db: DbSession) -> Le
 
 @router.post("/{lesson_id}/tests", response_model=LessonOut)
 async def start_tests(lesson_id: int, body: LessonTestsIn, db: DbSession) -> LessonOut:
-    """Тестирование по РМ: каждому курсанту — тест его РМ в текущей смене.
+    """Тестирование по РМ: каждому обучающемуся — тест его РМ в текущей смене.
 
     РМ, где тест этой смены уже запущен, пропускаются: повторное нажатие ничего не дублирует.
     """
@@ -444,7 +444,7 @@ async def _close_round(db: DbSession, lesson: PracticeLesson, rounds: Iterable[i
 
 @router.post("/{lesson_id}/rotate", response_model=LessonOut)
 async def next_round(lesson_id: int, db: DbSession) -> LessonOut:
-    """Следующая смена: идущие тесты и РМ текущей смены завершаются, курсанты пересаживаются на
+    """Следующая смена: идущие тесты и РМ текущей смены завершаются, обучающиеся пересаживаются на
     следующее РМ по кругу. Оценки за прошлую смену можно ставить и после."""
     lesson = await _get_lesson(db, lesson_id, lock=True)
     _require_active(lesson)

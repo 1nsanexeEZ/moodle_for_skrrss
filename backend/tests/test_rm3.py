@@ -258,10 +258,10 @@ def test_roles_come_from_slots_or_from_order():
     ("seats", "expected"),
     [
         ((1, 2, 2, 2), None),
-        ((1, 1, 1, 1), "разные курсанты"),
+        ((1, 1, 1, 1), "разные обучающиеся"),
         ((1, 2, 3, 2), "все три станции"),
-        ((1, 2, 2, None), "два курсанта"),
-        ((None, 2, 2, 2), "два курсанта"),
+        ((1, 2, 2, None), "два обучающегося"),
+        ((None, 2, 2, 2), "два обучающегося"),
     ],
 )
 def test_seating(seats: tuple[int | None, ...], expected: str | None):
@@ -552,7 +552,7 @@ async def test_tlc_and_transmitter_breakages(ready: dict[str, ModemView]):
 
 
 async def test_desired_cn_is_checked_by_norm_not_by_exact_value(ready: dict[str, ModemView]):
-    """Курсант приводит C/N к норме полями Desired C/N: подстройка внутри нормы не ошибка."""
+    """Обучающийся приводит C/N к норме полями Desired C/N: подстройка внутри нормы не ошибка."""
     view = _with_profile(ready[HUB_KEY], tlc_desired_cn_hub_db=9.0, tlc_desired_cn_stations_db=11.0)
     assert failed(evaluate_rm3({**ready, HUB_KEY: view})) == {}
     view = _with_profile(ready[HUB_KEY], tlc_desired_cn_hub_db=12.0)
@@ -626,7 +626,7 @@ async def test_personal_percent_follows_owners(ready: dict[str, ModemView]):
     assert member_percent(progress, {ST1, ST2, ST3}) < 100
 
 
-# --- задание курсанта ----------------------------------------------------------------------------
+# --- задание обучающегося -------------------------------------------------------------------------
 
 
 def _task_modems(*yours: str) -> list[TaskModem]:
@@ -912,9 +912,9 @@ async def test_launch_shows_group_and_seating_rejected(
     group_id, students = await _make_group(app, student_count=3)
     modem_ids = await _register(teacher_client, air)
     for seats, text in (
-        ((0, 0, 0, 0), "разные курсанты"),
+        ((0, 0, 0, 0), "разные обучающиеся"),
         ((0, 1, 2, 1), "все три станции"),
-        ((0, 1, 1, None), "два курсанта"),
+        ((0, 1, 1, None), "два обучающегося"),
     ):
         response = await teacher_client.post(
             "/api/labs/launches", json=_body(group_id, modem_ids, students, seats)
@@ -991,7 +991,7 @@ async def test_teacher_sets_plan_and_values_of_a_group(
     routing = next(s for s in pair["progress"]["stages"] if s["key"] == "routing")
     assert any("192.168.44.1" in item["title"] for item in routing["items"])
 
-    # Значения сохраняются и видны курсанту, «как в прошлый раз» их помнит.
+    # Значения сохраняются и видны обучающемуся, «как в прошлый раз» их помнит.
     fetched = await teacher_client.get(f"/api/labs/launches/{launch_id}")
     assert fetched.json()["pairs"][0]["rm3_assignment"] == edited
     layout = (
@@ -1145,7 +1145,7 @@ async def test_seat_outside_own_stations_is_rejected(
 ):
     _, students, _ = await _launched(app, teacher_client, air)
     headers = await _student_headers(client, students[1])
-    # Первое место в группе — центр другого курсанта.
+    # Первое место в группе — центр другого обучающегося.
     assert (await _seat(client, headers, _device("pc-a"), 1)).status_code == 400
     assert (await _seat(client, headers, _device("pc-a"), 99)).status_code == 400
 

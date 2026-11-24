@@ -226,7 +226,7 @@ export function LessonPage() {
         open={confirm === "rotate"}
         onOpenChange={(open) => !open && setConfirm(undefined)}
         title={`Перейти к смене ${lesson.current_round + 1}?`}
-        description={`Идущие тесты и РМ смены ${lesson.current_round} завершатся: незаконченные попытки получат оценку. Курсанты пересядут: ${nextSeating}. Оценки за РМ прошлой смены можно ставить и после.`}
+        description={`Идущие тесты и РМ смены ${lesson.current_round} завершатся: незаконченные попытки получат оценку. Обучающиеся пересядут: ${nextSeating}. Оценки за РМ прошлой смены можно ставить и после.`}
         confirmLabel="Следующая смена"
         pending={nextRound.isPending}
         onConfirm={() =>
@@ -432,7 +432,7 @@ function SeatRow({
   )
 }
 
-/** Сводка оценок: курсанты по строкам, по каждой смене — тест-допуск и работа на РМ. */
+/** Сводка оценок: обучающиеся по строкам, по каждой смене — тест-допуск и работа на РМ. */
 function GradesMatrix({ lesson }: { lesson: Lesson }) {
   const studentIds = [
     ...new Set(
@@ -460,7 +460,7 @@ function GradesMatrix({ lesson }: { lesson: Lesson }) {
           <thead>
             <tr className="text-xs text-muted-foreground">
               <th className="py-2 pr-3 text-left font-medium" rowSpan={2}>
-                Курсант
+                Обучающийся
               </th>
               {lesson.rounds.map((round) => (
                 <th
@@ -492,7 +492,7 @@ function GradesMatrix({ lesson }: { lesson: Lesson }) {
             {studentIds.map((studentId) => (
               <tr key={studentId}>
                 <td className="py-2 pr-3 font-medium">
-                  {names.get(studentId) ?? "Курсант удалён"}
+                  {names.get(studentId) ?? "Обучающийся удалён"}
                 </td>
                 {lesson.rounds.map((round, index) => {
                   const place = seatOf(index, studentId)
@@ -525,7 +525,7 @@ function GradesMatrix({ lesson }: { lesson: Lesson }) {
         </table>
       </div>
       <p className="mt-3 text-xs text-muted-foreground">
-        Оценки за допуски и РМ попадают в журнал курсанта: допуск — с названием теста, РМ — с
+        Оценки за допуски и РМ попадают в журнал обучающегося: допуск — с названием теста, РМ — с
         названием рабочего места.
       </p>
     </section>

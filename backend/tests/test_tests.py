@@ -278,7 +278,7 @@ async def test_continue_after_lock_resumes(teacher_client: AsyncClient, app) -> 
     state = await teacher_client.get(f"/api/student/attempts/{attempt_id}", headers=headers)
     assert state.json()["status"] == "in_progress"
 
-    # «Продолжить» снимает блокировку, но студент остаётся среди спалившихся.
+    # «Продолжить» снимает блокировку, но студент остаётся среди пытавшихся списать.
     resumed = await brief()
     assert resumed["status"] == "in_progress"
     assert resumed["violations"] == 2

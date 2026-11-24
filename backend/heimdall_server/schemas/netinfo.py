@@ -1,4 +1,4 @@
-"""Вкладка «Сеть курсантов»: адрес, маска и шлюз компьютеров, на которых вошли курсанты."""
+"""Вкладка «Сеть обучающихся»: адрес, маска и шлюз компьютеров, на которых вошли обучающиеся."""
 
 import ipaddress
 from datetime import datetime
@@ -58,7 +58,7 @@ class NetInfoRowOut(BaseModel):
     student_id: int
     full_name: str
     group_name: str
-    # «РМ № 3, группа 1, UHP-103»; None — курсант не на идущем практическом занятии.
+    # «РМ № 3, группа 1, UHP-103»; None — обучающийся не на идущем практическом занятии.
     workplace: str | None
     launch_id: int | None
     adapters: list[NetAdapter]

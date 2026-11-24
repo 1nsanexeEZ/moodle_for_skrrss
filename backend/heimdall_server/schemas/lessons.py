@@ -16,7 +16,7 @@ class LessonCreate(BaseModel):
     group_id: int
     hint_mode: HintMode = "training"
     lab_keys: Annotated[list[LabKey], Field(min_length=2, max_length=8)]
-    # Тест по РМ: {lab_key: test_id}. None — тест-допуск каждого РМ (перед РМ курсант пишет его
+    # Тест по РМ: {lab_key: test_id}. None — тест-допуск каждого РМ (перед РМ обучающийся пишет его
     # допуск); РМ без теста — тестирования по нему нет.
     test_ids: dict[LabKey, int] | None = None
     seating: Seating
@@ -53,7 +53,7 @@ class LessonRmOut(BaseModel):
 class LessonTestSessionOut(BaseModel):
     id: int
     status: Literal["open", "closed"]
-    finished: int  # сколько курсантов РМ сдали тест
+    finished: int  # сколько обучающихся РМ сдали тест
     total: int
 
 
@@ -64,7 +64,7 @@ class LessonLaunchOut(BaseModel):
 
 
 class LessonSeatOut(BaseModel):
-    """Курсант на РМ в смене и его оценки за неё."""
+    """Обучающийся на РМ в смене и его оценки за неё."""
 
     student_id: int
     full_name: str
@@ -107,7 +107,7 @@ class LessonOut(BaseModel):
     current_round: int
     rms: list[LessonRmOut]
     rounds: list[LessonRoundOut]
-    # Вся группа: для правки рассадки (курсант мог прийти позже).
+    # Вся группа: для правки рассадки (обучающийся мог прийти позже).
     group_students: list[LessonStudentOut]
 
 

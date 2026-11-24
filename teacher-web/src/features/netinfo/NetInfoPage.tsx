@@ -30,8 +30,8 @@ export function NetInfoPage() {
   return (
     <>
       <PageHeader
-        title="Сеть курсантов"
-        description="Адрес, маска и шлюз компьютеров, на которых курсанты вошли в приложение. Приложение присылает их раз в минуту, таблица обновляется сама."
+        title="Сеть обучающихся"
+        description="Адрес, маска и шлюз компьютеров, на которых обучающиеся вошли в приложение. Приложение присылает их раз в минуту, таблица обновляется сама."
       />
 
       {isPending ? (
@@ -40,7 +40,7 @@ export function NetInfoPage() {
         <EmptyState
           icon={Network}
           title="Пока никто не прислал сеть"
-          description="Строка появится, когда курсант войдёт в приложение Heimdall Student. Здесь видны компьютеры, приславшие данные за последние 10 минут."
+          description="Строка появится, когда обучающийся войдёт в приложение Heimdall Student. Здесь видны компьютеры, приславшие данные за последние 10 минут."
         />
       ) : (
         <>
@@ -52,7 +52,7 @@ export function NetInfoPage() {
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
                   <TableHead className="pl-4">РМ</TableHead>
-                  <TableHead>Курсант</TableHead>
+                  <TableHead>Обучающийся</TableHead>
                   <TableHead>Сеть</TableHead>
                 </TableRow>
               </TableHeader>

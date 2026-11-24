@@ -181,7 +181,7 @@ function LinkStateBadge({ state }: { state: Schemas["PairProgress"]["link_state"
   return null
 }
 
-/** Частоты и адреса, заданные паре: их сверяет сервер и видит курсант. */
+/** Частоты и адреса, заданные паре: их сверяет сервер и видит обучающийся. */
 function AssignmentTable({ assignment }: { assignment: PairAssignment }) {
   const stations = [assignment.station1, assignment.station2]
   const rows: [string, (station: PairAssignment["station1"]) => string][] = [
@@ -207,7 +207,7 @@ function AssignmentTable({ assignment }: { assignment: PairAssignment }) {
   )
 }
 
-/** Частоты и адреса группы РМ № 2: их сверяет сервер и видит курсант. */
+/** Частоты и адреса группы РМ № 2: их сверяет сервер и видит обучающийся. */
 function Rm2AssignmentTable({ assignment }: { assignment: Schemas["Rm2Assignment"] }) {
   const khz = (value: number) => value.toLocaleString("ru-RU")
   const rows = [
@@ -236,7 +236,7 @@ function Rm2AssignmentTable({ assignment }: { assignment: Schemas["Rm2Assignment
   )
 }
 
-/** Частоты и адреса группы РМ № 3: их сверяет сервер и видит курсант. */
+/** Частоты и адреса группы РМ № 3: их сверяет сервер и видит обучающийся. */
 function Rm3AssignmentTable({ assignment }: { assignment: Schemas["Rm3Assignment"] }) {
   const khz = (value: number) => value.toLocaleString("ru-RU")
   const carriers = [
@@ -302,7 +302,7 @@ function PairCard({ pair, startedAt }: { pair: Pair; startedAt: string }) {
                     title={
                       pair.plan_edited
                         ? "Значения плана изменены преподавателем для этой пары"
-                        : "Частотный план пары: частоты и адреса станций в задании курсантов"
+                        : "Частотный план пары: частоты и адреса станций в задании обучающихся"
                     }
                     className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 align-middle text-[11px] font-semibold text-primary"
                   >
@@ -450,7 +450,7 @@ function PairCard({ pair, startedAt }: { pair: Pair; startedAt: string }) {
   )
 }
 
-/** Курсант пары: ФИО, процент по его модему и кнопка «что не доделал». */
+/** Обучающийся пары: ФИО, процент по его модему и кнопка «что не доделал». */
 function MemberLine({
   member,
   open,
@@ -475,7 +475,7 @@ function MemberLine({
           type="button"
           onClick={onToggle}
           aria-expanded={open}
-          title="Какие проверки модема этого курсанта ещё не пройдены"
+          title="Какие проверки модема этого обучающегося ещё не пройдены"
           className={cn(
             "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors",
             open
@@ -491,7 +491,7 @@ function MemberLine({
   )
 }
 
-/** Что курсант не доделал: непройденные проверки его модема по этапам. */
+/** Что обучающийся не доделал: непройденные проверки его модема по этапам. */
 function MemberTodoList({ member }: { member: Member }) {
   // Свой разбор вместо Map.groupBy: его нет в браузерах старше 2023 года.
   const stages = groupByStage(member.todo)

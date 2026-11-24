@@ -21,7 +21,7 @@ class MaterialUpdate(BaseModel):
 
 
 class StudentMaterialOut(BaseModel):
-    """Что видит курсант. Содержимого файла здесь нет: его отдаёт отдельная ручка скачивания."""
+    """Что видит обучающийся. Содержимого файла здесь нет: его отдаёт отдельная ручка скачивания."""
 
     model_config = ConfigDict(from_attributes=True)
 
