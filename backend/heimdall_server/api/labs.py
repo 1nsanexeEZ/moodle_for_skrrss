@@ -241,9 +241,12 @@ async def list_labs(
 
 @router.get("/groups/{group_id}/students", response_model=list[LabStudentOut])
 async def list_group_students(
-    group_id: int, db: DbSession, lab_key: str | None = None
+    group_id: int, db: DbSession, lab_key: str | None = None, lesson_id: int | None = None
 ) -> list[LabStudentOut]:
-    """Студенты группы; с `lab_key` — ещё и сдан ли каждым тест-допуск к занятию."""
+    """Студенты группы; с `lab_key` — ещё и сдан ли каждым тест-допуск к занятию.
+
+    С `lesson_id` допуском считается и тест этого РМ, сданный на практическом занятии.
+    """
     if await db.get(Group, group_id) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Группа не найдена")
     students = list(
@@ -253,7 +256,10 @@ async def list_group_students(
     )
     admitted: set[int] | None = None
     if lab_key is not None and await admission_tests(db, lab_key):
-        admitted = await admitted_students(db, lab_key, (student.id for student in students))
+        lesson = await db.get(PracticeLesson, lesson_id) if lesson_id is not None else None
+        admitted = await admitted_students(
+            db, lab_key, (student.id for student in students), lesson
+        )
     return [
         LabStudentOut(
             id=student.id,
@@ -264,12 +270,17 @@ async def list_group_students(
     ]
 
 
-async def _check_admission(db: DbSession, lab: LabCatalogItem, student_ids: list[int]) -> None:
+async def _check_admission(
+    db: DbSession,
+    lab: LabCatalogItem,
+    student_ids: list[int],
+    lesson: PracticeLesson | None = None,
+) -> None:
     """На занятие назначают только студентов, сдавших тест-допуск (если он есть)."""
     tests = await admission_tests(db, lab.key)
     if not tests:
         return
-    missing = set(student_ids) - await admitted_students(db, lab.key, student_ids)
+    missing = set(student_ids) - await admitted_students(db, lab.key, student_ids, lesson)
     if not missing:
         return
     names = sorted(
@@ -718,9 +729,9 @@ async def start_lab(body: LabLaunchCreate, db: DbSession, settings: AppSettings)
         pairs = _student_pairs(body, lab.team_size)
         student_ids = [student_id for pair in body.pairs for student_id in pair.student_ids]
     await _check_students(db, group, student_ids)
-    if not body.allow_without_admission:
-        await _check_admission(db, lab, student_ids)
     lesson = await _check_lesson(db, body, student_ids) if body.lesson_id is not None else None
+    if not body.allow_without_admission:
+        await _check_admission(db, lab, student_ids, lesson)
 
     now = datetime.now(UTC)
     if with_modems:

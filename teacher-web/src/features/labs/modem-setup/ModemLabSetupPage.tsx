@@ -556,7 +556,7 @@ export function ModemLabSetupPage() {
   const planned = lab?.integration_status === "planned"
   const { data: groups } = useGroups()
   const [groupId, setGroupId] = useState<number>()
-  const { data: students } = useLabGroupStudents(groupId, labKey)
+  const { data: students } = useLabGroupStudents(groupId, labKey, lessonId)
   const { data: modems, isPending: modemsPending } = useModems()
   const layout = useModemLayout(groupId, labKey)
   const startLab = useStartLab()
@@ -639,6 +639,32 @@ export function ModemLabSetupPage() {
     })
   }
 
+  /**
+   * Сменить роль модема в группе. План и правки группы хранятся по первым двум модемам: после смены
+   * ролей они другие, поэтому выбранный план и введённые значения переезжают на новый ключ.
+   */
+  function changeRole(group: number[], modemId: number, place: number) {
+    const from = group.indexOf(modemId)
+    if (from < 0 || place === from || place >= group.length) return
+    const next = [...group]
+    next[from] = group[place]
+    next[place] = modemId
+    const before = pairKey(group[0], group[1])
+    const after = pairKey(next[0], next[1])
+    if (before !== after) {
+      const rekey = <Value,>(state: Record<string, Value>) => {
+        if (!(before in state)) return state
+        const { [before]: moved, ...rest } = state
+        return { ...rest, [after]: moved }
+      }
+      setPlans(rekey)
+      setForms(rekey)
+      setRm2Forms(rekey)
+      setRm3Forms(rekey)
+    }
+    setWiring((current) => moveToPlace(current, modemId, place))
+  }
+
   /** Кнопки плана пары или группы: `values` — её значения, `clearForm` — забыть ручные правки. */
   function planActions(
     key: string,
@@ -715,7 +741,7 @@ export function ModemLabSetupPage() {
     try {
       const [data, roster] = await Promise.all([
         queryClient.fetchQuery(modemLayoutQuery(id, labKey)),
-        queryClient.fetchQuery(groupStudentsQuery(id, labKey)),
+        queryClient.fetchQuery(groupStudentsQuery(id, labKey, lessonId)),
       ])
       if (data.pairs.length)
         applyLayout(
@@ -1322,7 +1348,7 @@ export function ModemLabSetupPage() {
                                   onChange={(event) => {
                                     // Читаем сразу: к обновлению состояния React вернёт старое значение.
                                     const place = Number(event.target.value)
-                                    setWiring((current) => moveToPlace(current, modem.id, place))
+                                    changeRole(group, modem.id, place)
                                   }}
                                   className="h-6 shrink-0 rounded-md border bg-background px-1 text-[11px] font-semibold"
                                 >

@@ -991,6 +991,8 @@ export interface paths {
         /**
          * List Group Students
          * @description Студенты группы; с `lab_key` — ещё и сдан ли каждым тест-допуск к занятию.
+         *
+         *     С `lesson_id` допуском считается и тест этого РМ, сданный на практическом занятии.
          */
         get: operations["list_group_students_api_labs_groups__group_id__students_get"];
         put?: never;
@@ -2817,8 +2819,9 @@ export interface components {
         };
         /**
          * PairAssignment
-         * @description Задание пары: значения из пула или введённые преподавателем. Сеть TX map и SVLAN RX станции
-         *     не задаются отдельно — это сеть и SVLAN корреспондента, поэтому задание всегда согласовано.
+         * @description Задание пары: значения частотного плана или введённые преподавателем. Сеть TX map и SVLAN RX
+         *     станции не задаются отдельно — это сеть и SVLAN корреспондента, поэтому задание всегда
+         *     согласовано.
          */
         PairAssignment: {
             station1: components["schemas"]["StationAssignment"];
@@ -3037,9 +3040,9 @@ export interface components {
         };
         /**
          * Rm3Assignment
-         * @description Задание группы: значения плана из пула или введённые преподавателем. Сети TX map и SVLAN RX
-         *     не задаются отдельно — они следуют из сетей и SVLAN других модемов, поэтому задание всегда
-         *     согласовано. Остальное (LO, SymRate, MODCOD, TDMA prot, уровни) у всех планов одно.
+         * @description Задание группы: значения частотного плана или введённые преподавателем. Сети TX map и
+         *     SVLAN RX не задаются отдельно — они следуют из сетей и SVLAN других модемов, поэтому задание
+         *     всегда согласовано. Остальное (LO, SymRate, MODCOD, TDMA prot, уровни) у всех планов одно.
          */
         Rm3Assignment: {
             forward: components["schemas"]["Rm3Carrier"];
@@ -6231,6 +6234,7 @@ export interface operations {
         parameters: {
             query?: {
                 lab_key?: string | null;
+                lesson_id?: number | null;
             };
             header?: never;
             path: {

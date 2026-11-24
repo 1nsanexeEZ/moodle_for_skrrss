@@ -195,18 +195,22 @@ export function swapRoles(wiring: Wiring, modemId: number): Wiring {
   }
 }
 
-/** Поставить модем на другое место в его группе: прежний модем этого места встаёт на его место. */
+/**
+ * Поставить модем на другое место в его группе: прежний модем этого места встаёт на его место.
+ * Студенты остаются на своих ролях и пересаживаются вместе с местом. Иначе студент станций, чей модем
+ * стал центром, вёл бы модемы обеих сторон и группу нельзя было бы запустить.
+ */
 export function moveToPlace(wiring: Wiring, modemId: number, place: number): Wiring {
+  const group = linkOf(wiring, modemId)
+  const from = group?.indexOf(modemId) ?? -1
+  if (!group || from < 0 || place < 0 || place >= group.length || place === from) return wiring
+  const other = group[place]
+  const swap = (modem: number) => (modem === modemId ? other : modem === other ? modemId : modem)
   return {
-    ...wiring,
-    links: wiring.links.map((group) => {
-      const from = group.indexOf(modemId)
-      if (from < 0 || place >= group.length) return group
-      const next = [...group]
-      next[from] = next[place]
-      next[place] = modemId
-      return next
-    }),
+    links: wiring.links.map((item) => (item === group ? item.map(swap) : item)),
+    assignments: Object.fromEntries(
+      Object.entries(wiring.assignments).map(([student, modems]) => [student, modems.map(swap)]),
+    ),
   }
 }
 
