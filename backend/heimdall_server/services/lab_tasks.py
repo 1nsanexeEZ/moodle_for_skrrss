@@ -762,8 +762,8 @@ def _rm3_tdma_steps(plan: rm3.Rm3Plan) -> list[str]:
             f"Frame length (slots): впишите {plan.tdma_frame_length}",
             f"Slot size: впишите {plan.tdma_slot_size}",
             f"Stations: впишите {plan.tdma_stations}",
-            "Do not check for stations: поставьте галку — станции войдут в сеть без списка "
-            "серийных номеров.",
+            "Do not check for stations: поставьте галку. Разрешённый список Network → Stations "
+            "заполните отдельно последним шагом задания центра.",
             APPLY,
         ),
         _step(
@@ -875,7 +875,12 @@ def _rm3_params(role: rm3.Rm3Role, values: rm3.RoleValues, plan: rm3.Rm3Plan) ->
     return params
 
 
-def _rm3_section(modem: TaskModem, role: rm3.Rm3Role, plan: rm3.Rm3Plan) -> LabTaskSection:
+def _rm3_section(
+    modem: TaskModem,
+    role: rm3.Rm3Role,
+    plan: rm3.Rm3Plan,
+    stations: Sequence[TaskModem],
+) -> LabTaskSection:
     values = rm3.role_values(role, plan)
     steps = [OPEN_STEP]
     if role is rm3.HUB:
@@ -903,8 +908,8 @@ def _rm3_section(modem: TaskModem, role: rm3.Rm3Role, plan: rm3.Rm3Plan) -> LabT
                 "Сначала центр",
                 "Станция зависит от центра: она войдёт в сеть, только когда центр запущен и "
                 "передаёт. Настраивать её можно уже сейчас, но связь появится позже.",
-                "Serial number и Return channel станции не нужны: на центре отмечено "
-                "«Do not check for stations».",
+                "Сообщите напарнику на центре последние 5 цифр SN своего модема: он внесёт "
+                "станцию в разрешённый список Network → Stations. Return channel здесь нет.",
             ),
             _rm3_site_step(plan),
             _basic_step(RM3_PROFILE, role.mode),
@@ -932,15 +937,40 @@ def _rm3_section(modem: TaskModem, role: rm3.Rm3Role, plan: rm3.Rm3Plan) -> LabT
             ),
         ]
     steps += [_rm3_routing_step(values, modem), _rm3_pc_step(role, values), RM3_SAVE_STEP]
+    params = _rm3_params(role, values, plan)
+    if role is rm3.HUB:
+        serials = [f"«{station.title}»: {_station_serial(station)}" for station in stations]
+        params += [
+            LabTaskParam(
+                name="Network → Stations: Size (stations)", value=str(rm3.STATION_TABLE_SIZE)
+            ),
+            LabTaskParam(
+                name="Разрешённые станции: последние 5 цифр SN, On", value="; ".join(serials)
+            ),
+        ]
+        steps.append(
+            _step(
+                "Network → Stations — внесите станции в разрешённый список",
+                f"В меню Network откройте Stations. В Table parameters задайте Size (stations) = "
+                f"{rm3.STATION_TABLE_SIZE} и нажмите Change.",
+                "По очереди выберите строки 1, 2 и 3. В Station edit укажите Number строки, "
+                "отметьте On, в SN внесите последние 5 цифр серийного номера станции. "
+                "После каждой станции нажимайте Apply.",
+                *serials,
+                "Проверьте, что все три SN видны в таблице и у них стоит «+» в колонке On. "
+                "Выполните Save config.",
+            )
+        )
     return LabTaskSection(
         title=f"Модем «{modem.title}» — {role.title}, режим {role.mode}",
-        params=_rm3_params(role, values, plan),
+        params=params,
         steps=steps,
     )
 
 
 def _rm3_task(position: int, modems: Sequence[TaskModem], plan: rm3.Rm3Plan) -> LabTaskOut:
     roles = rm3.roles_of([modem.role for modem in modems])
+    stations = [modem for modem, role in zip(modems, roles, strict=True) if role in rm3.STATIONS]
     return LabTaskOut(
         goal=(
             f"Группа {position}: связь «звезда». Центр передаёт станциям прямой канал TDM, станции "
@@ -951,7 +981,7 @@ def _rm3_task(position: int, modems: Sequence[TaskModem], plan: rm3.Rm3Plan) -> 
             + ". Сначала настраивается центр. Делайте шаги по порядку, после каждого — Apply."
         ),
         sections=[
-            _rm3_section(modem, role, plan)
+            _rm3_section(modem, role, plan, stations)
             for modem, role in zip(modems, roles, strict=True)
             if modem.is_yours
         ],

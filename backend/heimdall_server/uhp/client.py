@@ -28,6 +28,7 @@ from heimdall_server.uhp.pages import (
     CONFIG_PAGES,
     DEFAULT_TABS,
     HUB_STATION_MODES,
+    HUB_STATION_TABLE_PAGE,
     HUB_STATIONS_PAGE,
     LOG_PAGE,
     MODE_TABS,
@@ -189,6 +190,12 @@ class UhpClient:
         pages = {name: await self._get(http, path) for name, path in CONFIG_PAGES.items()}
         profiles = _parsed(CONFIG_PAGES["profiles"], parser.parse_profiles, pages["profiles"])
         number = active_profile_number(profiles)
+        profile = await self._profile(http, number) if number else None
+        station_table_html = (
+            await self._get_optional(http, HUB_STATION_TABLE_PAGE)
+            if profile is not None and profile.mode in HUB_STATION_MODES
+            else None
+        )
         return UhpConfig(
             site=_parsed(
                 CONFIG_PAGES["site"],
@@ -196,9 +203,14 @@ class UhpClient:
                 pages["site"],
             ),
             profiles=profiles,
-            active_profile=await self._profile(http, number) if number else None,
+            active_profile=profile,
             routes=_parsed(CONFIG_PAGES["routes"], parser.parse_routes, pages["routes"]),
             config_banks=_parsed(CONFIG_PAGES["banks"], parser.parse_config_banks, pages["banks"]),
+            station_table=(
+                _parsed(HUB_STATION_TABLE_PAGE, parser.parse_station_table, station_table_html)
+                if station_table_html is not None
+                else None
+            ),
         )
 
     async def read_status(self) -> UhpStatus:
