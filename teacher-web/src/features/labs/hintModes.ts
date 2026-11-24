@@ -2,7 +2,7 @@ import type { Schemas } from "@/lib/api/client"
 
 export type HintMode = NonNullable<Schemas["LabLaunchOut"]["hint_mode"]>
 
-/** Режимы подсказок на запуске РМ: что видит курсант в задании (сервер, services/hint_modes). */
+/** Режимы подсказок на запуске РМ: что видит обучающийся в задании (сервер, services/hint_modes). */
 export const HINT_MODES: { value: HintMode; label: string; description: string }[] = [
   {
     value: "training",
@@ -17,7 +17,7 @@ export const HINT_MODES: { value: HintMode; label: string; description: string }
   {
     value: "control",
     label: "Контроль",
-    description: "Только задание и значения. Процент и следующий этап курсант не видит.",
+    description: "Только задание и значения. Процент и следующий этап обучающийся не видит.",
   },
 ]
 

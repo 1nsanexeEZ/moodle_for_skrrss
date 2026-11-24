@@ -1,8 +1,8 @@
-"""Вкладка «Сеть курсантов»: приложение присылает адрес, маску и шлюз, кабинет показывает таблицу.
+"""Вкладка «Сеть обучающихся»: приложение присылает адрес, маску и шлюз, кабинет показывает таблицу.
 
-Приложение курсанта после входа раз в минуту отправляет адаптеры своего компьютера. На сервере
+Приложение обучающегося после входа раз в минуту отправляет адаптеры своего компьютера. На сервере
 хранится последний снимок каждого компьютера. Колонка «РМ» считается по идущим занятиям: место за
-модемом, занятое этим компьютером (РМ № 3), иначе пара или группа, где курсант участник.
+модемом, занятое этим компьютером (РМ № 3), иначе пара или группа, где обучающийся участник.
 """
 
 from dataclasses import dataclass
@@ -23,9 +23,9 @@ from heimdall_server.services.lab_catalog import LABS_BY_KEY
 from heimdall_server.services.lab_seats import device_from_headers
 
 student_router = APIRouter(prefix="/student/netinfo", tags=["Приложение студента: сеть"])
-router = APIRouter(prefix="/netinfo", tags=["Сеть курсантов"], dependencies=teacher_required)
+router = APIRouter(prefix="/netinfo", tags=["Сеть обучающихся"], dependencies=teacher_required)
 
-# Снимки старше этого во вкладке не показываются: компьютер выключен или курсант вышел.
+# Снимки старше этого во вкладке не показываются: компьютер выключен или обучающийся вышел.
 FRESH_FOR = timedelta(minutes=10)
 
 
@@ -37,9 +37,9 @@ async def report_netinfo(
     device_id: DeviceIdHeader = None,
     device_name: DeviceNameHeader = None,
 ) -> None:
-    """Адаптеры компьютера курсанта: снимок этого компьютера перезаписывается."""
+    """Адаптеры компьютера обучающегося: снимок этого компьютера перезаписывается."""
     device = device_from_headers(device_id, device_name)
-    # Без ID компьютера (старое приложение) строка одна на курсанта.
+    # Без ID компьютера (старое приложение) строка одна на обучающегося.
     key = device.id if device else f"student-{session.student_id}"
     values = {
         "device_name": device.name if device else None,
@@ -72,7 +72,7 @@ def _lab_name(lab_key: str) -> str:
 async def _workplaces(
     db: DbSession,
 ) -> tuple[dict[str, _Workplace], dict[int, _Workplace]]:
-    """Места на идущих занятиях: по ID компьютера (занятый модем) и по курсанту (пара, группа)."""
+    """Места на идущих занятиях: по ID компьютера (занятый модем) и по обучающемуся (пара)."""
     launches = await db.scalars(
         select(LabLaunch)
         .options(
@@ -104,7 +104,7 @@ async def _workplaces(
 
 @router.get("", response_model=NetInfoOut)
 async def list_netinfo(db: DbSession) -> NetInfoOut:
-    """Компьютеры курсантов, приславшие сеть за последние 10 минут, с местом на занятии."""
+    """Компьютеры обучающихся, приславшие сеть за последние 10 минут, с местом на занятии."""
     now = datetime.now(UTC)
     snapshots = list(
         await db.scalars(
@@ -131,7 +131,7 @@ async def list_netinfo(db: DbSession) -> NetInfoOut:
                 reported_at=snapshot.reported_at,
             )
         )
-    # Сначала курсанты на занятиях по порядку мест, затем остальные по группе и ФИО.
+    # Сначала обучающиеся на занятиях по порядку мест, затем остальные по группе и ФИО.
     rows.sort(
         key=lambda row: (
             row.workplace is None,

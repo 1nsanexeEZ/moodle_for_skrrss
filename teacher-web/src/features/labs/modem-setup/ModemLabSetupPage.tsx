@@ -528,7 +528,7 @@ function Rm3PlanPicker({
 export function ModemLabSetupPage() {
   const { labKey } = useParams()
   const navigate = useNavigate()
-  // Запуск РМ из практического занятия: группа и курсанты — из рассадки текущей смены на этом РМ.
+  // Запуск РМ из практического занятия: группа и обучающиеся — из рассадки текущей смены на этом РМ.
   const [searchParams] = useSearchParams()
   const lessonId = Number(searchParams.get("lesson")) || undefined
   const { data: lesson } = useLesson(lessonId)
@@ -556,7 +556,7 @@ export function ModemLabSetupPage() {
   const planned = lab?.integration_status === "planned"
   const { data: groups } = useGroups()
   const [groupId, setGroupId] = useState<number>()
-  const { data: students } = useLabGroupStudents(groupId, labKey)
+  const { data: students } = useLabGroupStudents(groupId, labKey, lessonId)
   const { data: modems, isPending: modemsPending } = useModems()
   const layout = useModemLayout(groupId, labKey)
   const startLab = useStartLab()
@@ -639,6 +639,32 @@ export function ModemLabSetupPage() {
     })
   }
 
+  /**
+   * Сменить роль модема в группе. План и правки группы хранятся по первым двум модемам: после смены
+   * ролей они другие, поэтому выбранный план и введённые значения переезжают на новый ключ.
+   */
+  function changeRole(group: number[], modemId: number, place: number) {
+    const from = group.indexOf(modemId)
+    if (from < 0 || place === from || place >= group.length) return
+    const next = [...group]
+    next[from] = group[place]
+    next[place] = modemId
+    const before = pairKey(group[0], group[1])
+    const after = pairKey(next[0], next[1])
+    if (before !== after) {
+      const rekey = <Value,>(state: Record<string, Value>) => {
+        if (!(before in state)) return state
+        const { [before]: moved, ...rest } = state
+        return { ...rest, [after]: moved }
+      }
+      setPlans(rekey)
+      setForms(rekey)
+      setRm2Forms(rekey)
+      setRm3Forms(rekey)
+    }
+    setWiring((current) => moveToPlace(current, modemId, place))
+  }
+
   /** Кнопки плана пары или группы: `values` — её значения, `clearForm` — забыть ручные правки. */
   function planActions(
     key: string,
@@ -715,7 +741,7 @@ export function ModemLabSetupPage() {
     try {
       const [data, roster] = await Promise.all([
         queryClient.fetchQuery(modemLayoutQuery(id, labKey)),
-        queryClient.fetchQuery(groupStudentsQuery(id, labKey)),
+        queryClient.fetchQuery(groupStudentsQuery(id, labKey, lessonId)),
       ])
       if (data.pairs.length)
         applyLayout(
@@ -728,8 +754,8 @@ export function ModemLabSetupPage() {
   }
 
   /**
-   * Практическое занятие: его группа, модемы своего рабочего места (по названию «РМ № N · …») и курсанты смены за
-   * ними по порядку. Пары без курсантов не остаются: их нельзя запустить.
+   * Практическое занятие: его группа, модемы своего рабочего места (по названию «РМ № N · …») и обучающиеся смены за
+   * ними по порядку. Пары без обучающихся не остаются: их нельзя запустить.
    */
   const lessonStarted = useRef(false)
   useEffect(() => {
@@ -1042,7 +1068,7 @@ export function ModemLabSetupPage() {
                 disabled={lessonId !== undefined}
                 title={
                   lessonId !== undefined
-                    ? "Группа и курсанты — из практического занятия"
+                    ? "Группа и обучающиеся — из практического занятия"
                     : undefined
                 }
                 onChange={(event) => void selectGroup(event.target.value)}
@@ -1127,14 +1153,14 @@ export function ModemLabSetupPage() {
               ) : isStar ? (
                 <p className="mt-1 text-xs text-muted-foreground">
                   Частоты, адреса и SVLAN заданы эталонным планом, среду связи выбирать не нужно.
-                  Один курсант ведёт центр, другой — все три станции: приложение само определит, за
-                  каким компьютером какая станция.
+                  Один обучающийся ведёт центр, другой — все три станции: приложение само определит,
+                  за каким компьютером какая станция.
                 </p>
               ) : isGroup ? (
                 <p className="mt-1 text-xs text-muted-foreground">
                   Частоты, адреса и SVLAN подставляются из плана, их можно поправить в группе
                   справа. Среду связи выбирать не нужно: сервер сверяет настройки модема с заданием
-                  для его роли. Один курсант ведёт центр и inroute, другой — обе станции.
+                  для его роли. Один обучающийся ведёт центр и inroute, другой — обе станции.
                 </p>
               ) : (
                 <p className="mt-1 text-xs text-muted-foreground">
@@ -1322,7 +1348,7 @@ export function ModemLabSetupPage() {
                                   onChange={(event) => {
                                     // Читаем сразу: к обновлению состояния React вернёт старое значение.
                                     const place = Number(event.target.value)
-                                    setWiring((current) => moveToPlace(current, modem.id, place))
+                                    changeRole(group, modem.id, place)
                                   }}
                                   className="h-6 shrink-0 rounded-md border bg-background px-1 text-[11px] font-semibold"
                                 >
@@ -1409,8 +1435,8 @@ export function ModemLabSetupPage() {
               <h2 className="text-sm font-semibold">Режим подсказок</h2>
               <p className="mt-1 text-xs text-muted-foreground">
                 {lesson
-                  ? `Практическое занятие, смена ${lesson.current_round}: курсанты этого РМ по рассадке.`
-                  : "Что курсант видит в задании. Режим можно сменить и во время работы."}
+                  ? `Практическое занятие, смена ${lesson.current_round}: обучающиеся этого РМ по рассадке.`
+                  : "Что обучающийся видит в задании. Режим можно сменить и во время работы."}
               </p>
               <div className="mt-3 space-y-2">
                 {HINT_MODES.map((item) => (

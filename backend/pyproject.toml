@@ -1,6 +1,6 @@
 [project]
 name = "heimdall-server"
-version = "1.0.6"
+version = "1.0.7"
 description = "Heimdall — сервер платформы тестирования (Пиминов М.А. 333gr, Паршиков Р.Е. 333gr)"
 readme = "README.md"
 authors = [

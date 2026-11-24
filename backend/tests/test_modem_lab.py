@@ -738,7 +738,7 @@ async def test_r448tn_frequency_plan_per_pair(
     values = {p["name"]: p["value"] for p in section["params"]}
     assert values["Частота передачи (TX)"] == "6 111 178 кГц"
     assert values["IP address модема"] == "192.168.9.1 /24"
-    assert values["ПК курсанта"] == "192.168.9.209 /24, шлюз 192.168.9.1"
+    assert values["ПК обучающегося"] == "192.168.9.209 /24, шлюз 192.168.9.1"
     routing = next(s for s in pairs[0]["progress"]["stages"] if s["key"] == "routing")
     titles = {item["key"]: item["title"] for item in routing["items"]}
     assert "192.168.9.1" in titles["ip_a"]

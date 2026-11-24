@@ -30,7 +30,7 @@ function useRmCatalog() {
   })
 }
 
-/** Тест-допуск РМ: перед РМ курсант пишет его. Опубликованный — первым. */
+/** Тест-допуск РМ: перед РМ обучающийся пишет его. Опубликованный — первым. */
 function admissionTest(lab: Lab) {
   return lab.admission_tests.find((test) => test.status === "published") ?? lab.admission_tests[0]
 }
@@ -65,7 +65,7 @@ export function LessonPlanPage() {
     Object.fromEntries(keys.map((key) => [key, currentSeating[key] ?? []]))
   const seatedCount = rms.reduce((sum, lab) => sum + (currentSeating[lab.key]?.length ?? 0), 0)
 
-  // С главной: «Практическое занятие с 332» — группа и её шесть курсантов сразу по РМ.
+  // С главной: «Практическое занятие с 332» — группа и её шесть обучающихся сразу по РМ.
   const [searchParams] = useSearchParams()
   const quick = QUICK_LESSONS[searchParams.get("quick") ?? ""]
   const quickGroup = quick && groups?.find((group) => group.name === quick.group)
@@ -123,7 +123,7 @@ export function LessonPlanPage() {
       <PageHeader
         back={{ to: "/plans", label: "К практическим занятиям" }}
         title="Новое практическое занятие"
-        description="Курсанты рассаживаются по РМ. Перед РМ — тест-допуск к нему, затем работа на РМ и оценка. Потом меняются: с РМ № 1 на № 2, с № 2 на № 3, с № 3 на № 1."
+        description="Обучающиеся рассаживаются по РМ. Перед РМ — тест-допуск к нему, затем работа на РМ и оценка. Потом меняются: с РМ № 1 на № 2, с № 2 на № 3, с № 3 на № 1."
       />
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
@@ -153,12 +153,12 @@ export function LessonPlanPage() {
             <h2 className="text-sm font-semibold">Рассадка первой смены</h2>
             {groupId === undefined ? (
               <p className="mt-2 text-sm text-muted-foreground">
-                Выберите группу — здесь появятся её курсанты.
+                Выберите группу — здесь появятся её обучающиеся.
               </p>
             ) : !students ? (
               <InlineLoader />
             ) : !students.length ? (
-              <p className="mt-2 text-sm text-muted-foreground">В группе нет курсантов.</p>
+              <p className="mt-2 text-sm text-muted-foreground">В группе нет обучающихся.</p>
             ) : (
               <div className="mt-2">
                 <SeatingEditor
@@ -176,8 +176,8 @@ export function LessonPlanPage() {
           <section className="rounded-2xl bg-card p-4 shadow-card">
             <h2 className="text-sm font-semibold">РМ и допуски к ним</h2>
             <p className="mt-1 text-xs text-muted-foreground">
-              Порядок РМ — порядок смены мест. Перед каждым РМ курсант пишет его тест-допуск, другие
-              РМ свой тест не видят.
+              Порядок РМ — порядок смены мест. Перед каждым РМ обучающийся пишет его тест-допуск,
+              другие РМ свой тест не видят.
             </p>
             <ul className="mt-3 space-y-3">
               {rmLabs.map((lab) => {

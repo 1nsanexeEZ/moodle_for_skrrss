@@ -4,8 +4,8 @@ import os
 from typing import Final
 
 APP_NAME: Final = "Heimdall"
-APP_VERSION: Final = "1.0.6"
-RELEASE_DATE: Final = "19.11.2026"
+APP_VERSION: Final = "1.0.7"
+RELEASE_DATE: Final = "24.11.2026"
 AUTHORS: Final = ("Пиминов М.А. 333gr", "Паршиков Р.Е. 333gr", "Остриков В.А. 333gr")
 
 DEFAULT_SERVER_PORT: Final = 80  # сервер в Docker; лаунчер на 8000 находит автопоиск
@@ -21,7 +21,7 @@ DISCOVERY_PORT: Final = 41333
 DISCOVERY_REQUEST: Final = b"HEIMDALL_DISCOVER"
 DISCOVERY_TIMEOUT_MS: Final = 1500
 # Подсети, где ищем сервер адрес за адресом: сеть аудитории 10.10.10.0/24 — в ней сервер, модемы и
-# компьютеры курсантов. Запрос уходит и на широковещательный адрес подсети, и на каждый адрес по
+# компьютеры обучающихся. Запрос уходит и на широковещательный адрес подсети, и на каждый адрес по
 # отдельности: широковещание может уйти не в тот сетевой адаптер или не дойти до сервера в Docker, а
 # прямой запрос дойдёт.
 DISCOVERY_SUBNETS: Final = ("10.10.10.0/24",)

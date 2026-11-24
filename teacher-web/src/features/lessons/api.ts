@@ -12,7 +12,7 @@ export type LessonUpdate = Schemas["LessonUpdate"]
 export type LessonRound = Schemas["LessonRoundOut"]
 export type LessonRoundRm = Schemas["LessonRoundRmOut"]
 export type LessonSeat = Schemas["LessonSeatOut"]
-/** Рассадка смены: lab_key → курсанты по порядку. */
+/** Рассадка смены: lab_key → обучающиеся по порядку. */
 export type Seating = Record<string, number[]>
 
 export const lessonKeys = {
@@ -114,7 +114,7 @@ export function useDeleteLesson() {
   })
 }
 
-/** Оценка за РМ одному курсанту прямо из практического занятия: та же ручка, что и на странице запуска. */
+/** Оценка за РМ одному обучающемуся прямо из практического занятия: та же ручка, что и на странице запуска. */
 export function useGradeLessonRm(lessonId: number) {
   const queryClient = useQueryClient()
   return useMutation({
@@ -141,7 +141,7 @@ export function useGradeLessonRm(lessonId: number) {
   })
 }
 
-/** Сколько курсантов на РМ практического занятия, по порядку: 6 на 3 РМ — по двое, лишние — на первые РМ. */
+/** Сколько обучающихся на РМ практического занятия, по порядку: 6 на 3 РМ — по двое, лишние — на первые РМ. */
 export function evenSeating(labKeys: string[], studentIds: number[]): Seating {
   const seating: Seating = {}
   const perRm = Math.floor(studentIds.length / labKeys.length)

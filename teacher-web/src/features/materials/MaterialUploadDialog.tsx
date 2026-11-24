@@ -105,8 +105,8 @@ function MaterialUploadForm({
       <DialogHeader>
         <DialogTitle>Новая методичка</DialogTitle>
         <DialogDescription>
-          Файл появится у курсантов в приложении в разделе дисциплины{" "}
-          {DISCIPLINES[discipline].title}. Если выбрать рабочее место, курсант увидит методичку
+          Файл появится у обучающихся в приложении в разделе дисциплины{" "}
+          {DISCIPLINES[discipline].title}. Если выбрать рабочее место, обучающийся увидит методичку
           прямо в задании этого РМ.
         </DialogDescription>
       </DialogHeader>
@@ -151,7 +151,7 @@ function MaterialUploadForm({
         <FormField
           label="Рабочее место"
           htmlFor="material-lab"
-          hint="Методичка по РМ откроется у курсанта кнопкой в задании"
+          hint="Методичка по РМ откроется у обучающегося кнопкой в задании"
         >
           <LabSelect id="material-lab" value={labKey} onChange={setLabKey} className="w-full" />
         </FormField>

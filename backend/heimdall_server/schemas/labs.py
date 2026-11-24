@@ -51,7 +51,7 @@ CommandAction = Literal["collect_observation", "operate_station", "configure_mod
 # students — пары студентов с клиентом в приложении; modems — студенты работают на модемах из
 # справочника, сервер сам опрашивает модемы и считает процент выполнения.
 LabSetup = Literal["students", "modems"]
-# Сколько подсказок видит курсант на запуске РМ (services/hint_modes).
+# Сколько подсказок видит обучающийся на запуске РМ (services/hint_modes).
 HintMode = Literal["training", "basic", "control"]
 RadioMode = Literal["AM", "FM", "USB", "LSB", "CW"]
 FrequencyKhz = Annotated[int, Field(ge=1, le=300_000)]
@@ -217,7 +217,7 @@ class LabLaunchCreate(BaseModel):
     # Преподаватель осознанно допускает к занятию студентов без сданного теста-допуска.
     allow_without_admission: bool = False
     hint_mode: HintMode = "training"
-    # Запуск РМ в составе ПРЗ: курсанты — из рассадки текущей смены на этом РМ.
+    # Запуск РМ в составе ПРЗ: обучающиеся — из рассадки текущей смены на этом РМ.
     lesson_id: int | None = None
 
     @model_validator(mode="after")
@@ -389,7 +389,7 @@ class LabCommandModemOut(BaseModel):
 
 
 class LabSeatOut(BaseModel):
-    """Место курсанта, которое можно занять с этого компьютера (РМ № 3)."""
+    """Место обучающегося, которое можно занять с этого компьютера (РМ № 3)."""
 
     position: int  # место модема в группе: его значение отправляется в /student/labs/seat
     pc_number: int  # номер ПК, он же номер станции
@@ -401,7 +401,7 @@ class LabSeatOut(BaseModel):
 
 
 class LabComputerOut(BaseModel):
-    """Что делать именно на этом компьютере (РМ № 3, курсант со станциями)."""
+    """Что делать именно на этом компьютере (РМ № 3, обучающийся со станциями)."""
 
     # Нет номера и модема — компьютеров больше, чем станций; тогда есть message.
     pc_number: int | None
@@ -456,7 +456,7 @@ class LabCommandOut(BaseModel):
     # Процент самого студента — по проверкам его модемов.
     my_progress_percent: int = 0
     stage_title: str | None = None
-    # РМ № 3, курсант со станциями и известный компьютер; иначе None, и всё как раньше.
+    # РМ № 3, обучающийся со станциями и известный компьютер; иначе None, и всё как раньше.
     computer: LabComputerOut | None = None
     # Режим подсказок: в контроле процента и этапа нет, в задании только цель и значения.
     hint_mode: HintMode = "training"

@@ -20,7 +20,7 @@ function rmOf(seating: Seating, studentId: number): string | undefined {
   return Object.entries(seating).find(([, ids]) => ids.includes(studentId))?.[0]
 }
 
-/** Пересадить курсанта: убрать со старого РМ и поставить в конец нового (или никуда). */
+/** Пересадить обучающегося: убрать со старого РМ и поставить в конец нового (или никуда). */
 function moveStudent(seating: Seating, studentId: number, target: string | undefined): Seating {
   const next: Seating = {}
   for (const [key, ids] of Object.entries(seating)) next[key] = ids.filter((id) => id !== studentId)
@@ -29,8 +29,8 @@ function moveStudent(seating: Seating, studentId: number, target: string | undef
 }
 
 /**
- * Рассадка курсантов по РМ: у каждого курсанта ряд кнопок «—», «РМ № 1», «РМ № 2»… Кто не пришёл —
- * «—». Сверху — сколько курсантов на каждом РМ.
+ * Рассадка обучающихся по РМ: у каждого обучающегося ряд кнопок «—», «РМ № 1», «РМ № 2»… Кто не пришёл —
+ * «—». Сверху — сколько обучающихся на каждом РМ.
  */
 export function SeatingEditor({ rms, students, seating, onChange }: SeatingEditorProps) {
   const seatedCount = Object.values(seating).reduce((sum, ids) => sum + ids.length, 0)
@@ -47,7 +47,7 @@ export function SeatingEditor({ rms, students, seating, onChange }: SeatingEdito
                 count ? "bg-primary/10 text-primary ring-primary/20" : "text-muted-foreground",
               )}
             >
-              {rm.short}: {pluralize(count, ["курсант", "курсанта", "курсантов"])}
+              {rm.short}: {pluralize(count, ["обучающийся", "обучающегося", "обучающихся"])}
             </span>
           )
         })}
@@ -116,7 +116,7 @@ export function SeatingEditor({ rms, students, seating, onChange }: SeatingEdito
       </ul>
       <p className="text-xs text-muted-foreground">
         «Рассадить поровну» делит по РМ тех, кто уже рассажен (или всю группу, если пока никого).
-        Обычно на РМ по два курсанта.
+        Обычно на РМ по два обучающегося.
       </p>
     </div>
   )

@@ -18,8 +18,8 @@ export const labKeys = {
   launches: ["labs", "launches", "list"] as const,
   launchList: (discipline: DisciplineKey) => ["labs", "launches", "list", discipline] as const,
   monitor: (id: number) => ["labs", "launches", "detail", id] as const,
-  students: (groupId: number | undefined, labKey?: string) =>
-    ["labs", "groups", groupId, "students", labKey ?? null] as const,
+  students: (groupId: number | undefined, labKey?: string, lessonId?: number) =>
+    ["labs", "groups", groupId, "students", labKey ?? null, lessonId ?? null] as const,
   modemLayout: (groupId: number | undefined, labKey?: string) =>
     ["labs", "modem-layout", groupId, labKey ?? null] as const,
   modemGroups: (labKey: string) => ["labs", "modem-groups", labKey] as const,
@@ -33,23 +33,35 @@ export function useLabCatalog() {
   })
 }
 
-/** Студенты группы; с labKey — ещё и сдан ли каждым тест-допуск к занятию (admitted). */
-export function groupStudentsQuery(groupId: number, labKey?: string) {
+/**
+ * Студенты группы; с labKey — ещё и сдан ли каждым тест-допуск к занятию (admitted). С lessonId
+ * допуском считается и тест этого РМ, сданный на практическом занятии.
+ */
+export function groupStudentsQuery(groupId: number, labKey?: string, lessonId?: number) {
   return {
-    queryKey: labKeys.students(groupId, labKey),
+    queryKey: labKeys.students(groupId, labKey, lessonId),
     queryFn: () =>
       unwrap(
         api.GET("/api/labs/groups/{group_id}/students", {
-          params: { path: { group_id: groupId }, query: { lab_key: labKey } },
+          params: {
+            path: { group_id: groupId },
+            query: { lab_key: labKey, lesson_id: lessonId },
+          },
         }),
       ),
   }
 }
 
-export function useLabGroupStudents(groupId: number | undefined, labKey?: string) {
+export function useLabGroupStudents(
+  groupId: number | undefined,
+  labKey?: string,
+  lessonId?: number,
+) {
   return useQuery({
-    ...groupStudentsQuery(groupId ?? 0, labKey),
+    ...groupStudentsQuery(groupId ?? 0, labKey, lessonId),
     enabled: groupId !== undefined,
+    // Допуск дописывают, пока открыт запуск РМ: без опроса плашка «не сдан» оставалась до перезахода.
+    refetchInterval: labKey ? 5000 : false,
   })
 }
 
@@ -208,7 +220,7 @@ export function useLabBoard() {
   })
 }
 
-/** Сменить режим подсказок идущего запуска: курсант увидит его при следующем опросе задания. */
+/** Сменить режим подсказок идущего запуска: обучающийся увидит его при следующем опросе задания. */
 export function useChangeHintMode(launchId: number) {
   const queryClient = useQueryClient()
   return useMutation({

@@ -449,7 +449,7 @@ async def test_missing_management_address_blocks_completion(group: dict[str, Mod
     assert progress.stage == "address"
 
 
-# --- задание курсанта ----------------------------------------------------------------------------
+# --- задание обучающегося -------------------------------------------------------------------------
 
 
 def _task_modems(yours: str) -> list[TaskModem]:
@@ -540,7 +540,7 @@ def _body(
     students: list[dict],
     **pair: object,
 ) -> dict:
-    # Один курсант ведёт центр и inroute, другой — обе станции.
+    # Один обучающийся ведёт центр и inroute, другой — обе станции.
     student_ids = [students[0]["id"], students[0]["id"], students[1]["id"], students[1]["id"]]
     return {
         "lab_key": "rm2",
@@ -628,7 +628,7 @@ async def test_group_of_four_launches_and_shows_on_the_monitor(
     assert pair["progress"] is not None
     assert pair["completed_at"] is None
 
-    # С какого компьютера бы курсант ни зашёл, задание определяет его вход, а не адрес ПК.
+    # С какого компьютера бы обучающийся ни зашёл, задание определяет его вход, а не адрес ПК.
     headers = await _student_headers(client, students[0])
     command = (await client.get("/api/student/labs/command", headers=headers)).json()
     assert [modem["role"] for modem in command["modems"]] == ROLE_KEYS
@@ -644,10 +644,10 @@ async def test_group_of_four_launches_and_shows_on_the_monitor(
         "Модем «Стол 3» — DAMA Station № 1, режим DAMA station",
         "Модем «Стол 4» — DAMA Station № 2, режим DAMA station",
     ]
-    # Процент курсанта — по его двум модемам.
+    # Процент обучающегося — по его двум модемам.
     pair = (await teacher_client.get(f"/api/labs/launches/{launch['id']}")).json()["pairs"][0]
     assert len({member["student_id"] for member in pair["members"]}) == 2
-    # «Что не доделал»: непройденные проверки модемов каждого курсанта, у каждого свои.
+    # «Что не доделал»: непройденные проверки модемов каждого обучающегося, у каждого свои.
     todo = {member["student_id"]: member["todo"] for member in pair["members"]}
     assert all(todo.values())
     assert todo[students[0]["id"]] != todo[students[1]["id"]]
@@ -731,7 +731,7 @@ async def test_teacher_sets_plan_and_values_of_a_group(
     routing = next(s for s in pair["progress"]["stages"] if s["key"] == "routing")
     assert any("192.168.40.1" in item["title"] for item in routing["items"])
 
-    # Значения сохраняются и видны курсанту, «как в прошлый раз» их помнит.
+    # Значения сохраняются и видны обучающемуся, «как в прошлый раз» их помнит.
     fetched = await teacher_client.get(f"/api/labs/launches/{launch_id}")
     assert fetched.json()["pairs"][0]["rm2_assignment"] == edited
     layout = (
@@ -753,14 +753,14 @@ async def test_each_student_leads_two_modems(app: FastAPI, teacher_client: Async
     modem_ids = await _register(teacher_client, air)
     body = _body(group_id, modem_ids, students)
     slots = body["modem_pairs"][0]["modems"]
-    # За центром и inroute разные курсанты — так нельзя.
+    # За центром и inroute разные обучающиеся — так нельзя.
     split = [{**slots[0], "student_id": students[2]["id"]}, *slots[1:]]
     response = await teacher_client.post(
         "/api/labs/launches", json={**body, "modem_pairs": [{"modems": split}]}
     )
     assert response.status_code == 400
     assert "два модема" in response.json()["detail"]
-    # Четыре разных курсанта — тоже.
+    # Четыре разных обучающегося — тоже.
     four = [{**slot, "student_id": students[i]["id"]} for i, slot in enumerate(slots)]
     response = await teacher_client.post(
         "/api/labs/launches", json={**body, "modem_pairs": [{"modems": four}]}

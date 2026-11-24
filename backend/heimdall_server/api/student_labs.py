@@ -120,7 +120,8 @@ async def _modem_task(
 ) -> LabCommandOut:
     """Задание в лабораторной с модемами: модемы пары, что настроить на своём и процент пары.
 
-    На РМ № 3 с известным компьютером курсант со станциями видит задание только этого компьютера.
+    На РМ № 3 с известным компьютером обучающийся со станциями видит задание только этого
+    компьютера.
     """
     pair, student_id = participant.pair, participant.student_id
     slots = await _slots(db, pair.id)
@@ -300,7 +301,7 @@ async def choose_computer_seat(
     device_id: DeviceIdHeader = None,
     device_name: DeviceNameHeader = None,
 ) -> LabCommandOut:
-    """Этот компьютер берётся за другую станцию курсанта. Занята — компьютеры меняются местами."""
+    """Компьютер берётся за другую станцию обучающегося. Занята — компьютеры меняются местами."""
     device = device_from_headers(device_id, device_name)
     if device is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Приложение не определило компьютер")

@@ -13,7 +13,7 @@ from PySide6.QtSvg import QSvgRenderer
 ROOT = Path(__file__).resolve().parent
 SVG_PATH = ROOT / "assets" / "heimdall.svg"
 ICON_PATH = ROOT / "assets" / "heimdall.ico"
-# Эмулятор Р-161А-2М для СКРС: один HTML, открывается в браузере курсанта.
+# Эмулятор Р-161А-2М для СКРС: один HTML, открывается в браузере обучающегося.
 EMULATOR_PATH = ROOT / "assets" / "r161" / "r161_emulator.html"
 
 

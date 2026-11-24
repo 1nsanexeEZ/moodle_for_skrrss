@@ -368,7 +368,12 @@ async def continue_attempt(attempt_id: int, db: DbSession) -> None:
     attempt = await _load_attempt(db, attempt_id)
     if attempt.status != "locked":
         raise HTTPException(status.HTTP_409_CONFLICT, "Попытку уже нельзя продолжить")
-    attempt.status = "timed_out" if is_expired(attempt) else "in_progress"
+    if is_expired(attempt):
+        # Время вышло, пока решали: попытка сдаётся с тем, что успели, и получает оценку.
+        test = await get_or_404(db, Test, attempt.session.test_id, TEST_NOT_FOUND)
+        await finalize_attempt(db, attempt, test, status="timed_out")
+    else:
+        attempt.status = "in_progress"
     await db.commit()
 
 

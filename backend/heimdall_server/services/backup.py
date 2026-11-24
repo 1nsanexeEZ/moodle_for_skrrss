@@ -24,7 +24,7 @@ from heimdall_server.models.teacher import DEMO_LOGIN
 
 FORMAT = "heimdall-backup"
 FORMAT_VERSION = 1
-# Сессии входа — токены конкретных браузеров и приложений, сеть курсантов — снимки, которые
+# Сессии входа — токены конкретных браузеров и приложений, сеть обучающихся — снимки, которые
 # приложения присылают раз в минуту: переносить их незачем.
 SKIPPED_TABLES = frozenset({"teacher_sessions", "student_app_sessions", "student_netinfo"})
 

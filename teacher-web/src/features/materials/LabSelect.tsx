@@ -10,7 +10,7 @@ import { useLabCatalog } from "@/features/labs/api"
 /** Значение «без рабочего места»: пустую строку Radix Select в значениях не принимает. */
 export const NO_LAB = "none"
 
-/** Рабочее место методички: курсант увидит файл в задании этого РМ. */
+/** Рабочее место методички: обучающийся увидит файл в задании этого РМ. */
 export function LabSelect({
   id,
   value,

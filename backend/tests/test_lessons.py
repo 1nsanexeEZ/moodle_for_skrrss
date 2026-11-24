@@ -164,7 +164,7 @@ async def test_lesson_flow(
     )
     assert response.status_code == 409
 
-    # Запуск РМ № 1 из ПРЗ: только курсанты этого РМ в этой смене.
+    # Запуск РМ № 1 из ПРЗ: только обучающиеся этого РМ в этой смене.
     modem_ids = await register_modems(teacher_client, air)
 
     def launch(student_ids: list[int], hint_mode: str = "control") -> dict:
@@ -226,7 +226,7 @@ async def test_lesson_flow(
     assert rm1["students"][0]["lab_grade"] == 5
     assert rm1["students"][0]["suggested_grade"] is not None
 
-    # Следующая смена: тесты и РМ закрываются, курсанты переходят на следующее РМ.
+    # Следующая смена: тесты и РМ закрываются, обучающиеся переходят на следующее РМ.
     response = await teacher_client.post(f"/api/lessons/{lesson['id']}/rotate")
     assert response.status_code == 200, response.text
     lesson = response.json()
@@ -265,7 +265,7 @@ async def test_lesson_flow(
 
 
 async def test_lesson_tests_default_to_rm_admission(app: FastAPI, teacher_client: AsyncClient):
-    """Перед РМ курсант пишет его тест-допуск: без test_ids занятие берёт допуски РМ."""
+    """Перед РМ обучающийся пишет его тест-допуск: без test_ids занятие берёт допуски РМ."""
     from heimdall_server.models import Test
 
     group_id, students = await _make_group(app, 6)
@@ -291,7 +291,7 @@ async def test_lesson_tests_default_to_rm_admission(app: FastAPI, teacher_client
 
 
 async def test_group_332_roster_includes_quick_lesson_cadets(app: FastAPI, database_url: str):
-    """Группа 332 — полный список (0033, 0034), шесть курсантов быстрого занятия в нём."""
+    """Группа 332 — полный список (0033, 0034), шесть обучающихся быстрого занятия в нём."""
     from sqlalchemy import select
 
     from heimdall_server.models import Group, Student

@@ -28,7 +28,7 @@ if errorlevel 1 (
 
 echo.
 echo Кабинет преподавателя: http://localhost
-echo Адреса для курсантов (порт 80):
+echo Адреса для обучающихся (порт 80):
 powershell -NoProfile -Command "Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notmatch '^(127\.|169\.254\.|172\.(1[6-9]|2[0-9]|3[01])\.)' } | ForEach-Object { '   ' + $_.IPAddress }"
 start "" http://localhost
 echo.

@@ -59,7 +59,7 @@ async def test_demo_data_migration_seeds_once_and_rolls_back(
     await _migrate(database_url, "upgrade", "head")
     # Один преподаватель — администратор 2026 (0018, 0020; демо-аккаунт удалён); группы 332 и
     # 333 (0018) вместо демо; демо-тест (0007), допуски к РМ № 1 (0017), № 2 (0019) и № 3 (0026)
-    # и три теста «проверка знаний» по РМ № 1–3 (0030); курсанты группы 332 (0033, 0034).
+    # и три теста «проверка знаний» по РМ № 1–3 (0030); обучающиеся группы 332 (0033, 0034).
     assert await _counts(app) == (1, 2, 18 + 19, 7)
     async with app.state.sessionmaker() as db:
         # Демо-тест не модемный, значит относится к СКРС (бэкфилл миграции 0008).
@@ -98,13 +98,13 @@ async def test_demo_data_migration_seeds_once_and_rolls_back(
 async def test_real_groups_migration_keeps_added_students(app: FastAPI, database_url: str) -> None:
     await _migrate(database_url, "downgrade", "0006")
     await _migrate(database_url, "upgrade", "0017")
-    # Курсанты, добавленные вручную, не теряются: демо-группа 334 с ними остаётся как есть.
+    # Обучающиеся, добавленные вручную, не теряются: демо-группа 334 с ними остаётся как есть.
     async with app.state.sessionmaker() as db:
         demo_334 = await db.scalar(select(Group).where(Group.name == "334"))
         group_333 = await db.scalar(select(Group).where(Group.name == "333"))
         assert demo_334 is not None and group_333 is not None
-        db.add(Student(group_id=demo_334.id, last_name="Новый", first_name="Курсант", code="1111"))
-        db.add(Student(group_id=group_333.id, last_name="Свой", first_name="Курсант", code="1112"))
+        db.add(Student(group_id=demo_334.id, last_name="Новый", first_name="Иван", code="1111"))
+        db.add(Student(group_id=group_333.id, last_name="Свой", first_name="Иван", code="1112"))
         await db.commit()
     await _migrate(database_url, "upgrade", "head")
     async with app.state.sessionmaker() as db:

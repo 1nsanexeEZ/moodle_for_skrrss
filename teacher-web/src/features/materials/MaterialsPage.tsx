@@ -45,7 +45,7 @@ export function MaterialsPage() {
         description={
           materials?.length
             ? pluralize(materials.length, ["методичка", "методички", "методичек"])
-            : "Учебные файлы, которые курсанты открывают в приложении"
+            : "Учебные файлы, которые обучающиеся открывают в приложении"
         }
         actions={materials?.length ? addButton : undefined}
       />
@@ -58,7 +58,7 @@ export function MaterialsPage() {
         <EmptyState
           icon={BookText}
           title="Методичек пока нет"
-          description="Загрузите PDF, Word, PowerPoint, Excel или текстовый файл — курсанты увидят его в приложении в этой дисциплине."
+          description="Загрузите PDF, Word, PowerPoint, Excel или текстовый файл — обучающиеся увидят его в приложении в этой дисциплине."
           actions={addButton}
         />
       ) : (
@@ -78,7 +78,7 @@ export function MaterialsPage() {
         open={!!deleting}
         onOpenChange={(open) => !open && setDeleting(undefined)}
         title={`Удалить «${deleting?.title ?? ""}»?`}
-        description="Файл исчезнет из кабинета и у курсантов в приложении. Это действие нельзя отменить."
+        description="Файл исчезнет из кабинета и у обучающихся в приложении. Это действие нельзя отменить."
         confirmLabel="Удалить"
         destructive
         pending={remove.isPending}

@@ -1,9 +1,11 @@
 """Тесты, запуски для группы, прохождение студентом и серверная проверка."""
 
+from datetime import UTC, datetime, timedelta
+
 from httpx import AsyncClient
 from sqlalchemy import select
 
-from heimdall_server.models import Grade, Group, IntegrityEvent, Student
+from heimdall_server.models import Attempt, Grade, Group, IntegrityEvent, Student
 
 
 async def _make_student(app, group_name: str = "333", code: str = "ABCD") -> dict:
@@ -276,11 +278,48 @@ async def test_continue_after_lock_resumes(teacher_client: AsyncClient, app) -> 
     state = await teacher_client.get(f"/api/student/attempts/{attempt_id}", headers=headers)
     assert state.json()["status"] == "in_progress"
 
-    # «Продолжить» снимает блокировку, но студент остаётся среди спалившихся.
+    # «Продолжить» снимает блокировку, но студент остаётся среди пытавшихся списать.
     resumed = await brief()
     assert resumed["status"] == "in_progress"
     assert resumed["violations"] == 2
     assert resumed["first_violation_at"] == caught["first_violation_at"]
+
+
+async def test_continue_after_deadline_gives_a_grade(teacher_client: AsyncClient, app) -> None:
+    """Время вышло, пока разбирали нарушение: «Продолжить» сдаёт попытку с оценкой."""
+    info = await _make_student(app)
+    test = await _create_published_test(teacher_client)
+    launch = await teacher_client.post(
+        "/api/tests/sessions", json={"test_id": test["id"], "group_id": info["group_id"]}
+    )
+    login = await teacher_client.post(
+        "/api/student/session",
+        json={
+            "group_name": info["group"],
+            "full_name": "Иванов Иван Иванович",
+            "code": info["code"],
+        },
+    )
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    start = await teacher_client.post(
+        f"/api/student/sessions/{launch.json()['id']}/attempt", headers=headers
+    )
+    attempt_id = start.json()["attempt_id"]
+    await teacher_client.post(
+        f"/api/student/attempts/{attempt_id}/events", json={"type": "minimized"}, headers=headers
+    )
+    async with app.state.sessionmaker() as db:
+        attempt = await db.get(Attempt, attempt_id)
+        assert attempt is not None
+        attempt.deadline_at = datetime.now(UTC) - timedelta(seconds=1)
+        await db.commit()
+
+    cont = await teacher_client.post(f"/api/tests/attempts/{attempt_id}/continue")
+    assert cont.status_code == 204
+    async with app.state.sessionmaker() as db:
+        attempt = await db.get(Attempt, attempt_id)
+        assert attempt is not None
+        assert attempt.status == "timed_out" and attempt.grade == 2
 
 
 async def test_cannot_launch_unpublished_test(teacher_client: AsyncClient, app) -> None:

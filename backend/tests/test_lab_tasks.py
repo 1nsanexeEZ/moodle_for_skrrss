@@ -99,7 +99,7 @@ def test_r448tn_station_gets_its_own_frequencies_and_addresses():
     assert values["IP address модема"] == "192.168.34.1 /24"
     assert values["TX map"] == "192.168.29.0 /24 → SVLAN 34"
     assert values["SVLAN RX"] == "29"
-    assert values["ПК курсанта"] == "192.168.34.234 /24, шлюз 192.168.34.1"
+    assert values["ПК обучающегося"] == "192.168.34.234 /24, шлюз 192.168.34.1"
     assert values["MODCOD передачи"] == "SF QPSK 5/6"
     steps = "\n".join(section.steps)
     assert "Frequency (kHz): впишите 3788238" in steps
@@ -123,6 +123,6 @@ def test_r448tn_station1_and_alone_without_roles():
     assert values["IP address модема"] == "192.168.29.1 /24"
     assert values["TX map"] == "192.168.34.0 /24 → SVLAN 29"
     assert values["SVLAN RX"] == "34"
-    assert values["ПК курсанта"] == "192.168.29.229 /24, шлюз 192.168.29.1"
+    assert values["ПК обучающегося"] == "192.168.29.229 /24, шлюз 192.168.29.1"
     assert any("ping 192.168.34.234" in step for step in first.steps)
     assert params(second)["IP address модема"] == "192.168.34.1 /24"

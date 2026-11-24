@@ -206,7 +206,7 @@ export interface paths {
         put?: never;
         /**
          * Choose Computer Seat
-         * @description Этот компьютер берётся за другую станцию курсанта. Занята — компьютеры меняются местами.
+         * @description Компьютер берётся за другую станцию обучающегося. Занята — компьютеры меняются местами.
          */
         post: operations["choose_computer_seat_api_student_labs_seat_post"];
         delete?: never;
@@ -277,7 +277,7 @@ export interface paths {
         put?: never;
         /**
          * Report Netinfo
-         * @description Адаптеры компьютера курсанта: снимок этого компьютера перезаписывается.
+         * @description Адаптеры компьютера обучающегося: снимок этого компьютера перезаписывается.
          */
         post: operations["report_netinfo_api_student_netinfo_post"];
         delete?: never;
@@ -912,7 +912,7 @@ export interface paths {
         };
         /**
          * List Netinfo
-         * @description Компьютеры курсантов, приславшие сеть за последние 10 минут, с местом на занятии.
+         * @description Компьютеры обучающихся, приславшие сеть за последние 10 минут, с местом на занятии.
          */
         get: operations["list_netinfo_api_netinfo_get"];
         put?: never;
@@ -991,6 +991,8 @@ export interface paths {
         /**
          * List Group Students
          * @description Студенты группы; с `lab_key` — ещё и сдан ли каждым тест-допуск к занятию.
+         *
+         *     С `lesson_id` допуском считается и тест этого РМ, сданный на практическом занятии.
          */
         get: operations["list_group_students_api_labs_groups__group_id__students_get"];
         put?: never;
@@ -1109,7 +1111,7 @@ export interface paths {
         put?: never;
         /**
          * Change Hint Mode
-         * @description Сменить режим подсказок на ходу: курсант увидит его при следующем опросе задания.
+         * @description Сменить режим подсказок на ходу: обучающийся увидит его при следующем опросе задания.
          */
         post: operations["change_hint_mode_api_labs_launches__launch_id__mode_post"];
         delete?: never;
@@ -1211,7 +1213,7 @@ export interface paths {
         put?: never;
         /**
          * Start Tests
-         * @description Тестирование по РМ: каждому курсанту — тест его РМ в текущей смене.
+         * @description Тестирование по РМ: каждому обучающемуся — тест его РМ в текущей смене.
          *
          *     РМ, где тест этой смены уже запущен, пропускаются: повторное нажатие ничего не дублирует.
          */
@@ -1233,7 +1235,7 @@ export interface paths {
         put?: never;
         /**
          * Next Round
-         * @description Следующая смена: идущие тесты и РМ текущей смены завершаются, курсанты пересаживаются на
+         * @description Следующая смена: идущие тесты и РМ текущей смены завершаются, обучающиеся пересаживаются на
          *     следующее РМ по кругу. Оценки за прошлую смену можно ставить и после.
          */
         post: operations["next_round_api_lessons__lesson_id__rotate_post"];
@@ -2018,7 +2020,7 @@ export interface components {
         };
         /**
          * LabComputerOut
-         * @description Что делать именно на этом компьютере (РМ № 3, курсант со станциями).
+         * @description Что делать именно на этом компьютере (РМ № 3, обучающийся со станциями).
          */
         LabComputerOut: {
             /** Pc Number */
@@ -2411,7 +2413,7 @@ export interface components {
         };
         /**
          * LabSeatOut
-         * @description Место курсанта, которое можно занять с этого компьютера (РМ № 3).
+         * @description Место обучающегося, которое можно занять с этого компьютера (РМ № 3).
          */
         LabSeatOut: {
             /** Position */
@@ -2609,7 +2611,7 @@ export interface components {
         };
         /**
          * LessonSeatOut
-         * @description Курсант на РМ в смене и его оценки за неё.
+         * @description Обучающийся на РМ в смене и его оценки за неё.
          */
         LessonSeatOut: {
             /** Student Id */
@@ -2817,8 +2819,9 @@ export interface components {
         };
         /**
          * PairAssignment
-         * @description Задание пары: значения из пула или введённые преподавателем. Сеть TX map и SVLAN RX станции
-         *     не задаются отдельно — это сеть и SVLAN корреспондента, поэтому задание всегда согласовано.
+         * @description Задание пары: значения частотного плана или введённые преподавателем. Сеть TX map и SVLAN RX
+         *     станции не задаются отдельно — это сеть и SVLAN корреспондента, поэтому задание всегда
+         *     согласовано.
          */
         PairAssignment: {
             station1: components["schemas"]["StationAssignment"];
@@ -3037,9 +3040,9 @@ export interface components {
         };
         /**
          * Rm3Assignment
-         * @description Задание группы: значения плана из пула или введённые преподавателем. Сети TX map и SVLAN RX
-         *     не задаются отдельно — они следуют из сетей и SVLAN других модемов, поэтому задание всегда
-         *     согласовано. Остальное (LO, SymRate, MODCOD, TDMA prot, уровни) у всех планов одно.
+         * @description Задание группы: значения частотного плана или введённые преподавателем. Сети TX map и
+         *     SVLAN RX не задаются отдельно — они следуют из сетей и SVLAN других модемов, поэтому задание
+         *     всегда согласовано. Остальное (LO, SymRate, MODCOD, TDMA prot, уровни) у всех планов одно.
          */
         Rm3Assignment: {
             forward: components["schemas"]["Rm3Carrier"];
@@ -3062,7 +3065,7 @@ export interface components {
         };
         /**
          * Rm3Node
-         * @description Модем группы: адрес /24, свой SVLAN (в него модем отправляет данные) и ПК курсанта.
+         * @description Модем группы: адрес /24, свой SVLAN (в него модем отправляет данные) и ПК обучающегося.
          */
         Rm3Node: {
             /** Ip Address */
@@ -3145,7 +3148,7 @@ export interface components {
         };
         /**
          * StudentMaterialOut
-         * @description Что видит курсант. Содержимого файла здесь нет: его отдаёт отдельная ручка скачивания.
+         * @description Что видит обучающийся. Содержимого файла здесь нет: его отдаёт отдельная ручка скачивания.
          */
         StudentMaterialOut: {
             /** Id */
@@ -6231,6 +6234,7 @@ export interface operations {
         parameters: {
             query?: {
                 lab_key?: string | null;
+                lesson_id?: number | null;
             };
             header?: never;
             path: {

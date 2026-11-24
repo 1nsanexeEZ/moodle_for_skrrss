@@ -19,7 +19,7 @@ export function LessonsPage() {
     <>
       <PageHeader
         title="Практические занятия"
-        description="Пара из нескольких РМ: перед каждым РМ тест-допуск, затем работа на РМ и оценка, потом смена мест по кругу. За занятие у курсанта несколько оценок."
+        description="Пара из нескольких РМ: перед каждым РМ тест-допуск, затем работа на РМ и оценка, потом смена мест по кругу. За занятие у обучающегося несколько оценок."
         actions={
           <Button asChild>
             <Link to="/plans/new">
@@ -35,7 +35,7 @@ export function LessonsPage() {
         <EmptyState
           icon={CalendarRange}
           title="Практических занятий пока не было"
-          description="Выберите группу, РМ и тесты по ним, рассадите курсантов — и начинайте."
+          description="Выберите группу, РМ и тесты по ним, рассадите обучающихся — и начинайте."
           actions={
             <Button asChild>
               <Link to="/plans/new">
@@ -69,8 +69,12 @@ export function LessonsPage() {
                   </span>
                   <span className="mt-0.5 block text-xs text-muted-foreground">
                     {formatDateTime(lesson.started_at)} ·{" "}
-                    {pluralize(lesson.student_count, ["курсант", "курсанта", "курсантов"])} ·{" "}
-                    {hintModeLabel(lesson.hint_mode)}
+                    {pluralize(lesson.student_count, [
+                      "обучающийся",
+                      "обучающегося",
+                      "обучающихся",
+                    ])}{" "}
+                    · {hintModeLabel(lesson.hint_mode)}
                   </span>
                 </span>
                 <span className="hidden text-right text-sm font-medium sm:block">
