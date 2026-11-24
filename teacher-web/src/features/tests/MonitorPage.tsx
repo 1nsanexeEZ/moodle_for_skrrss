@@ -225,7 +225,7 @@ function Counters({
         compact={compact}
       />
       <Stat
-        label="Спалились"
+        label="Пытались списать"
         value={caught.length}
         className="text-destructive"
         icon={Drama}

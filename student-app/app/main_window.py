@@ -19,6 +19,15 @@ from app.controllers import StudentController
 from app.device import device_identity
 from app.disciplines import DISCIPLINE_TITLES, Discipline
 from app.discovery import ServerDiscovery
+from app.integrity import (
+    BLOCKED_KEYS,
+    CLOSE_ATTEMPT,
+    IntegrityMonitor,
+    KeyboardGuard,
+    Violation,
+    WindowSnapshot,
+    classify,
+)
 from app.labs.agent import LabAgent
 from app.models import AttemptState, AvailableTest, Material, StudentSession
 from app.netinfo import collect as collect_netinfo
@@ -37,8 +46,10 @@ MINIMUM_SIZE = (560, 480)
 SCREEN_MARGIN = 24
 # Заголовок окна Windows не входит в resize(): оставляем под него место.
 TITLE_BAR_RESERVE = 40
-# Как часто после входа отправлять адрес, маску и шлюз: курсант меняет их по ходу занятия.
+# Как часто после входа отправлять адрес, маску и шлюз: обучающийся меняет их по ходу занятия.
 NETINFO_INTERVAL_MS = 60_000
+# Как часто на тесте проверять, что окно теста на месте: активно, на весь экран, не свёрнуто.
+INTEGRITY_CHECK_MS = 250
 
 
 class HeimdallStudentWindow(QWidget):
@@ -94,6 +105,14 @@ class HeimdallStudentWindow(QWidget):
         self.netinfo_timer = QTimer(self)
         self.netinfo_timer.setInterval(NETINFO_INTERVAL_MS)
         self.netinfo_timer.timeout.connect(self.send_netinfo)
+        # Контроль честности на тесте: окно, клавиши переключения, попытка закрыть программу.
+        self.integrity = IntegrityMonitor()
+        # Хук клавиатуры должен ответить Windows сразу: отправку откладываем в цикл событий Qt.
+        self.keyboard_guard = KeyboardGuard(lambda: QTimer.singleShot(0, self._on_blocked_keys))
+        self._exam_guarded = False
+        self.integrity_timer = QTimer(self)
+        self.integrity_timer.setInterval(INTEGRITY_CHECK_MS)
+        self.integrity_timer.timeout.connect(self._check_integrity)
 
         # Если экран не вмещает содержимое (ноутбук 1366×768, масштаб 150 % на Full HD), окно
         # прокручивается, а не сжимает поля и кнопки друг на друга.
@@ -257,11 +276,11 @@ class HeimdallStudentWindow(QWidget):
         self.show_discipline_picker()
 
     def send_netinfo(self) -> None:
-        """Адрес, маска и шлюз этого компьютера — во вкладку «Сеть курсантов» кабинета."""
+        """Адрес, маска и шлюз этого компьютера — во вкладку «Сеть обучающихся» кабинета."""
         if self.api_client is None or self.student_session is None:
             self.netinfo_timer.stop()
             return
-        # Ошибку не показываем: сведения о сети нужны преподавателю, курсанту они не мешают.
+        # Ошибку не показываем: сведения о сети нужны преподавателю, обучающемуся они не мешают.
         self.api_client.send_netinfo(collect_netinfo(), lambda _data, _error: None)
 
     def show_discipline_picker(self) -> None:
@@ -380,6 +399,7 @@ class HeimdallStudentWindow(QWidget):
     def _on_attempt_changed(self, state: AttemptState) -> None:
         if self.stack.currentWidget() is not self.exam_screen:
             return
+        self.integrity.update_status(state.status)
         if state.status == "locked":
             if not self.exam_screen.is_locked:
                 self.exam_screen.show_locked()
@@ -392,6 +412,7 @@ class HeimdallStudentWindow(QWidget):
             self.exam_screen.update_state(state)
 
     def _show_attempt_state(self, state: AttemptState, *, initial: bool) -> None:
+        self.integrity.update_status(state.status)
         if state.status == "locked":
             self.exam_screen.show_locked()
         elif state.is_finished:
@@ -405,11 +426,72 @@ class HeimdallStudentWindow(QWidget):
             self._enter_exam_mode()
 
     def _enter_exam_mode(self) -> None:
-        """Тест идёт: окно на весь экран без рамки."""
-        if self.isFullScreen():
+        """Тест идёт: окно на весь экран без рамки, поверх остальных; уйти из него нельзя."""
+        if not self._exam_guarded:
+            self._exam_guarded = True
+            self.integrity.arm()
+            self.keyboard_guard.start()
+            self.integrity_timer.start()
+        if self.isFullScreen() and self.windowFlags() & Qt.WindowType.WindowStaysOnTopHint:
             return
         self.setWindowFlag(Qt.WindowType.FramelessWindowHint, True)
+        self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
         self.showFullScreen()
+        self.raise_()
+        self.activateWindow()
+
+    def _release_exam_guard(self) -> None:
+        if not self._exam_guarded:
+            return
+        self._exam_guarded = False
+        self.integrity_timer.stop()
+        self.keyboard_guard.stop()
+        self.integrity.disarm()
+
+    def _check_integrity(self) -> None:
+        """Окно теста свернули, вывели из полного экрана или ушли из него: сообщаем, возвращаем."""
+        if not self._exam_guarded:
+            return
+        snapshot = WindowSnapshot(
+            is_active=self.isActiveWindow(),
+            is_minimized=self.isMinimized(),
+            is_full_screen=self.isFullScreen(),
+        )
+        violation = self.integrity.evaluate(snapshot)
+        if violation is not None:
+            self._report_violation(violation)
+        # Возвращаем окно, когда нарушение уже засчитано или попытка ждёт решения преподавателя:
+        # иначе мгновенный возврат скрыл бы сам уход из окна.
+        status = (
+            self.controller.attempt.status if self.controller and self.controller.attempt else None
+        )
+        if classify(snapshot) is not None and (
+            self.integrity.episode_open or status != "in_progress"
+        ):
+            self._restore_exam_window()
+
+    def _restore_exam_window(self) -> None:
+        if self.isMinimized() or not self.isFullScreen():
+            self.showFullScreen()
+        self.raise_()
+        self.activateWindow()
+
+    def _on_blocked_keys(self) -> None:
+        if not self._exam_guarded:
+            return
+        violation = self.integrity.explicit(
+            Violation(BLOCKED_KEYS, "Нажато сочетание для переключения окон или рабочих столов")
+        )
+        if violation is not None:
+            self._report_violation(violation)
+
+    def _report_violation(self, violation: Violation) -> None:
+        if self.controller is None:
+            self.integrity.report_completed(False)
+            return
+        self.controller.report_violation(
+            violation.type, violation.description, self.integrity.report_completed
+        )
 
     def _leave_exam_mode(self) -> None:
         """Обычное окно с заголовком посреди экрана.
@@ -417,9 +499,11 @@ class HeimdallStudentWindow(QWidget):
         Windows после полного экрана без рамки иногда возвращала окно на весь экран с заголовком
         за верхним краем — двигать его было не за что. Поэтому размер и место задаются заново.
         """
+        self._release_exam_guard()
         if not self.isFullScreen() and not (self.windowFlags() & Qt.WindowType.FramelessWindowHint):
             return
         self.setWindowFlag(Qt.WindowType.FramelessWindowHint, False)
+        self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, False)
         self.showNormal()
         self._fit_to_screen()
 
@@ -530,6 +614,17 @@ class HeimdallStudentWindow(QWidget):
         self.student_session = None
 
     def closeEvent(self, event) -> None:
+        # Во время теста программу не закрыть: попытка засчитывается как попытка списать.
+        if self._exam_guarded:
+            event.ignore()
+            violation = self.integrity.explicit(
+                Violation(CLOSE_ATTEMPT, "Попытка закрыть программу во время теста")
+            )
+            if violation is not None:
+                self._report_violation(violation)
+            self._restore_exam_window()
+            return
+        self.keyboard_guard.stop()
         self.netinfo_timer.stop()
         self._stop_runtime()
         if self.api_client is not None and self.student_session is not None:

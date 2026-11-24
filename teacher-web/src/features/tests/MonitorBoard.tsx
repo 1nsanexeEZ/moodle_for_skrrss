@@ -27,7 +27,7 @@ function useNow() {
 }
 
 /**
- * Кто только что пропал из списка «Пишут», потому что спалился: держим их карточки ещё
+ * Кто только что пропал из списка «Пишут», потому что пытался списать: держим их карточки ещё
  * немного, чтобы они успели «уехать» направо, а не исчезли мгновенно.
  */
 function useJustCaught(writing: AttemptBrief[], caughtIds: Set<number>, ms = 650) {
@@ -233,7 +233,7 @@ function FinishedChip({ attempt }: { attempt: AttemptBrief }) {
   )
 }
 
-// --- «Не умеют списывать» ---
+// --- «Пытались списать» ---
 
 const BUNTING = ["#ef4444", "#facc15", "#22c55e", "#3b82f6", "#a855f7"]
 
@@ -278,7 +278,7 @@ function CheatersPanel({
       <div className="mb-2 flex items-center gap-2">
         <JesterHat className="h-9 w-auto shrink-0" />
         <h2 className="text-xl font-extrabold tracking-tight text-amber-900 sm:text-2xl dark:text-amber-200">
-          Не умеют списывать
+          Пытались списать
         </h2>
         <span className="ml-auto rounded-full bg-destructive/12 px-2.5 py-0.5 text-sm font-semibold text-destructive tabular">
           {caught.length}
@@ -288,7 +288,7 @@ function CheatersPanel({
       {caught.length === 0 ? (
         <div className="flex flex-col items-center gap-2 py-10 text-center text-sm text-amber-900/70 dark:text-amber-200/70">
           <JesterHat className="w-20 opacity-40 grayscale" />
-          Пока никто не спалился. Шапка ждёт своего героя.
+          Попыток списать нет.
         </div>
       ) : (
         <ul className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-x-5 gap-y-3 px-1 sm:px-2">
@@ -390,7 +390,8 @@ function CaughtCard({
                 continueAttempt.mutate(
                   { attemptId: attempt.id, sessionId },
                   {
-                    onSuccess: () => toast.success("Попытка разблокирована — шапка шута остаётся"),
+                    onSuccess: () =>
+                      toast.success("Попытка разблокирована, отметка о попытке списать остаётся"),
                     onError: (e) => toast.error(errorText(e)),
                   },
                 )

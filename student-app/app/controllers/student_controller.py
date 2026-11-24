@@ -1,4 +1,5 @@
 from collections import deque
+from collections.abc import Callable
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
@@ -328,6 +329,39 @@ class StudentController(QObject):
             self.attempt_changed.emit(self.attempt)
 
         self.api.submit_attempt(self.attempt.attempt_id, submitted)
+
+    def report_violation(
+        self, event_type: str, description: str, done: Callable[[bool], None]
+    ) -> None:
+        """Сообщить о попытке списать: сервер блокирует попытку, решает преподаватель."""
+        if self.attempt is None or self.attempt.status != "in_progress":
+            done(False)
+            return
+        generation = self._generation
+
+        def reported(data: object | None, error: str | None) -> None:
+            if generation != self._generation:
+                done(False)
+                return
+            if error:
+                self.connection_changed.emit(False, error)
+                done(False)
+                return
+            done(True)
+            try:
+                self.attempt = AttemptState.from_json(data)
+            except (KeyError, TypeError, ValueError) as exc:
+                self.error.emit(f"Сервер вернул некорректный статус попытки: {exc}")
+                return
+            if self.attempt.status != "in_progress":
+                self._answers.clear()
+                self._submit_when_saved = False
+            self._set_poll_interval(self.attempt)
+            self.attempt_changed.emit(self.attempt)
+
+        self.api.report_event(
+            self.attempt.attempt_id, event_type, {"description": description}, reported
+        )
 
     def _start_polling(self) -> None:
         self._set_poll_interval(self.attempt)
