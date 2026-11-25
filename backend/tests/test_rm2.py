@@ -176,7 +176,7 @@ async def test_inroute_is_read_without_transmit_tabs(group: dict[str, ModemView]
     assert profile is not None and profile.mode == "DAMA inroute"
     assert profile.tx is None and profile.modulator is None
     assert [channel.serial_number for channel in profile.return_channels] == [36391, 0]
-    assert profile.return_channels[0].frequency_khz == 6_109_522
+    assert profile.return_channels[0].frequency_khz == 6_115_522
 
 
 # --- план № 1 — эталон ---------------------------------------------------------------------------
@@ -250,7 +250,7 @@ async def test_silent_modem_is_not_passed_and_not_failed_on_settings(group: dict
 
 # План № 1 числами, а не формулой: план нельзя сдвинуть случайно. Занятый группой участок ПЧ,
 # кГц: низ полосы прямого канала и верх полосы станции № 2.
-PLAN_IF_SPAN = (1_356_636, 1_359_936)
+PLAN_IF_SPAN = (1_356_636, 1_365_936)
 # РМ № 3 на той же шине ПЧ: низ прямого канала и верх второго канала TDMA, кГц.
 RM3_IF_SPAN = (1_345_020, 1_356_636)
 
@@ -304,12 +304,12 @@ def test_default_plan_values():
     assert plan.station2.tx_khz + plan.inroute.rx_khz == LOS_KHZ
     assert (plan.hub.tx_khz, plan.hub.rx_khz, plan.inroute.rx_khz) == (
         6_107_458,
-        3_791_306,
-        3_790_478,
+        3_786_306,
+        3_784_478,
     )
     assert (plan.station1.tx_khz, plan.station2.tx_khz, plan.station1.rx_khz) == (
-        6_108_694,
-        6_109_522,
+        6_113_694,
+        6_115_522,
         3_792_542,
     )
     assert (plan.hub.ip_address, plan.hub.svlan) == ("192.168.4.1", 4)
@@ -329,7 +329,11 @@ def test_plan_stays_clear_of_rm1_and_rm3_on_the_shared_bus():
     rm1 = _rm1_bands()
     for rm2_low, rm2_high in _plan_bands():
         assert all(rm2_high <= low or high <= rm2_low for low, high in rm1)
-    assert min(low for low, _ in rm1) - _plan_span()[1] == 284
+    # Несущие РМ № 1 стоят между прямым каналом и обратными каналами РМ № 2.
+    hub_high = _plan_bands()[0][1]
+    station_low = min(low for low, _ in _plan_bands()[1:3])
+    assert min(low for low, _ in rm1) - hub_high == 1940
+    assert station_low - max(high for _, high in rm1) == 1104
     # План № 1 снят с эталона и примыкает к каналам TDMA РМ № 3 без зазора.
     assert _plan_span()[0] == RM3_IF_SPAN[1]
 
@@ -337,7 +341,7 @@ def test_plan_stays_clear_of_rm1_and_rm3_on_the_shared_bus():
 def test_plan_one_is_the_reference_workplace():
     plan = default_assignment()
     hub = role_values(ROLES[0], plan)
-    assert (hub.rx_khz, hub.ip_address, hub.svlan_rx) == (3_791_306, "192.168.4.1", 5)
+    assert (hub.rx_khz, hub.ip_address, hub.svlan_rx) == (3_786_306, "192.168.4.1", 5)
     assert hub.tx_maps == (("192.168.5.0", 4), ("192.168.6.0", 4))
     inroute = role_values(ROLES[1], plan)
     assert (inroute.ip_address, inroute.tx_maps, inroute.svlan_rx) == ("192.168.4.2", (), 6)
@@ -472,21 +476,21 @@ def test_task_of_each_role_has_its_values():
     hub = _task_text(HUB)
     assert "Стол 1" in hub and "DAMA hub" in hub
     assert "Frequency (kHz): впишите 6107458" in hub
-    assert "Frequency (kHz): впишите 3791306" in hub
+    assert "Frequency (kHz): впишите 3786306" in hub
     assert "Serial number: 36588" in hub and "Station number: впишите 1" in hub
     assert "Ссылка «Add TX map»: сеть 192.168.5.0" in hub
     assert "Ссылка «Add TX map»: сеть 192.168.6.0" in hub
     assert "10.10.10.0/24" in hub
 
     inroute = _task_text(INROUTE)
-    assert "Frequency (kHz): впишите 3790478" in inroute
+    assert "Frequency (kHz): впишите 3784478" in inroute
     assert "Serial number: 36391" in inroute and "Station number: впишите 2" in inroute
     assert "Add TX map" not in inroute and "Modulator" not in inroute.replace("у inroute", "")
     assert "192.168.4.2" in inroute
 
     station = _task_text(STATION2)
     assert "Frequency (kHz): впишите 3792542" in station
-    assert "6 109 522" in station and "SymRate (kSps): впишите 1370" in station
+    assert "6 115 522" in station and "SymRate (kSps): впишите 1370" in station
     assert "Ссылка «Add TX map»: сеть 192.168.4.0, маска 24, SVLAN 6" in station
     assert "Add SVLAN RX»: SVLAN 4" in station
 

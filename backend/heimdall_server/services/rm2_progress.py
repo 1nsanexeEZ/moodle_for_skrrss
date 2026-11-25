@@ -173,22 +173,23 @@ class Rm2Assignment(BaseModel):
         return self
 
 
-# Частотный план № 1 снят с настроенного рабочего места — задание группы по умолчанию. Группа
-# занимает на ПЧ около 3,3 МГц (несущие 1 357 458, 1 358 694 и 1 359 522 кГц, полоса — SymRate
-# × 1,2): вплотную к каналам TDMA РМ № 3 и ниже несущих РМ № 1 (от 1 360 220 кГц в его плане № 1).
+# Частотный план № 1 снят с настроенного рабочего места — задание группы по умолчанию. Несущие на
+# ПЧ (полоса — SymRate × 1,2): прямой канал 1 357 458 кГц вплотную к каналам TDMA РМ № 3, обратные
+# 1 363 694 и 1 365 522 кГц. Несущие плана № 1 РМ № 1 (1 360 220–1 362 176 кГц) стоят между прямым
+# и обратными каналами с зазорами 1940 и 1104 кГц — шире полосы поиска несущей.
 # Другие планы преподаватель создаёт сам (services/frequency_plans.py).
 def default_assignment() -> Rm2Assignment:
     """Частотный план № 1: задание группы по умолчанию."""
     return Rm2Assignment(
         hub=TransmitterAssignment(
-            tx_khz=6_107_458, rx_khz=3_791_306, ip_address="192.168.4.1", svlan=4
+            tx_khz=6_107_458, rx_khz=3_786_306, ip_address="192.168.4.1", svlan=4
         ),
-        inroute=InrouteAssignment(rx_khz=3_790_478, ip_address="192.168.4.2"),
+        inroute=InrouteAssignment(rx_khz=3_784_478, ip_address="192.168.4.2"),
         station1=TransmitterAssignment(
-            tx_khz=6_108_694, rx_khz=3_792_542, ip_address="192.168.5.1", svlan=5
+            tx_khz=6_113_694, rx_khz=3_792_542, ip_address="192.168.5.1", svlan=5
         ),
         station2=TransmitterAssignment(
-            tx_khz=6_109_522, rx_khz=3_792_542, ip_address="192.168.6.1", svlan=6
+            tx_khz=6_115_522, rx_khz=3_792_542, ip_address="192.168.6.1", svlan=6
         ),
     )
 

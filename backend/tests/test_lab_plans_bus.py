@@ -23,9 +23,8 @@ SEARCH_BW_KHZ = {
     "РМ № 3": rm3.REFERENCE_PLAN.search_bw_khz,
 }
 # Планы № 1 сняты с настроенных рабочих мест и стоят близко: РМ № 2 примыкает к каналам TDMA РМ № 3
-# вплотную, до РМ № 1 у него 284 кГц. РМ № 1 и РМ № 3 держат полный зазор.
+# вплотную. Остальные пары держат полный зазор между несущими.
 REFERENCE_GAPS_KHZ = {
-    (("РМ № 1", 1), ("РМ № 2", 1)): 284,
     (("РМ № 2", 1), ("РМ № 3", 1)): 0,
 }
 
@@ -80,9 +79,13 @@ def test_every_carrier_is_inside_the_modem_range():
 def test_plans_of_all_rms_do_not_overlap_on_the_bus():
     groups = _groups()
     for (first, first_bands), (second, second_bands) in combinations(groups.items(), 2):
-        # Участки групп не перекрываются, а не только отдельные несущие.
-        (low, high), (other_low, other_high) = _span(first_bands), _span(second_bands)
-        gap = max(low, other_low) - min(high, other_high)
+        # Наименьший зазор между несущими разных групп: группа может стоять в промежутке между
+        # несущими другой (РМ № 1 — между прямым и обратными каналами РМ № 2).
+        gap = min(
+            max(low, other_low) - min(high, other_high)
+            for low, high in first_bands
+            for other_low, other_high in second_bands
+        )
         assert gap >= 0, (first, second)
         pair = (first, second)
         if pair in REFERENCE_GAPS_KHZ:
@@ -92,11 +95,16 @@ def test_plans_of_all_rms_do_not_overlap_on_the_bus():
 
 
 def test_layout_on_the_bus():
-    """Снизу вверх: РМ № 3, вплотную к нему РМ № 2, через 284 кГц — РМ № 1."""
+    """Снизу вверх: РМ № 3, вплотную к нему прямой канал РМ № 2, через 1940 кГц — РМ № 1, через
+    1104 кГц — обратные каналы РМ № 2."""
     groups = _groups()
     assert _span(groups["РМ № 3", 1]) == (1_345_020, 1_356_636)
-    assert _span(groups["РМ № 2", 1]) == (1_356_636, 1_359_936)
-    assert _span(groups["РМ № 1", 1])[0] == 1_360_220
+    assert _span(groups["РМ № 2", 1]) == (1_356_636, 1_365_936)
+    assert _span(groups["РМ № 1", 1]) == (1_360_220, 1_362_176)
+    forward = groups["РМ № 2", 1][0]
+    returns = groups["РМ № 2", 1][1:3]
+    assert forward == (1_356_636, 1_358_280)
+    assert sorted(returns) == [(1_363_280, 1_364_108), (1_365_108, 1_365_936)]
 
 
 def _nodes() -> dict[str, list[tuple[ipaddress.IPv4Network, int]]]:

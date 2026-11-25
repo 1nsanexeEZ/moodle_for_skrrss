@@ -85,10 +85,10 @@ Return channel и уровни общие: их засчитывают обои�
 | Site setup: опорный сигнал | Rx1 10MHz снят, Transmit 10MHz отмечен | Site setup | 0,83 |
 | Site setup: поиск несущей | Carrier search bw, поле SCPC mode: 800 | Site setup | 0,83 |
 | Запуск профиля | Mode DAMA hub, Valid и Autorun отмечены, на странице Overview State Operation | Профили | 3,75 |
-| TDM/SCPC RX | Frequency 3791306 кГц, SymRate 690 кСимв/с | Частоты | 3,33 |
+| TDM/SCPC RX | Frequency 3786306 кГц, SymRate 690 кСимв/с | Частоты | 3,33 |
 | TDM/SCPC TX | Frequency 6107458 кГц, SymRate 1370 кСимв/с, MODCOD SF QPSK 5/6 | Частоты | 3,33 |
 | Modulator | TX on отмечен | Частоты | 3,33 |
-| Return channel 1 | Station number 1, Serial number: последние 5 цифр SN станции № 1, Frequency 6108694 кГц, SymRate 690 кСимв/с, TX mode ON | Return channel | 7,5 |
+| Return channel 1 | Station number 1, Serial number: последние 5 цифр SN станции № 1, Frequency 6113694 кГц, SymRate 690 кСимв/с, TX mode ON | Return channel | 7,5 |
 | Подъём передачи | Modulator UP | Связь | 2,14 |
 | Подъём приёма | Demodulator-1 UP | Связь | 2,14 |
 | Подбор уровня | C/N на центре 6–12 дБ, регулируется TX level в Return channel 1 центра | Уровень | 1,25 |
@@ -107,8 +107,8 @@ Inroute только принимает. Вкладок TX и Modulator у не�
 | Site setup: питание | Rx1 Power отмечен, Transmit Power снят | Site setup | 0,83 |
 | Site setup: поиск несущей | Carrier search bw, поле SCPC mode: 800 | Site setup | 0,83 |
 | Запуск профиля | Mode DAMA inroute, Valid и Autorun отмечены, State Operation | Профили | 3,75 |
-| TDM/SCPC RX | Frequency 3790478 кГц, SymRate 690 кСимв/с | Частоты | 3,33 |
-| Return channel 1 | Station number 2, Serial number: последние 5 цифр SN станции № 2, Frequency 6109522 кГц, SymRate 690 кСимв/с, TX mode ON | Return channel | 7,5 |
+| TDM/SCPC RX | Frequency 3784478 кГц, SymRate 690 кСимв/с | Частоты | 3,33 |
+| Return channel 1 | Station number 2, Serial number: последние 5 цифр SN станции № 2, Frequency 6115522 кГц, SymRate 690 кСимв/с, TX mode ON | Return channel | 7,5 |
 | Подъём приёма | Demodulator-1 UP | Связь | 2,14 |
 | Подбор уровня | C/N на inroute 6–12 дБ, регулируется TX level в Return channel 1 inroute | Уровень | 1,25 |
 | IP address | 192.168.4.2 /24 | IP routing | 1,25 |
