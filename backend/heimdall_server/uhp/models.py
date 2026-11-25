@@ -281,6 +281,19 @@ class UhpStatus(BaseModel):
     hub_stations: list[UhpHubStation] = []
 
 
+class UhpAllowedStation(BaseModel):
+    """Разрешённая станция из Network → Stations (`/cc24`), не состояние связи `/ss24`."""
+
+    number: int
+    enabled: bool
+    serial_number: int | None
+
+
+class UhpStationTable(BaseModel):
+    size: int
+    stations: list[UhpAllowedStation]
+
+
 class UhpConfig(BaseModel):
     """Настройки: меняются, только когда студент что-то применил."""
 
@@ -289,6 +302,8 @@ class UhpConfig(BaseModel):
     active_profile: UhpProfileConfig | None
     routes: list[UhpRoute]
     config_banks: list[UhpConfigBank]
+    # Только MF hub. None — страницу не прочитали, а не пустой разрешённый список.
+    station_table: UhpStationTable | None = None
 
 
 class UhpSnapshot(BaseModel):

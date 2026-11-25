@@ -3653,6 +3653,18 @@ export interface components {
             svlan: number;
         };
         /**
+         * UhpAllowedStation
+         * @description Разрешённая станция из Network → Stations (`/cc24`), не состояние связи `/ss24`.
+         */
+        UhpAllowedStation: {
+            /** Number */
+            number: number;
+            /** Enabled */
+            enabled: boolean;
+            /** Serial Number */
+            serial_number: number | null;
+        };
+        /**
          * UhpConfig
          * @description Настройки: меняются, только когда студент что-то применил.
          */
@@ -3665,6 +3677,7 @@ export interface components {
             routes: components["schemas"]["UhpRoute"][];
             /** Config Banks */
             config_banks: components["schemas"]["UhpConfigBank"][];
+            station_table?: components["schemas"]["UhpStationTable"] | null;
         };
         /**
          * UhpConfigBank
@@ -4002,6 +4015,13 @@ export interface components {
             transmit: components["schemas"]["UhpRfInterface"];
             /** Carrier Search Bw Khz */
             carrier_search_bw_khz: number;
+        };
+        /** UhpStationTable */
+        UhpStationTable: {
+            /** Size */
+            size: number;
+            /** Stations */
+            stations: components["schemas"]["UhpAllowedStation"][];
         };
         /**
          * UhpStatus

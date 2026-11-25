@@ -18,6 +18,7 @@ from heimdall_server.uhp.html import (
     parse_page,
 )
 from heimdall_server.uhp.models import (
+    UhpAllowedStation,
     UhpConfigBank,
     UhpDemodulatorStatus,
     UhpHubStation,
@@ -34,6 +35,7 @@ from heimdall_server.uhp.models import (
     UhpRfInterface,
     UhpRoute,
     UhpSiteSetup,
+    UhpStationTable,
     UhpTdmaAcm,
     UhpTdmaChannel,
     UhpTdmaProtocol,
@@ -193,6 +195,29 @@ def parse_hub_stations(html: str) -> list[UhpHubStation]:
             )
         )
     return stations
+
+
+def parse_station_table(html: str) -> UhpStationTable:
+    """Таблица разрешённых станций `/cc24`: размер dk, колонки N, On и SN."""
+    page = parse_page(html)
+    size = page.fields.integer("dk")
+    header = next(
+        (i for i, row in enumerate(page.rows) if [c.text for c in row[:3]] == ["N", "On", "SN"]),
+        None,
+    )
+    if header is None or size < 0:
+        raise UhpPageError("Нет таблицы Network → Stations")
+    stations = []
+    for row in page.rows[header + 1 :]:
+        if len(row) < 3 or not row[0].text.isdigit() or row[1].text not in ("+", "-", ""):
+            continue
+        serial = _int_or_none(row[2].text)
+        stations.append(
+            UhpAllowedStation(
+                number=int(row[0].text), enabled=row[1].text == "+", serial_number=serial or None
+            )
+        )
+    return UhpStationTable(size=size, stations=stations)
 
 
 def _pre_cells(line: str) -> list[str]:

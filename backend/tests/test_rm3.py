@@ -15,6 +15,7 @@ from fastapi import FastAPI
 from httpx import AsyncClient
 from pydantic import ValidationError
 
+from heimdall_server.services.hint_modes import apply_hint_mode
 from heimdall_server.services.lab_catalog import LAB_CATALOG, RM3_LAB, modems_in_group
 from heimdall_server.services.lab_progress import slot_roles
 from heimdall_server.services.lab_tasks import TaskModem, build_task
@@ -54,6 +55,7 @@ from heimdall_server.uhp.client import UhpClient
 from heimdall_server.uhp.emulator import Air, build_air
 from heimdall_server.uhp.models import UhpConfig, UhpHubStation, UhpStatus
 from heimdall_server.uhp.pages import READ_ONLY_PATHS
+from heimdall_server.uhp.parser import parse_station_table
 from tests.test_labs import _make_group, _student_headers
 from tests.test_modems import Network
 
@@ -168,6 +170,7 @@ async def test_station_reads_only_its_tabs():
     assert snapshot.config is not None
     assert "/ct3?da=1" not in requested
     assert "/ss24" not in requested
+    assert "/cc24" not in requested
     assert "/cl3?da=1" in requested
     profile = snapshot.config.active_profile
     assert profile is not None and profile.mode == "Star station"
@@ -275,6 +278,94 @@ def test_seating(seats: tuple[int | None, ...], expected: str | None):
 def test_stage_weights_sum_to_hundred():
     assert sum(weight for _, _, weight in STAGES) == 100
     assert dict((key, weight) for key, _, weight in STAGES)["online"] == 0
+
+
+def test_allowed_stations_page_from_live_hub():
+    table = parse_station_table((FIXTURES / "rm3_hub" / "cc24.html").read_text())
+    assert table.size == 10 and len(table.stations) == 10
+    assert [(s.number, s.serial_number) for s in table.stations if s.enabled] == [
+        (1, 97516),
+        (2, 97360),
+        (3, 97615),
+    ]
+    assert not table.stations[3].enabled and table.stations[3].serial_number is None
+
+
+@pytest.mark.parametrize("problem", ["size", "missing", "disabled", "unknown", "serial"])
+async def test_allowlist_is_required_and_owned_by_hub(ready: dict[str, ModemView], problem: str):
+    hub = ready[HUB_KEY]
+    assert hub.config and hub.config.station_table
+    table = hub.config.station_table.model_copy(deep=True)
+    if problem == "size":
+        table.size = 9
+    elif problem == "missing":
+        table.stations = table.stations[1:]
+    elif problem == "disabled":
+        table.stations[0].enabled = False
+    elif problem == "serial":
+        table.stations[0].serial_number = 12345
+    config = hub.config.model_copy(
+        update={"station_table": None if problem == "unknown" else table}
+    )
+    progress = evaluate_rm3({**ready, HUB_KEY: _view(hub.title, hub.status, config)})
+    stage = next(s for s in progress.stages if s.key == "stations")
+    assert not stage.done and progress.percent < 100 and progress.stage != "done"
+    assert all(item.owners == [HUB_KEY] for item in stage.items)
+    assert member_percent(progress, {HUB_KEY}) < 100
+    assert member_percent(progress, {ST1, ST2, ST3}) == 100
+    if problem in ("missing", "disabled", "serial"):
+        assert "97516" in failed(progress)[f"allowed_{ST1}_{HUB_KEY}"]
+
+
+async def test_allowlist_uses_current_station_serial_not_reference(ready: dict[str, ModemView]):
+    station = ready[ST1]
+    assert station.status
+    overview = station.status.overview.model_copy(update={"serial_number": "20012345"})
+    station = _view(
+        station.title, station.status.model_copy(update={"overview": overview}), station.config
+    )
+    views = {**ready, ST1: station}
+    assert "12345" in failed(evaluate_rm3(views))[f"allowed_{ST1}_{HUB_KEY}"]
+    hub = ready[HUB_KEY]
+    assert hub.config and hub.config.station_table
+    table = hub.config.station_table.model_copy(deep=True)
+    table.stations[0].serial_number = 12345
+    views[HUB_KEY] = _view(
+        hub.title, hub.status, hub.config.model_copy(update={"station_table": table})
+    )
+    assert evaluate_rm3(views).percent == 100
+
+
+async def test_missing_allowlist_page_is_unknown_not_empty(ready: dict[str, ModemView]):
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/cc24":
+            return httpx.Response(404)
+        return _page("rm3_hub", request)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        snapshot = await UhpClient("http://hub", http).read_snapshot()
+    assert snapshot.config and snapshot.config.station_table is None
+    views = {**ready, HUB_KEY: _view("Hub", snapshot.status, snapshot.config)}
+    stage = next(s for s in evaluate_rm3(views).stages if s.key == "stations")
+    assert all(item.ok is None for item in stage.items)
+
+
+def test_hub_allowlist_task_is_last_and_uses_peer_serials():
+    modems = _task_modems(HUB_KEY)
+    for index, serial in enumerate(("20097516", "20097360", "20097615"), start=1):
+        modem = modems[index]
+        modems[index] = TaskModem(modem.title, modem.role, False, serial, modem.address)
+    task = build_task("star", 1, modems, Link())
+    assert task is not None
+    (section,) = task.sections
+    last = section.steps[-1]
+    assert last.startswith("Network → Stations") and "Size (stations) = 10" in last
+    assert all(serial in last for serial in ("97516", "97360", "97615"))
+    for mode in ("basic", "control"):
+        reduced = apply_hint_mode(task, mode)
+        assert reduced is not None
+        params = " ".join(p.value for p in reduced.sections[0].params)
+        assert all(serial in params for serial in ("97516", "97360", "97615"))
 
 
 async def test_reference_with_cn_in_norm_is_complete(ready: dict[str, ModemView]):
@@ -696,7 +787,7 @@ def test_station_task_has_its_own_values(key: str, number: int):
         "ping 192.168.1.2",
         f"Адрес {ADDRESSES[key]} в таблице не удаляйте",
         "Сначала центр",
-        "Do not check for stations",
+        "Network → Stations",
     ):
         assert value in text, value
     assert "6–10 дБ" in text and "10–16 дБ" in text

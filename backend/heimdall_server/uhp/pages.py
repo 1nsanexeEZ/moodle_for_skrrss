@@ -25,6 +25,7 @@ LOG_PAGE: Final = "/ss52"
 # Network → Stations: C/N обратного канала каждой станции на центре (столбец BdRX). Страница только
 # для просмотра; ссылки `?de=N` и вкладки `?da=&db=` с неё сервер не открывает. Только у центра.
 HUB_STATIONS_PAGE: Final = "/ss24"
+HUB_STATION_TABLE_PAGE: Final = "/cc24"
 HUB_STATION_MODES: Final = frozenset({"MF hub"})
 
 
@@ -76,6 +77,7 @@ READ_ONLY_PATHS: Final[frozenset[str]] = frozenset(
         *CONFIG_PAGES.values(),
         LOG_PAGE,
         HUB_STATIONS_PAGE,
+        HUB_STATION_TABLE_PAGE,
         *(path for number in PROFILE_NUMBERS for path in profile_pages(number).values()),
     ]
 )

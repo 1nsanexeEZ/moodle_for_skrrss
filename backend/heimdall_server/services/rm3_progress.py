@@ -10,8 +10,8 @@
 их поправить.
 
 Какими проверками это отличается от РМ № 2. Станции передают в каналах, заданных на вкладке TDMA RF
-центра, поэтому вкладки TX у станции нет. Настройки «Do not check for stations» достаточно, чтобы
-центр принял станции: ни Serial number, ни Return channel нет. Питание Rx1 и служебные адреса
+центра, поэтому вкладки TX у станции нет. На центре дополнительно требуется разрешённый список
+Network → Stations размером 10 с включёнными SN всех трёх станций. Питание Rx1 и служебные адреса
 (192.168.222.222, 10.0.0.x, адрес опроса: в аудитории 10.10.10.x, на эталонах 10.215.17.x)
 различаются и не проверяются.
 
@@ -29,6 +29,7 @@ from typing import Annotated, Any, Final
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from heimdall_server.services.dama_progress import station_serial
 from heimdall_server.services.modem_checks import (
     IF_MAX_KHZ,
     IF_MIN_KHZ,
@@ -369,12 +370,14 @@ def role_values(role: Rm3Role, plan: Rm3Plan = REFERENCE_PLAN) -> RoleValues:
 
 # Модем отвечает сам по себе, без работы обучающегося, поэтому вес 0: иначе на старте всегда был бы
 # процент. Но этап обязателен: пока он не закрыт, группа не выполнена (evaluate_rm3 не даёт 100 %).
+STATION_TABLE_SIZE: Final = 10
+
 STAGES: Final[tuple[tuple[str, str, int], ...]] = (
     ("online", "Модемы группы отвечают", 0),
     ("site", "Site setup: тракты и полоса поиска", 12),
     ("profile", "Профили группы запущены", 12),
     ("radio", "Приём всех модемов и прямой канал центра", 16),
-    ("tdma", "Настройка TDMA на центре", 16),
+    ("tdma", "Настройка TDMA на центре", 12),
     ("tlc", "TLC и передатчики (TX on)", 12),
     ("link", "Связь поднялась: центр и станции в работе", 14),
     (
@@ -383,6 +386,7 @@ STAGES: Final[tuple[tuple[str, str, int], ...]] = (
         6,
     ),
     ("routing", "IP routing по схеме", 12),
+    ("stations", "Станции внесены в разрешённый список центра", 4),
 )
 
 # C/N зависит от настроек TLC на центре, а измеряется у приёмника: проверки на двоих.
@@ -770,6 +774,56 @@ def _routing_items(m: ModemView, role: Rm3Role, values: RoleValues) -> list[Prog
     return [_item(key, title, hint) for (key, title), hint in zip(keys, hints, strict=True)]
 
 
+def _station_table_items(views: Mapping[str, ModemView]) -> list[ProgressItem]:
+    hub = views[HUB.key]
+    table = hub.config.station_table if hub.config else None
+    where = "Network → Stations"
+    size_key = f"station_table_size_{HUB.key}"
+    size_title = f"«{hub.title}»: {where}, Size (stations) = {STATION_TABLE_SIZE}"
+    missing = f"«{hub.title}»: нет данных {where}, разрешённый список станций не прочитан"
+    items = [
+        ProgressItem(key=size_key, title=size_title, ok=None, hint=missing)
+        if not hub.has_data or table is None
+        else _item(
+            size_key, size_title, _differs(where, "Size (stations)", STATION_TABLE_SIZE, table.size)
+        )
+    ]
+    for role in STATIONS:
+        station = views[role.key]
+        serial = station_serial(station)
+        key = f"allowed_{role.key}_{HUB.key}"
+        title = f"«{hub.title}»: станция «{station.title}» внесена в разрешённый список"
+        if not hub.has_data or table is None:
+            items.append(ProgressItem(key=key, title=title, ok=None, hint=missing))
+        elif serial is None:
+            items.append(
+                ProgressItem(
+                    key=key,
+                    title=title,
+                    ok=None,
+                    hint=f"Неизвестен SN станции «{station.title}»: дождитесь её опроса",
+                )
+            )
+        else:
+            enabled = any(
+                row.enabled and 1 <= row.number <= table.size and row.serial_number == serial
+                for row in table.stations
+            )
+            items.append(
+                _item(
+                    key,
+                    title,
+                    None
+                    if enabled
+                    else (
+                        f"Станция «{station.title}» (SN {serial:05d}) не внесена в разрешённый "
+                        f"список: {where}, добавьте SN {serial:05d} и отметьте On"
+                    ),
+                )
+            )
+    return items
+
+
 def evaluate_rm3(views: Mapping[str, ModemView], plan: Rm3Plan = REFERENCE_PLAN) -> PairProgress:
     """Разбор группы по заданию. `views` — модем каждой роли из ROLES (ключ — Rm3Role.key)."""
     modems = [(role, views[role.key], role_values(role, plan)) for role in ROLES]
@@ -799,6 +853,7 @@ def evaluate_rm3(views: Mapping[str, ModemView], plan: Rm3Plan = REFERENCE_PLAN)
             *(_hub_on_station_item(m, role) for role, m in stations),
         ],
         "routing": [item for role, m, values in modems for item in _routing_items(m, role, values)],
+        "stations": _station_table_items(views),
     }
     progress = build_progress(STAGES, items, rm3_owners)
     if progress.stage != "done":
