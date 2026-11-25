@@ -1,5 +1,6 @@
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -128,6 +129,12 @@ class DashboardScreen(QWidget):
         grades_layout.addWidget(QLabel("Последние оценки", objectName="sectionTitle"))
         self.grades_list = QListWidget()
         self.grades_list.setMaximumHeight(GRADES_MAX_HEIGHT)
+        # Оценки только для чтения: щелчок не подсвечивает строку и не дёргает список к ней.
+        # Прокрутка — плавная, а не рывком на целую строку.
+        self.grades_list.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self.grades_list.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.grades_list.setAutoScroll(False)
+        self.grades_list.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         grades_layout.addWidget(self.grades_list)
         outer.addWidget(grades_card)
 
@@ -158,6 +165,7 @@ class DashboardScreen(QWidget):
             for grade in grades[:5]:
                 text = f"{grade.value}  ·  {grade.title}"
                 item = QListWidgetItem(text)
+                item.setFlags(Qt.ItemFlag.ItemIsEnabled)
                 if grade.comment:
                     item.setToolTip(grade.comment)
                 self.grades_list.addItem(item)

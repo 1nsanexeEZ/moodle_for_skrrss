@@ -1,12 +1,15 @@
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from PySide6.QtCore import Qt, QTimer, QUrl
+from PySide6.QtCore import QByteArray, QPoint, QSettings, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
+    QApplication,
     QFrame,
+    QHBoxLayout,
     QLabel,
     QScrollArea,
+    QSizeGrip,
     QSizePolicy,
     QStackedWidget,
     QVBoxLayout,
@@ -46,6 +49,10 @@ MINIMUM_SIZE = (560, 480)
 SCREEN_MARGIN = 24
 # Заголовок окна Windows не входит в resize(): оставляем под него место.
 TITLE_BAR_RESERVE = 40
+# Ширина полосы у края окна, за которую его растягивают мышью: рамка Windows 10 почти невидима.
+RESIZE_EDGE = 6
+# Размер и место окна между запусками.
+GEOMETRY_KEY = "window/geometry"
 # Как часто после входа отправлять адрес, маску и шлюз: обучающийся меняет их по ходу занятия.
 NETINFO_INTERVAL_MS = 60_000
 # Как часто на тесте проверять, что окно теста на месте: активно, на весь экран, не свёрнуто.
@@ -125,16 +132,36 @@ class HeimdallStudentWindow(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.scroll)
         # Версия внизу окна на всех экранах: по ней видно, какая сборка стоит на компьютере.
+        # Справа — уголок, за который окно растягивают.
+        self.footer = QWidget(objectName="footer")
+        self.footer.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.footer.setStyleSheet("QWidget#footer { background: #eef2f7; }")
+        footer_layout = QHBoxLayout(self.footer)
+        footer_layout.setContentsMargins(0, 0, 0, 0)
+        footer_layout.setSpacing(0)
         self.version_label = QLabel(f"{APP_NAME} {APP_VERSION} от {RELEASE_DATE}")
         self.version_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.version_label.setStyleSheet(
-            "QLabel { color: #8a98ab; background: #eef2f7; font-size: 11px; padding: 3px; }"
+            "QLabel { color: #8a98ab; background: transparent; font-size: 11px; padding: 3px; }"
         )
-        layout.addWidget(self.version_label)
+        self.size_grip = QSizeGrip(self.footer)
+        # Пустое место слева той же ширины, что уголок: подпись версии остаётся по центру.
+        footer_layout.addSpacing(self.size_grip.sizeHint().width())
+        footer_layout.addWidget(self.version_label, 1)
+        footer_layout.addWidget(
+            self.size_grip, 0, Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignRight
+        )
+        layout.addWidget(self.footer)
+        # Движение мыши у края окна приходит сюда: курсор меняется на стрелки растягивания.
+        for widget in (self, self.scroll, self.scroll.viewport(), self.stack, self.footer):
+            widget.setMouseTracking(True)
+        for index in range(self.stack.count()):
+            self.stack.widget(index).setMouseTracking(True)
+        self.version_label.setMouseTracking(True)
         self.stack.currentChanged.connect(self._fit_stack_to_current)
         self.stack.setCurrentWidget(self.login_screen)
         self._fit_stack_to_current()
-        self._fit_to_screen()
+        self._restore_geometry()
 
     def _fit_stack_to_current(self, _index: int = -1) -> None:
         """Минимальный размер окна — по открытому экрану, а не по самому большому из всех."""
@@ -160,6 +187,34 @@ class HeimdallStudentWindow(QWidget):
             available.x() + max(0, (available.width() - width) // 2),
             available.y() + max(0, (available.height() - height - TITLE_BAR_RESERVE) // 2),
         )
+
+    def _restore_geometry(self) -> None:
+        """Размер и место, которые обучающийся оставил в прошлый раз; если их нет — по экрану."""
+        saved = QSettings(APP_NAME, "StudentApp").value(GEOMETRY_KEY)
+        if isinstance(saved, QByteArray) and not saved.isEmpty() and self.restoreGeometry(saved):
+            return
+        self._fit_to_screen()
+
+    def _remember_geometry(self) -> None:
+        # Полный экран теста не запоминаем: после теста окно возвращается к своему размеру.
+        if self.isFullScreen() or self.windowFlags() & Qt.WindowType.FramelessWindowHint:
+            return
+        QSettings(APP_NAME, "StudentApp").setValue(GEOMETRY_KEY, self.saveGeometry())
+
+    def _resize_edges(self, pos: QPoint) -> Qt.Edge:
+        """Края окна, у которых стоит курсор. Развёрнутое и полноэкранное окно не растягивают."""
+        edges = Qt.Edge(0)
+        if self.isFullScreen() or self.isMaximized():
+            return edges
+        if pos.x() < RESIZE_EDGE:
+            edges |= Qt.Edge.LeftEdge
+        elif pos.x() >= self.width() - RESIZE_EDGE:
+            edges |= Qt.Edge.RightEdge
+        if pos.y() < RESIZE_EDGE:
+            edges |= Qt.Edge.TopEdge
+        elif pos.y() >= self.height() - RESIZE_EDGE:
+            edges |= Qt.Edge.BottomEdge
+        return edges
 
     def _connect_api(self, base_url: str) -> None:
         self._request_generation += 1
@@ -428,6 +483,7 @@ class HeimdallStudentWindow(QWidget):
     def _enter_exam_mode(self) -> None:
         """Тест идёт: окно на весь экран без рамки, поверх остальных; уйти из него нельзя."""
         if not self._exam_guarded:
+            self._remember_geometry()
             self._exam_guarded = True
             self.integrity.arm()
             self.keyboard_guard.start()
@@ -453,7 +509,7 @@ class HeimdallStudentWindow(QWidget):
         if not self._exam_guarded:
             return
         snapshot = WindowSnapshot(
-            is_active=self.isActiveWindow(),
+            is_active=self.isActiveWindow() or self._own_dialog_active(),
             is_minimized=self.isMinimized(),
             is_full_screen=self.isFullScreen(),
         )
@@ -469,6 +525,14 @@ class HeimdallStudentWindow(QWidget):
             self.integrity.episode_open or status != "in_progress"
         ):
             self._restore_exam_window()
+
+    def _own_dialog_active(self) -> bool:
+        """Активен диалог самого окна теста — например, «Завершить тест?». Это не уход из теста:
+        иначе подтверждение отправки засчитывалось как попытка списать."""
+        window = QApplication.activeWindow()
+        while window is not None and window is not self:
+            window = window.parentWidget()
+        return window is self
 
     def _restore_exam_window(self) -> None:
         if self.isMinimized() or not self.isFullScreen():
@@ -505,20 +569,53 @@ class HeimdallStudentWindow(QWidget):
         self.setWindowFlag(Qt.WindowType.FramelessWindowHint, False)
         self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, False)
         self.showNormal()
-        self._fit_to_screen()
+        self._restore_geometry()
 
     def mousePressEvent(self, event) -> None:
-        """Окно можно перетащить за любое пустое место, не только за заголовок."""
+        """У края окно растягивается, за любое другое пустое место — перетаскивается."""
         handle = self.windowHandle()
-        if (
-            event.button() == Qt.MouseButton.LeftButton
-            and not self.isFullScreen()
-            and handle is not None
-            and handle.startSystemMove()
-        ):
-            event.accept()
-            return
+        if event.button() == Qt.MouseButton.LeftButton and not self.isFullScreen() and handle:
+            edges = self._resize_edges(self.mapFromGlobal(event.globalPosition().toPoint()))
+            started = handle.startSystemResize(edges) if edges else handle.startSystemMove()
+            if started:
+                event.accept()
+                return
         super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event) -> None:
+        if not event.buttons():
+            self._update_resize_cursor(self.mapFromGlobal(event.globalPosition().toPoint()))
+        super().mouseMoveEvent(event)
+
+    def leaveEvent(self, event) -> None:
+        self.unsetCursor()
+        super().leaveEvent(event)
+
+    def _update_resize_cursor(self, pos: QPoint) -> None:
+        edges = self._resize_edges(pos)
+        horizontal = edges & (Qt.Edge.LeftEdge | Qt.Edge.RightEdge)
+        vertical = edges & (Qt.Edge.TopEdge | Qt.Edge.BottomEdge)
+        if horizontal and vertical:
+            main_diagonal = edges in (
+                Qt.Edge.LeftEdge | Qt.Edge.TopEdge,
+                Qt.Edge.RightEdge | Qt.Edge.BottomEdge,
+            )
+            shape = (
+                Qt.CursorShape.SizeFDiagCursor if main_diagonal else Qt.CursorShape.SizeBDiagCursor
+            )
+            self.setCursor(shape)
+        elif horizontal:
+            self.setCursor(Qt.CursorShape.SizeHorCursor)
+        elif vertical:
+            self.setCursor(Qt.CursorShape.SizeVerCursor)
+        else:
+            self.unsetCursor()
+
+    def changeEvent(self, event) -> None:
+        # Уголок растягивания не нужен развёрнутому окну и полному экрану теста.
+        if event.type() == event.Type.WindowStateChange:
+            self.size_grip.setVisible(not (self.isFullScreen() or self.isMaximized()))
+        super().changeEvent(event)
 
     def open_test(self, test: AvailableTest) -> None:
         if self.controller is None:
@@ -624,6 +721,7 @@ class HeimdallStudentWindow(QWidget):
                 self._report_violation(violation)
             self._restore_exam_window()
             return
+        self._remember_geometry()
         self.keyboard_guard.stop()
         self.netinfo_timer.stop()
         self._stop_runtime()
