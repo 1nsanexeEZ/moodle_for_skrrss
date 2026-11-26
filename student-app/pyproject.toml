@@ -1,6 +1,6 @@
 [project]
 name = "heimdall-student"
-version = "1.0.9"
+version = "1.0.10"
 description = "Heimdall — приложение студента (Пиминов М.А. 333gr, Паршиков Р.Е. 333gr, Остриков В.А. 333gr)"
 readme = "README.md"
 authors = [

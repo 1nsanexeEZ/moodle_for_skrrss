@@ -1,4 +1,4 @@
-"""Тесты «проверка знаний» по РМ № 1–3 из миграции 0030.
+"""Тесты «проверка знаний» по РМ № 1–3 из миграции 0030 (с 0038 — в архиве, не допуски).
 
 Перед каждым тестом база очищается, поэтому проверяем сами структуры модуля миграции, а запись в
 базу — вызовом её функций.
@@ -75,12 +75,20 @@ def test_correct_option_does_not_stand_out() -> None:
 
 
 async def _counts(app: FastAPI) -> tuple[int, int, int]:
+    """Тесты «проверка знаний», их вопросы и варианты: тесты других миграций не считаются."""
+    own = QuizTest.title.in_(migration.TITLES)
     async with app.state.sessionmaker() as db:
-        tests = await db.scalar(
-            select(func.count()).select_from(QuizTest).where(QuizTest.title.in_(migration.TITLES))
+        tests = await db.scalar(select(func.count()).select_from(QuizTest).where(own))
+        questions = await db.scalar(
+            select(func.count()).select_from(Question).join(QuizTest).where(own)
         )
-        questions = await db.scalar(select(func.count()).select_from(Question))
-        options = await db.scalar(select(func.count()).select_from(QuestionOption))
+        options = await db.scalar(
+            select(func.count())
+            .select_from(QuestionOption)
+            .join(Question)
+            .join(QuizTest)
+            .where(own)
+        )
     return tests or 0, questions or 0, options or 0
 
 
