@@ -213,6 +213,9 @@
   .orient-box b{color:#ffd98a;font-size:15px}
   .orient-box .os{color:#9fb0ab;font-size:12px;margin-top:6px}
   .rp-extra #pnr-tangent{width:100%;margin:0}
+  body[data-mode="train"] .rp-extra #sim-corr{display:block}
+  .rp-extra #sim-corr{width:100%;margin:0 0 8px;background:#1d3a52;border-color:#3f7fb0;color:#e6f2fb}
+  .rp-extra #sim-corr.active{background:#2d6b3f;border-color:#5fc07a}
   /* тангента всегда под рукой: прикреплена к низу правой панели (список шагов прокручивается над ней) */
   .rp-extra{position:sticky;bottom:-16px;margin:0 -16px -16px;padding:0 16px 16px;background:#0c1713;z-index:3}
   body[data-mode="train"] .rp-extra,body[data-screen="pnr"] .rp-extra,body[data-mode="comm"][data-screen="busu"] .rp-extra{padding-top:10px;border-top:1px solid #2c463c}
@@ -250,6 +253,16 @@
   /* выбор режима и подготовка к связи */
   .dlg{position:fixed;inset:0;z-index:60;background:#050b09e6;display:none;align-items:center;justify-content:center;padding:20px}
   .dlg.open{display:flex}
+  /* задача на связь */
+  .dlg-box.task{max-width:760px;max-height:calc(100vh - 40px);overflow:auto;padding:22px 26px}
+  .dlg-box.task h3{margin:16px 0 8px;font-size:15px;color:#7fd0ec;letter-spacing:.5px;text-transform:uppercase}
+  .task-q{background:#0b1713;border:1px solid #2c463c;border-left:3px solid #7fd0ec;border-radius:8px;padding:10px 12px;font-size:14px;line-height:1.5;color:#e7efe9}
+  .task-t{width:100%;border-collapse:collapse;font-size:14px}
+  .task-t th{text-align:left;font-weight:600;color:#9fb0ab;padding:5px 12px 5px 0;vertical-align:top;white-space:nowrap;width:1%;border-bottom:1px solid #1f342c}
+  .task-t td{padding:5px 0;color:#eef5f1;border-bottom:1px solid #1f342c}
+  .tw{font-size:13.5px;line-height:1.5;color:#dbe6e1;margin:0 0 8px;text-align:left}
+  .tw b{color:#ffd98a}
+  .task-btn{width:100%;margin:-4px 0 10px;font-size:13px;padding:7px 10px}
   .dlg-box{max-width:820px;width:100%;background:#10201a;border:1px solid #3f9ac2;border-radius:14px;padding:26px 28px;box-shadow:0 20px 60px #000c}
   .dlg-box h2{margin:0 0 6px;font-size:24px;color:#e9f3ee}
   .dlg-box .lead{color:#9fb0ab;margin:0 0 20px;font-size:14px}
@@ -294,6 +307,10 @@
     .block-ws .side{width:auto;flex:none;height:auto;border-left:none;border-top:1px solid #2c463c;padding:16px}
     .stage{padding-top:46px}
   }
+  .phone-ctl{display:flex;gap:8px;align-items:stretch;margin:8px 0}
+  .phone-ctl .btn{flex:1}
+  .phone-ctl .tangent{margin:0}
+  body.tg-tx .phone-ctl{display:none}
 </style>
 </head>
 <body>
@@ -357,7 +374,7 @@
       <div class="hint">Порядок – по описанию включения электропитания и высокого напряжения. Клик по ручке: левая половина – против часовой, правая – по часовой; колесо мыши тоже работает. «Проверку ламп» держите нажатой. У кнопок без надписи назначение видно во всплывающей подсказке. ЗУ АППС-94 – под пультом: клик по крышке столешницы.</div>
       <ul class="steps" id="pnr-steps"></ul>
       <div id="pnr-done"></div>
-      <button class="btn tangent" id="pnr-tangent"><b>ПЕРЕДАЧА</b><small>нагрудный переключатель – удерживайте кнопку или пробел</small></button>
+      <button class="btn tangent" id="pnr-tangent"><b>ПЕРЕДАЧА</b><small>нагрудный переключатель – удерживайте кнопку, пробел или F7</small></button>
       <div class="log" id="pnr-log"></div>
       <h3 style="margin-top:12px">ЗУ АППС-94 (в столешнице под пультом): что набрано штырьками – частота, кГц · антенна (КВ/УКВ – тумблером УКВ-КВ)</h3>
       <table class="zpch" id="pnr-zpch"></table>
@@ -399,6 +416,7 @@
 <aside id="rpanel">
   <div class="rp-train">
     <select class="ex-sel" id="ex-sel" title="Упражнение"></select>
+    <button class="btn task-btn" onclick="TASK.open()" title="Радиоданные упражнений">📋 Задача на связь (радиоданные)</button>
     <div class="taskcard" id="rp-card"><div class="tc-head"><b>Задание</b><span class="tc-num"></span><span class="tc-help">?</span></div>
       <div class="tc-text"></div><div class="tc-msg"></div></div>
   </div>
@@ -406,15 +424,21 @@
     <div class="rp-title"><b>Эфир</b><button class="snd" id="air-snd" title="Звук приёмника">🔊</button><span style="flex:1"></span><span class="air-st" id="air-st">мост не запущен</span></div>
     <div class="me" id="air-me"></div>
     <div class="rx-list" id="air-rx"><div class="empty">Принятых сообщений нет.<br>Настройте Р-160П на частоту корреспондента.</div></div>
+    <div class="phone-ctl">
+      <button class="btn" id="air-mic" aria-pressed="false">Включить микрофон</button>
+      <button class="btn tangent" id="air-voice-key"><b>ГОВОРИТЬ</b><small>удерживайте во время речи или нажмите F7</small></button>
+    </div>
     <textarea id="air-text" placeholder="Текст сообщения (передаётся, пока станция излучает)"></textarea>
     <button class="btn primary send" id="air-send">Передать (тангента)</button>
-    <div class="tg-ctl"><button class="btn tangent" id="air-key"><b>КЛЮЧ</b><small>телеграфный ключ – удерживайте кнопку или пробел</small></button>
+    <div class="tg-ctl"><button class="btn tangent" id="air-key"><b>КЛЮЧ</b><small>телеграфный ключ – удерживайте кнопку, пробел или F7</small></button>
       <div class="tg-row"><label>Датчик: <select id="air-speed"><option value="40">40 зн/мин</option><option value="60" selected>60 зн/мин</option>
         <option value="80">80 зн/мин</option><option value="100">100 зн/мин</option><option value="120">120 зн/мин</option></select></label>
         <label title="Показывать расшифровку принятых телеграфных сигналов"><input type="checkbox" id="air-dec"> расшифровка</label></div></div>
     <div class="note" id="air-note"></div>
+    <div class="note" id="air-voice-status" hidden></div>
   </div>
-  <div class="rp-extra" id="rp-extra"><div class="orient-box" id="rp-orient"></div></div>
+  <div class="rp-extra" id="rp-extra"><div class="orient-box" id="rp-orient"></div>
+    <button class="btn tangent simc" id="sim-corr" onclick="SIMCORR.start()"><b>КОРРЕСПОНДЕНТ</b><small>передаст сигнал 6 с: 9330,0 кГц, А3J-А1</small></button></div>
 </aside>
 
 <!-- выбор режима при открытии -->
@@ -429,6 +453,14 @@
   </div>
 </div></div>
 
+<!-- задача на связь (учебная): радиоданные упражнений -->
+<div class="dlg" id="task-dlg" onclick="if(event.target===this)TASK.close()"><div class="dlg-box task">
+  <h2>Задача на связь</h2>
+  <p class="lead">Учебная задача: по этим радиоданным выполняются все упражнения «Обучения».</p>
+  <div class="task-q">Организовать радиотелефонную связь с корреспондентом «ЗВЕЗДА», удалённым на 400 км. Связь – ионосферной волной на стоянке, с пульта начальника радиостанции.</div>
+  <h3>Радиоданные</h3><table class="task-t"><tr><th>Корреспондент</th><td>«ЗВЕЗДА», позывной своей станции «ЛУНА»</td></tr><tr><th>Расстояние</th><td>около 400 км, работа на стоянке</td></tr><tr><th>Диапазон</th><td>КВ</td></tr><tr><th>Волна передачи</th><td>№ 5 – 9850,0 кГц</td></tr><tr><th>Волна приёма</th><td>№ 5 – 9330,0 кГц</td></tr><tr><th>Вид работы</th><td>телефония по верхней боковой полосе с подавленной несущей – А3J-А1, канал А1</td></tr><tr><th>Режим</th><td>ДУПЛ., ведение связи с ПНР</td></tr><tr><th>Передающая антенна</th><td>Д13 – наклонный диполь Д2×13 (4–16 МГц)</td></tr><tr><th>Приёмная антенна</th><td>Д – диполь (1,5–16 МГц)</td></tr><tr><th>Уровни</th><td>генератор П-321 при проверке канала −1,5 Нп, приёмный уровень +0,5 Нп</td></tr></table>
+  <div class="row" style="margin-top:14px"><button class="btn primary" onclick="TASK.close()">Понятно</button></div>
+</div></div>
 <!-- подготовка к связи: мост «Эфир» -->
 <div class="dlg" id="comm-dlg"><div class="dlg-box setup">
   <h2>Вхождение в связь</h2>
@@ -14315,10 +14347,15 @@ function fitStage(id){
 }
 window.addEventListener('resize',()=>{const a=document.querySelector('.screen.active');if(a)fitStage(a.id.replace('screen-',''));});
 // ===== режимы работы: «Обучение» (подсказки по методичке) и «Вхождение в связь» (эфир) =====
+// задача на связь (радиоданные упражнений): кнопка в «Обучении»; при первом входе в «Обучение» открывается сама
+const TASK={open(){document.getElementById('task-dlg').classList.add('open');try{localStorage.setItem('r161-task-seen','1');}catch(e){}},
+  close(){document.getElementById('task-dlg').classList.remove('open');},
+  first(){let seen=false;try{seen=localStorage.getItem('r161-task-seen')==='1';}catch(e){}if(!seen)this.open();}};
 const MODE={
   cur:null,
   choose(){document.getElementById('comm-dlg').classList.remove('open');document.getElementById('mode-dlg').classList.add('open');},
   set(m){this.cur=m;document.body.dataset.mode=m;document.getElementById('mode-dlg').classList.remove('open');
+    if(m==='train')TASK.first();
     try{sessionStorage.setItem('r161-mode',m);localStorage.setItem('r161-mode-last',m);}catch(e){}
     if(m==='comm'){document.getElementById('comm-dlg').classList.add('open');AIR.start();}
     TRAIN.update();const a=document.querySelector('.screen.active');if(a)fitStage(a.id.replace('screen-',''));},
@@ -14348,7 +14385,7 @@ const TRAIN=(function(){
   // действие: [текст, проверка(F)] – галочка ставится, когда проверка выполняется (F – состояние блоков, см. state())
   const v=(o,x)=>o&&String(o.value)===x;
   const zu5=F=>{const a=F.p.D.zu.get('per','КВ',4),b=F.p.D.zu.get('prm','КВ',4);
-    return zuFreq(a)===985000&&a[6]!=null&&ZU_ANT.per['КВ'][a[6]]==='Д13'&&zuFreq(b)===985000&&b[6]!=null&&ZU_ANT.prm['КВ'][b[6]]==='Д';};
+    return zuFreq(a)===985000&&a[6]!=null&&ZU_ANT.per['КВ'][a[6]]==='Д13'&&zuFreq(b)===933000&&b[6]!=null&&ZU_ANT.prm['КВ'][b[6]]==='Д';};
   const EX={
     pnr:{t:'3. Включение радиостанции с ПНР',list:'pnr',steps:[
       {h:'Исходное положение органов ПНР',p:[['pnr',[
@@ -14362,10 +14399,10 @@ const TRAIN=(function(){
       {h:'Питание передатчика',p:[['pnr',[['Нажать синюю кнопку-табло «ПИТАНИЕ» (сектор «Управление»)',F=>F.p.s.pit]]]],r:'Запускаются вентиляторы, начинается прогрев ламп УМ'},
       {h:'Включить возбудитель',p:[['lazur',[['Б3-28: тумблер СЕТЬ – вверх',F=>F.l.net],['ПИТАНИЕ УСТРОЙСТВА – вверх',F=>F.l.P.toggles.pit.on],
         ['УПРАВЛЕНИЕ – «МД.»',F=>v(F.l.P.sel.upr,'МД.')]]]],r:'На ПНР в табло «АВАРИЯ» гаснет «ВОЗБ»'},
-      {h:'Набрать 5-ю волну КВ в ЗУ',p:[['desk',[['Поднять крышку столешницы под пультом',F=>F.zuOpen],
+      {h:'Набрать 5-ю волну КВ в ЗУ (по задаче на связь)',p:[['desk',[['Поднять крышку столешницы под пультом',F=>F.zuOpen],
         ['ЧАСТОТА ПЕРЕДАЧИ, нижние колодки (КВ), строка 5: 0 · 9 · 8 · 5 · 0 · 0 (9850,0 кГц)',F=>zuFreq(F.p.D.zu.get('per','КВ',4))===985000],
         ['Антенна передачи – Д13',F=>{const a=F.p.D.zu.get('per','КВ',4);return a[6]!=null&&ZU_ANT.per['КВ'][a[6]]==='Д13';}],
-        ['ЧАСТОТА ПРИЁМА, строка 5: 0 · 9 · 8 · 5 · 0 · 0',F=>zuFreq(F.p.D.zu.get('prm','КВ',4))===985000],
+        ['ЧАСТОТА ПРИЁМА, строка 5: 0 · 9 · 3 · 3 · 0 · 0',F=>zuFreq(F.p.D.zu.get('prm','КВ',4))===933000],
         ['Антенна приёма – Д',F=>{const b=F.p.D.zu.get('prm','КВ',4);return b[6]!=null&&ZU_ANT.prm['КВ'][b[6]]==='Д';}]]]],keep:zu5},
       {h:'Включить волну передачи',p:[['pnr',[['Тумблер УКВ-КВ – «КВ»',F=>F.ps.band==='КВ'],['ВОЛНЫ ПЕРЕДАЧИ – «5»',F=>F.ps.waveN===5],
         ['Нажать «ВКЛ.»',F=>F.ps.vklPer&&F.ps.waveN===5]]]],r:'«Лазурь» перестраивается на 9850,0 кГц, загорается антенна Д13'},
@@ -14373,14 +14410,7 @@ const TRAIN=(function(){
         ['r160p',[['Б3-28: тумблер СЕТЬ – вверх',F=>F.r.net],['Под крышкой: ОГ – «ВНУТР» (внутренний опорный генератор)',F=>v(F.r.P.window.og,'ВНУТР ОГ')],
           ['Тумблеры ОГ и ПИТАНИЕ – вверх',F=>F.r.P.toggles.og.on&&F.r.P.toggles.pit.on],
           ['ВИД УПРАВЛЕНИЯ – «МД»',F=>v(F.r.P.sel.ctrl,'МД')]]]],r:'На Р-160П горит «ГОТОВ К РАБОТЕ»',
-        keep:F=>v(F.p.P.kWavePrm,'5')&&F.p.s.vklPrm&&F.r.net&&F.r.P.toggles.og.on&&F.r.P.toggles.pit.on},   // при настройке СУ приёмник временно в «МЕСТН»
-      {h:'Настройка СУ без излучения',sub:'busu'},
-      {h:'Подать высокое напряжение',p:[['pnr',[['После прогрева (в тренажёре 15 с) нажать жёлтую «ВЫСОКОЕ»',F=>F.ps.high&&BUSU.allow()]]]],r:'Подано высокое, горит «РАБОТА»'},
-      {h:'Режимы для телефонии по ВБП',p:[['lazur',[['ВИД РАБОТЫ – «1К ТФ»',F=>v(F.l.P.sel.vid,'1К ТФ')],['РОД РАБОТЫ ТФ – «А3J-А1»',F=>v(F.l.P.sel.tf,'А3J-А1')]]],
-        ['r160p',[['РОД РАБОТЫ – «ТЛФ»',F=>v(F.r.P.sel.rod,'ТЛФ')],['ВИД РАБОТЫ ТЛФ – «А3J-А1»',F=>v(F.r.P.sel.vidTlf,'А3J-А1')],['СЛУХ. ПРИЕМ – «А1»',F=>v(F.r.P.sel.sluh,'А1')]]]]},
-      {h:'Приём по каналу А1',p:[['pnr',[['Переключатель А1 – «ПНР» (горит табло А1)',F=>v(F.p.P.chSw['А1'],'ПНР')],['Переключатель I – «ИНФОРМ.»',F=>v(F.p.P.kI,'ИНФОРМ.')],
-        ['Переключатель II – «2» (ПР. А1)',F=>v(F.p.P.kII,'2')||F.p.s.rxOk]]]],r:'Стрелка колеблется – идёт приём',need:F=>F.p.s.pit},
-      {h:'Передача по каналу А1',p:[['pnr',[['Переключатель II – «1» (ПЕР. А1)',F=>v(F.p.P.kII,'1')],['Нажать тангенту (кнопка справа или пробел)',F=>F.p.s.txOk]]]],r:'Стрелка колеблется в такт передаче',need:F=>F.p.s.pit}]},
+        keep:F=>v(F.p.P.kWavePrm,'5')&&F.p.s.vklPrm&&F.r.net&&F.r.P.toggles.og.on&&F.r.P.toggles.pit.on}]},   // keep: при настройке СУ (УТК 4) приёмник временно в «МЕСТН»
     busu:{t:'4. Настройка СУ без излучения',list:'busu',steps:[
       // подготовка станции (если упражнение начато сразу; после упражнения 3 засчитывается само)
       {h:'Питание передатчика',p:[['pnr',[['Нажать синюю кнопку-табло «ПИТ.» (сектор «Управление», УМ)',F=>F.ps.pit]]]],r:'Запускаются вентиляторы, БУ СУ получает питание'},
@@ -14408,50 +14438,59 @@ const TRAIN=(function(){
       {h:'Записать код',p:[['busu',[['При нажатой «МЕСТНОЕ» нажать и держать «ЗАПИСЬ» 2 с',F=>{const m=F.b.w&&F.b.st.mem[F.b.w.key];return !!(m&&F.b.opt&&F.b.dist(F.b.opt,m)<=F.b.TUNED);}]]]],r:'Код записан в ЗУ БУ СУ для этой волны'},
       {h:'Перевести в работу',p:[['busu',[['Нажать «ДИСТ.»',F=>F.b.st.ctl==='ДИСТ.'],['Нажать «РАБОТА»',F=>F.b.st.mode==='РАБОТА']]]],r:'Табло НАСТРОЙКА и СВЯЗЬ не изменились, гаснет «ВЫКЛ. ВЫСОКОЕ»'},
       {h:'Вернуть органы управления',p:[['pnr',[['Отжать НАСТР.-СИМПЛ. «КВ»',F=>!F.ps.sim]]],['r160p',[['ВИД УПРАВЛЕНИЯ – «МД»',F=>v(F.r.P.sel.ctrl,'МД')],['АТТЕН – «0» (под крышкой)',F=>v(F.r.P.window.atten,'0')]]]]}]},
+    vbp:{t:'5. Телефонная работа по ВБП (А1)',list:'pnr',steps:[
+      {h:'Подать высокое напряжение',p:[['pnr',[['После прогрева (в тренажёре 15 с) нажать жёлтую «ВЫСОКОЕ»',F=>F.ps.high&&BUSU.allow()]]]],r:'Подано высокое, горит «РАБОТА»'},
+      {h:'Режимы для телефонии по ВБП',p:[['lazur',[['ВИД РАБОТЫ – «1К ТФ»',F=>v(F.l.P.sel.vid,'1К ТФ')],['РОД РАБОТЫ ТФ – «А3J-А1»',F=>v(F.l.P.sel.tf,'А3J-А1')]]],
+        ['r160p',[['РОД РАБОТЫ – «ТЛФ»',F=>v(F.r.P.sel.rod,'ТЛФ')],['ВИД РАБОТЫ ТЛФ – «А3J-А1»',F=>v(F.r.P.sel.vidTlf,'А3J-А1')],['СЛУХ. ПРИЕМ – «А1»',F=>v(F.r.P.sel.sluh,'А1')]]]]},
+      {h:'Приём по каналу А1',p:[['pnr',[['Переключатель А1 – «ПНР» (горит табло А1)',F=>v(F.p.P.chSw['А1'],'ПНР')],['Переключатель I – «ИНФОРМ.»',F=>v(F.p.P.kI,'ИНФОРМ.')],
+        ['Переключатель II – «2» (ПР. А1)',F=>v(F.p.P.kII,'2')||F.p.s.rxOk],
+        ['Корреспондент передаёт: нажать кнопку «КОРРЕСПОНДЕНТ» справа',F=>F.p.s.rxOk]]]],
+        r:'Стрелка колеблется – идёт приём',need:F=>F.p.s.pit},
+      {h:'Передача по каналу А1',p:[['pnr',[['Переключатель II – «1» (ПЕР. А1)',F=>v(F.p.P.kII,'1')],['Нажать тангенту (кнопка справа или пробел)',F=>F.p.s.txOk]]]],r:'Стрелка колеблется в такт передаче',need:F=>F.p.s.pit}]},
     lazur:{t:'1. Включение возбудителя «Лазурь»',list:'laz',steps:[
       {h:'Включить питание Б3-28',p:[['lazur',[['Б3-28: тумблер СЕТЬ – вверх',F=>F.l.net]]]],r:'Горит «ПИТАНИЕ ОГ» (ОГ в дежурном режиме)'},
       {h:'Проверить напряжения Б3-28',p:[['lazur',[['Б3-28: переключатель КОНТРОЛЬ НАПРЯЖЕНИЙ – «СЕТЬ» и остальные положения',F=>F.l.b3Checked]]]],r:'Стрелка ИНД – в чёрном секторе',need:F=>F.l.net},
-      {h:'Контроль питания',p:[['lazur',[['Ручку КОНТРОЛЬ отжать (клик по центру)',F=>F.l.P.kontr.pulled||F.l.pitChecked],['Повернуть на «ПИТ.»',F=>v(F.l.P.kontr,'ПИТ.')||F.l.pitChecked],
-        ['Прижать',F=>F.l.pitChecked]]]],r:'Стрелка «И» – в закрашенном секторе',need:F=>F.l.net},
       {h:'Питание устройства',p:[['lazur',[['Тумблер ПИТАНИЕ УСТРОЙСТВА – вверх',F=>F.l.powered]]]],r:'Горит лампочка «Питание устройства»'},
+      {h:'Контроль питания',p:[['lazur',[['Ручку КОНТРОЛЬ отжать (клик по центру)',F=>F.l.P.kontr.pulled||F.l.pitChecked],['Повернуть на «ПИТ.»',F=>v(F.l.P.kontr,'ПИТ.')||F.l.pitChecked],
+        ['Прижать',F=>F.l.pitChecked]]]],r:'Стрелка «И» – в закрашенном секторе',need:F=>F.l.powered},
       {h:'Проверить индикаторы',p:[['lazur',[['Нажать ОТСЧЕТ ЧАСТОТЫ (УПРАВЛЕНИЕ – пока не «МЕСТН.»: частота ещё не задана)',F=>F.l.eightsShown]]]],r:'На табло «Килогерцы» несколько секунд горят все «8», затем табло гаснет',need:F=>F.l.powered},
       {h:'Прогрев ОГ',p:[['lazur',[['Дождаться, пока погаснет «АВАРИЯ ОГ»',F=>F.l.powered&&F.l.ogWarm]]]]},
       {h:'Местное управление',p:[['lazur',[['УПРАВЛЕНИЕ – «МЕСТН.»',F=>F.l.local]]]]},
-      {h:'Установить частоту',p:[['lazur',[['Ручками набора – 09850.00',F=>F.l.local&&F.l.knob===F.l.TARGET&&F.l.ready]]]],r:'Частота устанавливается сразу, горит «ГОТОВ К РАБОТЕ»'},
+      {h:'Установить частоту',p:[['lazur',[['Ручками набора – 09850.00 (частота передачи по задаче на связь)',F=>F.l.local&&F.l.knob===F.l.TARGET&&F.l.ready]]]],r:'Частота устанавливается сразу, горит «ГОТОВ К РАБОТЕ»'},
       {h:'Отсчёт частоты',p:[['lazur',[['Нажать ОТСЧЕТ ЧАСТОТЫ',F=>F.l.freqShown]]]],r:'На табло несколько секунд – 09850.00',need:F=>F.l.powered},
       {h:'Проверка несущей',p:[['lazur',[['ВИД РАБОТЫ – «1К ТФ»',F=>v(F.l.P.sel.vid,'1К ТФ')],['РОД РАБОТЫ ТФ – «НЕСУЩАЯ»',F=>v(F.l.P.sel.tf,'НЕСУЩАЯ')||F.l.carrierChecked]]]],r:'Горят «ГОТОВ К РАБОТЕ» и «РАБОТА»',need:F=>F.l.powered},
-      {h:'Род работы',p:[['lazur',[['РОД РАБОТЫ ТФ – «А3Н-В1»',F=>v(F.l.P.sel.tf,'А3Н-В1')]]]],r:'Горит «РАБОТА»'},
+      {h:'Род работы',p:[['lazur',[['РОД РАБОТЫ ТФ – «А3J-А1»',F=>v(F.l.P.sel.tf,'А3J-А1')]]]],r:'Горит «РАБОТА»'},
       {h:'Встроенный контроль',p:[['lazur',[['КОНТРОЛЬ – «СИНТ.» (отжать, повернуть, прижать)',F=>F.l.kontrChecked]]]],r:'Стрелка «И» – в чёрном секторе. ПЧ, УРЧ и УСТР. при работе не включать',need:F=>F.l.powered}]},
     r160p:{t:'2. Включение приёмника Р-160П',list:'r160p',steps:[
       {h:'Настройка неоперативных органов управления',p:[['r160p',[['АТТЕН – «0»',F=>v(F.r.P.window.atten,'0')],['СК – «ОТКЛ»',F=>v(F.r.P.window.sk,'ОТКЛ')],['ВЕНТ – «АВТ»',F=>v(F.r.P.window.vent,'АВТ')],
-        ['АРПД – «ОТКЛ»',F=>v(F.r.P.window.arpd,'ОТКЛ')],['ОГ – «ВНУТР»',F=>v(F.r.P.window.og,'ВНУТР ОГ')],['АПЧ – «ОТКЛ»',F=>v(F.r.P.window.apch,'ОТКЛ')],['СЛОЖ АРУ – «ОТКЛ»',F=>v(F.r.P.window.slozh,'ОТКЛ')]]]]},
+        ['АРПД – «ОТКЛ»',F=>v(F.r.P.window.arpd,'ОТКЛ')],['ОГ – «ВНУТР»',F=>v(F.r.P.window.og,'ВНУТР ОГ')],['АПЧ – «ОТКЛ»',F=>v(F.r.P.window.apch,'ОТКЛ')],['СЛОЖ АРУ – «ОТКЛ»',F=>v(F.r.P.window.slozh,'ОТКЛ')]]]],keep:()=>true},   // галочка не пропадает: при настройке СУ (УТК 4) АТТЕН законно ставят «−30»
       {h:'Местное управление',p:[['r160p',[['ВИД УПРАВЛЕНИЯ – «МЕСТН»',F=>F.r.local]]]]},
       {h:'Включить питание Б3-28',p:[['r160p',[['Б3-28: тумблер СЕТЬ – вверх',F=>F.r.net]]]]},
       {h:'Проверить напряжения Б3-28',p:[['r160p',[['Б3-28: переключателем пройти положения',F=>F.r.b3Checked]]]],r:'Стрелка ИНД блока – в чёрном секторе',need:F=>F.r.net},
       {h:'Опорный генератор',p:[['r160p',[['Тумблер ОГ – вверх',F=>F.r.P.toggles.og.on]]]],r:'Горит лампочка над ОГ'},
       {h:'Питание',p:[['r160p',[['Тумблер ПИТАНИЕ – вверх',F=>F.r.P.toggles.pit.on&&F.r.ready]]]],r:'Горят лампочка над ПИТАНИЕ и «ГОТОВ К РАБОТЕ»'},
-      {h:'Установить частоту',p:[['r160p',[['Ручками набора – 14500.00 кГц',F=>F.r.local&&F.r.knob===F.r.TARGET]]]]},
-      {h:'Отсчёт частоты',p:[['r160p',[['Нажать ОТСЧЕТ ЧАСТОТЫ',F=>F.r.freqShown]]]],r:'На индикаторе 14500.00',need:F=>F.r.P.toggles.pit.on},
-      {h:'Погасить индикатор',p:[['r160p',[['Нажать ОТСЧЕТ ЧАСТОТЫ ещё раз',F=>F.r.freqHidden]]]],r:'Индикатор гаснет (экономия ресурса ламп)',need:F=>F.r.P.toggles.pit.on},
-      {h:'Приём ОПС с полной несущей по НБ',p:[['r160p',[['СЛУХ ПРИЕМ – «В1»',F=>v(F.r.P.sel.sluh,'В1')],['РОД РАБОТЫ – «ТЛФ»',F=>v(F.r.P.sel.rod,'ТЛФ')],
-        ['ВИД РАБОТЫ – «А3Н-В1»',F=>v(F.r.P.sel.vidTlf,'А3Н-В1')],['ВИД РгУ – АРУ (не «РРУ»)',F=>!v(F.r.P.sel.aru,'РРУ')]]]]},
       {h:'Проверить питание приёмника',p:[['r160p',[['Ручку КОНТРОЛЬ отжать (клик по центру)',F=>F.r.P.kontr.pulled||F.r.pitChecked],['Повернуть на «ПИТАНИЕ»',F=>v(F.r.P.kontr,'ПИТАНИЕ')||F.r.pitChecked],
-        ['Прижать',F=>F.r.pitChecked]]]],r:'Стрелка ИНД – в чёрном секторе',need:F=>F.r.P.toggles.pit.on}]}
+        ['Прижать',F=>F.r.pitChecked]]]],r:'Стрелка ИНД – в чёрном секторе',need:F=>F.r.P.toggles.pit.on},
+      {h:'Установить частоту',p:[['r160p',[['Ручками набора – 09330.00 кГц (частота приёма по задаче на связь)',F=>F.r.local&&F.r.knob===F.r.TARGET]]]]},
+      {h:'Отсчёт частоты',p:[['r160p',[['Нажать ОТСЧЕТ ЧАСТОТЫ',F=>F.r.freqShown]]]],r:'На индикаторе 09330.00',need:F=>F.r.P.toggles.pit.on},
+      {h:'Погасить индикатор',p:[['r160p',[['Нажать ОТСЧЕТ ЧАСТОТЫ ещё раз',F=>F.r.freqHidden]]]],r:'Индикатор гаснет (экономия ресурса ламп)',need:F=>F.r.P.toggles.pit.on},
+      {h:'Приём телефонии по ВБП',p:[['r160p',[['РОД РАБОТЫ – «ТЛФ»',F=>v(F.r.P.sel.rod,'ТЛФ')],['ВИД РАБОТЫ ТЛФ – «А3J-А1»',F=>v(F.r.P.sel.vidTlf,'А3J-А1')],
+        ['СЛУХ. ПРИЕМ – «А1»',F=>v(F.r.P.sel.sluh,'А1')],['ВИД РгУ – «РРУ»',F=>v(F.r.P.sel.aru,'РРУ')]]]]}]}
   };
   // «Зачем»: цель каждого шага упражнения (по учебнику «Радиостанция Р-161А-2М»), выводится в карточке под действиями
   const WHY={
     lazur:[
       'Б3-28 питает весь возбудитель. С подачей сети сразу включается опорный генератор (ОГ) в дежурном режиме: его кварц должен прогреться, только тогда частота возбудителя будет стабильной.',
       'Убедиться, что блок питания выдаёт все напряжения в норме, до того как нагружать его блоками возбудителя: при неисправном питании возбудитель будет работать неправильно.',
-      'Встроенным прибором «И» проверить, что на возбудитель пришло общее питание. Ручку КОНТРОЛЬ поворачивают только отжатой – так не сбиваются положения при работе.',
       'Включаются все блоки возбудителя: синтезатор частот и тракт формирования сигнала.',
+      'Встроенным прибором «И» проверить, что на возбудитель пришло общее питание. Ручку КОНТРОЛЬ поворачивают только отжатой – так не сбиваются положения при работе.',
       'Все «8» на табло – проверка, что светятся все сегменты индикатора (частота ещё не задана: возбудитель не в «МЕСТН.» и с пульта её не получал). Иначе можно неверно прочитать частоту.',
       'Пока ОГ не вошёл в режим (горит «АВАРИЯ ОГ»), частота синтезатора нестабильна – работать на ней нельзя.',
       'В «МЕСТН.» частоту и режимы задают с передней панели самого возбудителя. Так возбудитель проверяют автономно, без ПНР.',
       'В «МЕСТН.» набранная ручками частота сразу поступает в синтезатор. «ГОТОВ К РАБОТЕ» означает, что синтезатор перестроился на неё.',
       'Сверить по табло, что введена именно заданная частота: ошибка частоты – нет связи с корреспондентом или помеха чужой радиосети.',
       'В «НЕСУЩАЯ» возбудитель выдаёт немодулированный сигнал и без сигнала на входе. Горят «ГОТОВ К РАБОТЕ» и «РАБОТА» – значит, возбудитель формирует выходной сигнал на заданной частоте.',
-      'Установить вид излучения, на котором будет вестись связь (по радиоданным): А3Н-В1 – однополосная телефония по нижней боковой с полной несущей.',
+      'Установить вид излучения, на котором будет вестись связь (по радиоданным): А3J-А1 – однополосная телефония по верхней боковой с подавленной несущей. На нём же станция будет работать с ПНР (упражнение 3).',
       'Проверить синтезатор – блок, формирующий все частоты возбудителя. Положения ПЧ, УРЧ и УСТР. при работе не включают (в них включается тракт обратного преобразования для проверки, и работа возбудителя на передачу нарушается).'],
     r160p:[
       'Неоперативные органы – в штатное положение: АТТЕН «0» – входной сигнал без ослабления; СК «ОТКЛ» – к входу подключена антенна (при сквозном контроле она отключена); ОГ «ВНУТР» – приёмник работает от своего опорного генератора; АПЧ и другие автоматические режимы при обычной работе выключены.',
@@ -14460,11 +14499,11 @@ const TRAIN=(function(){
       'Убедиться, что блок питания выдаёт все напряжения в норме, прежде чем включать приёмник.',
       'Опорный генератор «Гиацинт-М» задаёт стабильность частоты настройки приёмника, ему нужен прогрев.',
       'Включаются блоки приёмника. «ГОТОВ К РАБОТЕ» – приёмник настроился на частоту и может принимать.',
+      'Встроенным прибором проверить питание блоков приёмника: стрелка в чёрном секторе – напряжения в норме.',
       'Частоту приёма набирают декадными переключателями – в «МЕСТН» она сразу задаёт настройку приёмника.',
       'Сверить по индикатору, что приёмник стоит на заданной частоте.',
       'Индикатор частоты гасят после проверки – для экономии ресурса ламп индикатора.',
-      'Подготовить приёмник к виду сигнала корреспондента: телефония по нижней боковой (А3Н-В1), слуховой приём «В1». АРУ поддерживает постоянную громкость при замираниях сигнала.',
-      'Встроенным прибором проверить питание блоков приёмника: стрелка в чёрном секторе – напряжения в норме.'],
+      'Подготовить приёмник к виду сигнала корреспондента: телефония по верхней боковой с подавленной несущей (А3J-А1), слуховой приём «А1». При РРУ уровень на выходе задают ручкой УСИЛЕНИЕ – так его выставляют по П-321 (+0,5 Нп).'],
     pnr:[
       'Перед включением органы ПНР – в исходное положение, чтобы при подаче питания станция не начала излучать и не подключила лишние каналы. Переключатель I – «БП», чтобы сразу проверить питание.',
       'С подачей сети на ПУ БК (пульт управления блоком коммутации) горит авария «ВОЗБ» – возбудитель ещё не включён. Звук отключают, световая сигнализация остаётся до устранения причины.',
@@ -14474,8 +14513,8 @@ const TRAIN=(function(){
       '«МД» – местно-дистанционное управление: частоту возбудитель получает с ПНР из ЗУ АППС-94, а не с ручек на своей панели.',
       'ЗУ АППС-94 хранит частоты и антенны 20 фиксированных волн. Набрав волну заранее, станцию перестраивают на неё одной кнопкой «ВКЛ.».',
       'По «ВКЛ.» возбудитель перестраивается на частоту волны из ЗУ, к передатчику подключается антенна этой волны.',
-      'Приёмник в «МД» тоже получает частоту с ЗУ: станция готова к приёму на волне приёма.',
-      'Согласующее устройство (СУ) подгоняет сопротивление антенны к 75 Ом, тогда усилитель мощности отдаёт в антенну наибольшую мощность. Настройку ведут без излучения, по измерительному мосту.',
+      'Приёмник в «МД» тоже получает частоту с ЗУ: станция готова к приёму на волне приёма.'],
+    vbp:[
       'После прогрева ламп и снятия запрета БУ СУ подаётся высокое – передатчик готов излучать, загорается «РАБОТА».',
       'Передатчик и приёмник ставят на одну и ту же боковую (верхнюю, А3J-А1): иначе корреспондента не будет слышно.',
       'Канал А1 в положении «ПНР» подключает приём к гарнитуре начальника радиостанции. Прибор на «ПР. А1» показывает, что сигнал корреспондента приходит.',
@@ -14497,7 +14536,7 @@ const TRAIN=(function(){
   };
   // предлоги, союзы и другие слова из одной-двух букв не оставляем в конце строки – склеиваем со следующим словом
   const nb=t=>String(t).replace(/(?<=^|[\s«(])([А-Яа-яЁё]{1,2})\s+(?=\S)/g,'$1\u00A0');
-  const ORDER=['lazur','r160p','pnr','busu'];         // последовательность упражнений по методике
+  const ORDER=['lazur','r160p','pnr','busu','vbp'];         // последовательность упражнений по методике
   let card,num,body,msg,help,sel,ex='lazur';
   try{ex=localStorage.getItem('r161-ex2')||'lazur';if(!EX[ex])ex='lazur';}catch(e){}
   const esc=t=>String(t).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
@@ -14508,7 +14547,7 @@ const TRAIN=(function(){
   // Упражнение (УТК) выполнено, только когда отмечены все шаги.
   const STK='r161-train-sticky',FIN={
     lazur:'Возбудитель включён, частота установлена, сигнал на выходе',r160p:'Приёмник подготовлен к работе и проверен',
-    pnr:'Радиостанция включена с ПНР, телефонная работа по ВБП (А1)',busu:'СУ настроено без излучения, код записан, запрет высокого снят'};
+    pnr:'Радиостанция включена с ПНР, волны передачи и приёма включены',vbp:'Подано высокое, телефонная работа по ВБП (А1): приём и передача проверены',busu:'СУ настроено без излучения, код записан, запрет высокого снят'};
   let sticky={};try{sticky=JSON.parse(localStorage.getItem(STK)||'{}')||{};}catch(e){sticky={};}
   const stepAll=(st,F)=>st.p.every(([w,acts])=>acts.every(a=>okF(a[1],F)));
   function doneList(k,F){const sk=sticky[k]||(sticky[k]={});let ch=false;
@@ -14653,23 +14692,33 @@ const CW=(function(){
   ['pointerdown','keydown'].forEach(n=>document.addEventListener(n,()=>{if(MODE.cur==='comm')wake();},true));
   // режим слухового приёма Р-160П
   function rxMode(){const r=typeof R160!=='undefined'&&R160.status?R160.status():null;if(!r||!r.ready||r.kHz10<0)return null;
+    const p=PNR.status();if(p&&p.rezhim!=='ДУПЛ.'&&p.key)return null;
     const amp={rru:r.aru==='РРУ',gain:r.gain,att:parseInt(r.atten,10)||0};      // РРУ / АРУ, УСИЛЕНИЕ А1, А3, F3, АТТЕН
-    if(r.sluh==='А1-Ул'||r.sluh==='А1-Ш')return Object.assign({kind:'А1',bw:r.sluh==='А1-Ул'?350:1500,f:r.kHz10,ton:r.ton,name:r.sluh==='А1-Ул'?'А1-У':'А1-Ш',ok:r.rod==='ОТКЛ'},amp);
+    if(r.sluh==='А1-Ул'||r.sluh==='А1-Ш')return Object.assign({kind:'А1',bw:r.sluh==='А1-Ул'?350:1500,f:r.kHz10,ton:r.ton,name:r.sluh==='А1-Ул'?'А1-У':'А1-Ш',ok:true},amp);
+    if(r.rod==='ТЛФ'&&['А1','В1'].includes(r.sluh)&&r.ch[r.sluh]&&p?.phoneRoute[r.sluh]==='ПНР'){
+      return Object.assign({kind:'ТФ',channel:r.sluh,bw:3100,f:r.kHz10,ton:r.ton,name:'ТЛФ '+r.sluh,ok:true},amp);
+    }
     if(r.sluh==='F-1КАНАЛ'&&r.rod==='ТЛГ')return Object.assign({kind:'F1',bw:1200,f:r.kHz10,ton:r.ton,shift:r.vidTlg,name:'F-1КАН., '+r.vidTlg,ok:true},amp);
+    if(r.sluh!=='ОТКЛ')return Object.assign({kind:'ШУМ',bw:3100,f:r.kHz10,ton:r.ton,name:r.sluh,ok:true},amp);
     return null;}
   function volume(){const p=typeof PNR!=='undefined'&&PNR.status?PNR.status():null;
     if(!on||MODE.cur!=='comm')return 0;if(p&&p.gr!=='РАБОТА')return 0;const g=p?p.gromk:5;return 0.05+0.55*Math.pow(g/10,1.4);}
   const base=m=>380+m.ton*90;                       // ручка ТОН: 380…1280 Гц
   // усиление приёмника: при РРУ – ручка УСИЛЕНИЕ (положение 6 – номинал, шаг ≈ 4 дБ), при АРУ – постоянный уровень
-  const rxGain=m=>m.rru?Math.pow(10,(m.gain-6)/5):1;
+  const rxGain=m=>m.kind==='ТФ'?R160.outputGain(m.channel):(m.rru?Math.pow(10,(m.gain-6)/5):1);
   // АТТЕН ослабляет сигнал из антенны; шум приёмника (собственный) ослабляется меньше
   const attSig=m=>Math.pow(10,m.att/20),attNoise=m=>Math.pow(10,m.att/40);
   // каждые 0,2 с: шум эфира по режиму приёма, громкость
   function tick(){if(!ctx)return;const m=rxMode(),v=volume(),t=ctx.currentTime;
     master.gain.setTargetAtTime(v,t,0.05);
     rxG.gain.setTargetAtTime(m&&m.ok?rxGain(m):1,t,0.03);
-    if(m&&m.ok){noiseF.frequency.setTargetAtTime(base(m),t,0.05);noiseF.Q.setTargetAtTime(m.kind==='А1'?(m.bw<500?9:1.2):3,t,0.05);
-      noiseG.gain.setTargetAtTime((m.kind==='А1'?(m.bw<500?1.8:0.7):1.0)*attNoise(m),t,0.1);}   // шум эфира: в узкой полосе тише по мощности
+    if(m&&m.ok){
+      const phone=m.kind==='ТФ'||m.kind==='ШУМ';
+      noiseF.frequency.setTargetAtTime(phone?1700:base(m),t,0.05);
+      noiseF.Q.setTargetAtTime(phone?0.7:m.kind==='А1'?(m.bw<500?9:1.2):3,t,0.05);
+      const level=phone?0.06:m.kind==='А1'?(m.bw<500?1.8:0.7):1.0;
+      noiseG.gain.setTargetAtTime(level*attNoise(m),t,0.1);
+    }   // шум эфира: в узкой полосе тише по мощности
     else noiseG.gain.setTargetAtTime(0,t,0.05);
     const key=m?[m.kind,m.name,m.ok,m.f,m.ton,m.att].join('|'):'';if(key!==lastMode){lastMode=key;for(const id in snd)retune(snd[id]);}}
   setInterval(tick,200);
@@ -14677,13 +14726,14 @@ const CW=(function(){
     const o=ctx.createOscillator(),g=ctx.createGain();o.type='sine';g.gain.value=0;o.connect(g);g.connect(rxG);o.start();
     s=snd[p.id]={o,g,off:null,f:p.f,tg:p.tg,call:p.call,down:false,hist:[],marks:[],lastDown:0,lastUp:0,text:'',entry:null,last:0,flush:null};return s;}
   // что слышно от отправителя при текущей настройке приёмника: громкость и высоты тонов «нажатия» и «отжатия»
-  function hear(s){const m=rxMode();if(!m||!m.ok)return null;const df=(m.f-s.f)*10;     // расстройка, Гц
+  function hear(s){const m=rxMode();if(!m||!m.ok||!['А1','F1'].includes(m.kind))return null;const df=(m.f-s.f)*10;     // расстройка, Гц
     if(m.kind==='F1'&&String(s.tg).indexOf('F1')!==0)return null;                         // АТ-сигнал в тракте ЧТ не слышен
     if(Math.abs(df)>m.bw)return null;
     const pitch=base(m)-df;if(pitch<120||pitch>3000)return null;                          // нулевые биения – тона нет
     let a=Math.abs(df)<m.bw*0.6?1:1-(Math.abs(df)-m.bw*0.6)/(m.bw*0.4);
     if(m.kind==='F1'&&m.shift!==s.tg)a*=0.35;                                              // сдвиг не тот – сигнал искажён
-    const sh=String(s.tg).indexOf('F1')===0?Math.min(600,parseInt(s.tg.slice(3),10)||200):0;
+    const shift=/^F1-(125|200|250|500|1000|6000)$/.exec(String(s.tg));
+    const sh=shift?Number(shift[1]):0;
     const weak=!rxAntFits(m.f);                                                            // приёмная антенна не для этой частоты
     return {a:0.5*a*attSig(m)*(weak?0.1:1),mark:pitch,space:sh?pitch+sh:0,bad:m.kind==='F1'&&m.shift!==s.tg||weak};}
   function retune(s){if(!ctx)return;const h=hear(s),t=ctx.currentTime;
@@ -14738,12 +14788,35 @@ const CW=(function(){
     auto=setTimeout(step,0);return true;}
   function stop(){if(auto){clearTimeout(auto);auto=null;}}
   function setOn(v){on=!!v;try{localStorage.setItem('r161-sound',on?'1':'0');}catch(e){}if(on)wake();tick();}
-  return {rx,side,play,stop,busy:()=>!!auto,keyTs:()=>autoTs,keyZn:()=>autoTs!=null?autoZn:0,rxMode,setOn,isOn:()=>on,wake,MORSE,_a:()=>({ctx,master,rxG,snd})};
+  return {rx,hear,side,play,stop,busy:()=>!!auto,keyTs:()=>autoTs,keyZn:()=>autoTs!=null?autoZn:0,rxMode,setOn,isOn:()=>on,wake,MORSE,_a:()=>({ctx,master,rxG,snd})};
 })();
 
+// учебный корреспондент («Обучение»): по кнопке «КОРРЕСПОНДЕНТ» несколько секунд передаёт на радиоданных УТК –
+// 9330,0 кГц, А3J-А1 (канал А1), номинальный генератор; принимается, только если приёмник точно на этой частоте и боковой
+const SIMCORR=(function(){let until=0,timer=null;const F=933000,CH='А1',DUR=6000;
+  const on=(ch,f)=>Date.now()<until&&ch===CH&&f===F;
+  function tick(){const left=until-Date.now(),b=document.getElementById('sim-corr');
+    if(b){b.classList.toggle('active',left>0);const sm=b.querySelector('small');
+      if(sm)sm.textContent=left>0?'передаёт ещё '+Math.ceil(left/1000)+' с (9330,0 кГц, А3J-А1)':'передаст сигнал 6 с: 9330,0 кГц, А3J-А1';}
+    try{if(typeof PNR!=='undefined'&&PNR.ext)PNR.ext();}catch(e){}
+    try{if(typeof R160!=='undefined'&&R160.ext)R160.ext();}catch(e){}
+    if(left<=0&&timer){clearInterval(timer);timer=null;}}
+  function start(){until=Date.now()+DUR;clearInterval(timer);timer=setInterval(tick,300);tick();}
+  return {on,start,F,CH};
+})();
 const AIR=(function(){
   let ws=null,timer=null,ok=false,port=47162,call='';
   const id=Math.random().toString(36).slice(2,10),rx=[],seen=new Set();let pn=0;
+  const ssbCarrier={
+    'А3J':'подавленная несущая',
+    'А3А':'ослабленная несущая, 10%',
+    'А3Н':'несущая 50%'
+  };
+  const ssbMode=tf=>typeof tf==='string'&&/^А3[JАН]-[АВ]1$/.test(tf)?tf.slice(0,3):null;
+  function ssbLabel(tf){
+    const mode=ssbMode(tf);
+    return mode?tf+' ('+ssbCarrier[mode]+')':'';
+  }
   const fmt=v=>v>=0?(v/100).toFixed(2).padStart(8,'0').replace('.',','):'–';
   const $=i=>document.getElementById(i);
   try{call=localStorage.getItem('r161-call')||'';port=+(localStorage.getItem('r161-port')||47162);}catch(e){}
@@ -14762,15 +14835,45 @@ const AIR=(function(){
   }
   function start(){$('air-call').value=call;$('air-port').value=port;paintSt();connect();
     // мост не запущен – новая попытка подключения раз в 3 с (а не каждую секунду)
-    let tick=0;clearInterval(timer);timer=setInterval(()=>{if(!ws&&++tick%3===0)connect();paintMe();sendGen();},1000);}
+    let tick=0;clearInterval(timer);timer=setInterval(()=>{
+      if(!ws&&++tick%3===0)connect();
+      paintMe();sendGen();
+      if(document.body.dataset.screen==='r160p')R160.ext();
+    },1000);}
   // генератор П-321 подан в канал (переключатель канала на ПНР – «П-321») и станция излучает – раз в секунду сообщаем в эфир
   // уровень сигнала на входе возбудителя: по нему корреспондент измеряет приёмный уровень своим П-321
-  function sendGen(){if(MODE.cur!=='comm'||!ok||!ws||typeof P321==='undefined')return;const t=txState();if(!t.ok||t.tg)return;
-    const pf=PNR._f&&PNR._f();if(!pf)return;
-    const g={};t.sb.forEach(c=>{const lv=pf.P.chSw[c]&&pf.P.chSw[c].value==='П-321'?P321.genTo(c):null;if(lv!=null)g[c]=lv;});
-    if(Object.keys(g).length)try{ws.send(JSON.stringify({v:1,id,n:++pn,call,f:t.f,band:t.band,gen:g,ts:Date.now()}));}catch(e){}}
+  let generatorKey='',generatorSentAt=0,generatorWasOn=false;
+  function sendGen(){
+    if(MODE.cur!=='comm'||!ok||ws?.readyState!==1){generatorWasOn=false;generatorKey='';return;}
+    const t=txState('П-321'),g={};
+    if(t.ok&&!t.tg&&typeof P321!=='undefined'){
+      t.sb.forEach(ch=>{const level=P321.genTo(ch);if(level!=null)g[ch]=level;});
+    }
+    const active=Object.keys(g).length>0;
+    if(!active&&!generatorWasOn)return;
+    const message={f:t.f,band:t.band,gen:g,hz:(P321.status()?.f||1)*1000};
+    const key=JSON.stringify(message),now=Date.now();
+    if(key===generatorKey&&now-generatorSentAt<500)return;
+    try{
+      ws.send(JSON.stringify({v:1,id,n:++pn,call,...message,ts:now}));
+      // Повторяем команду выключения на следующих тактах на случай потери UDP.
+      if(!active)for(let i=1;i<=2;i++)setTimeout(()=>{
+        if(ok&&!generatorWasOn)try{ws.send(JSON.stringify({v:1,id,n:++pn,call,gen:{},ts:Date.now()}));}catch(e){}
+      },i*100);
+      generatorWasOn=active;generatorKey=key;generatorSentAt=now;
+    }catch(e){}
+  }
   // принятые «генераторы» корреспондентов: по ним П-321 показывает приёмный уровень (не старше 2,5 с)
-  const gens={};
+  const gens={},talk={},cwT={},generatorSequence={};
+  // корреспондент передаёт на частоте и боковой приёмника (генератор, речь – 3,5 с после фразы, ключ – 2 с)
+  function corrActive(ch){const r=rcv();if(!r)return false;const now=Date.now();
+    if(ch==='ТГ-1'||ch==='ТГ-2'){
+      const p=PNR.status();
+      return !!p&&p.tgChannel===ch&&Object.values(cwT).some(signal=>now-signal.t<2000&&CW.hear(signal));
+    }
+    if(corrGen(ch)!=null)return true;
+    for(const k in talk){const x=talk[k];if(x.f===r.kHz10&&x.sb.indexOf(ch)>=0&&now-x.t<(x.ttl||3500))return true;}
+    return false;}
   function corrGen(ch){const r=rcv();if(!r||!r.ch||!r.ch[ch])return null;let best=null;const now=Date.now();
     for(const k in gens){const x=gens[k];if(now-x.t>2500||x.f!==r.kHz10||x.g[ch]==null)continue;if(best==null||x.g[ch]>best)best=x.g[ch];}
     return best;}
@@ -14781,8 +14884,27 @@ const AIR=(function(){
     try{localStorage.setItem('r161-call',call);localStorage.setItem('r161-port',String(port));}catch(e){}
     paintMe();
   }
+  let microphoneFrame=null,textTxUntil=0;
+  const levelFromRms=rms=>rms>0.0001?P321.nomIn()+Math.log(rms/0.1):null;
+  function txLevel(ch){
+    const t=txState();
+    if(!PNR.status()?.key||!t.ok||t.tg||!t.sb.includes(ch))return null;
+    if(microphoneFrame&&Date.now()-microphoneFrame.t<250)return levelFromRms(microphoneFrame.rms);
+    return Date.now()<textTxUntil?P321.nomIn():null;
+  }
+  function corrLevel(ch){
+    const r=rcv();
+    if(!r?.ch[ch])return null;
+    let best=corrGen(ch);
+    for(const frame of Object.values(talk)){
+      if(frame.f!==r.kHz10||!frame.sb.includes(ch)||Date.now()-frame.t>(frame.ttl||3500))continue;
+      const level=frame.rms==null?P321.nomIn():levelFromRms(frame.rms);
+      if(level!=null&&(best==null||level>best))best=level;
+    }
+    return best;
+  }
   // передача возможна, когда станция излучает: ПИТАНИЕ и ВЫСОКОЕ на ПНР, запрет БУ СУ снят, «Лазурь» готова и в телефонии
-  function txState(){
+  function txState(source='ПНР'){
     const p=typeof PNR!=='undefined'&&PNR.status?PNR.status():null,l=typeof LAZ!=='undefined'&&LAZ.status?LAZ.status():null;
     if(!p||!l)return {ok:false,why:'станция не включена'};
     if(!p.pit)return {ok:false,why:'не включено ПИТАНИЕ передатчика (ПНР)'};
@@ -14792,13 +14914,18 @@ const AIR=(function(){
     if(l.vid==='ТГ'){                                  // слуховая телеграфия ключом (разд. 2.5.6–2.5.7)
       const tg=l.tg;if(!tg)return {ok:false,why:'возбудитель не в работе'};
       if(tg!=='А1'&&tg.indexOf('F1')!==0)return {ok:false,why:'РОД РАБОТЫ ТГ «'+tg+'» в эмуляторе не реализован – нужен «А1» или «F1-…»'};
-      if(!p.tgPnr)return {ok:false,why:'на ПНР ТГ-1 (ТГ-2) не в положении «ПНР» – ключ не подключён'};
+      if(!p.tgChannel)return {ok:false,why:'на ПНР ТГ-1 (ТГ-2) не в положении «ПНР» – ключ не подключён'};
       return {ok:true,f:l.kHz10,band:p.band,tg};}
-    const sb=Object.keys(l.ch||{}).filter(k=>l.ch[k]);
-    if(!sb.length)return {ok:false,why:'вид работы «Лазури» – не телефония (нужен ТФ с А1 или В1)'};
-    return {ok:true,f:l.kHz10,band:p.band,sb};
+    const sides=Object.keys(l.ch||{}).filter(k=>l.ch[k]);
+    if(!sides.length)return {ok:false,why:'вид работы «Лазури» – не телефония (нужен ТФ с А1 или В1)'};
+    const sb=sides.filter(k=>p.phoneRoute[k]===source);
+    if(!sb.length)return {ok:false,why:'нужный канал А1 или В1 на ПНР не подключён к источнику «'+source+'»'};
+    return {ok:true,f:l.kHz10,band:p.band,sb,tf:l.tf};
   }
-  function rcv(){const r=typeof R160!=='undefined'&&R160.status?R160.status():null;return r&&r.ready&&r.kHz10>=0?r:null;}
+  function rcv(){
+    const r=typeof R160!=='undefined'&&R160.status?R160.status():null,p=PNR.status();
+    return r&&r.ready&&r.kHz10>=0&&!(p&&p.rezhim!=='ДУПЛ.'&&p.key)?r:null;
+  }
   function paintMe(){const e=$('air-me');if(!e)return;const t=txState(),r=rcv();
     // предупреждение под кнопкой «Передать» – всегда по текущему состоянию: причина устранена – гаснет, сменилась – обновляется
     const nt=$('air-note');if(nt&&nt.textContent){if(nt.dataset.k==='br'&&ok)nt.textContent='';
@@ -14806,7 +14933,7 @@ const AIR=(function(){
     const cm=CW.rxMode();
     const meHtml='Позывной: <b>'+call+'</b><br>ПРД: '+(t.ok?fmt(t.f)+' кГц ('+(t.tg?'ТГ '+t.tg+', ключ':t.sb.join(', '))+')':'<span style="color:#ffb86b">'+t.why+'</span>')+
       '<br>ПРМ: '+(r?fmt(r.kHz10)+' кГц'+(r.ch&&(r.ch['А1']||r.ch['В1'])?' ('+['А1','В1'].filter(k=>r.ch[k]).join(', ')+')':
-        cm?' (слуховой ТГ: '+cm.name+(cm.ok?'':' – РОД РАБОТЫ не «ОТКЛ»')+')':' – РОД РАБОТЫ не ТЛФ, СЛУХ. ПРИЕМ не ТГ'):'<span style="color:#ffb86b">Р-160П не готов</span>');
+        cm?' ('+(cm.kind==='ШУМ'?'шум, СЛУХ. ПРИЁМ: ':'слуховой приём: ')+cm.name+')':' – слуховой приём отключён'):'<span style="color:#ffb86b">Р-160П не готов</span>');
     if(e.innerHTML!==meHtml&&e.dataset.h!==meHtml){e.innerHTML=meHtml;e.dataset.h=meHtml;}
     // органы телеграфной работы – когда «Лазурь» в ТГ
     const tgm=!!(t.tg||(typeof LAZ!=='undefined'&&LAZ.status&&LAZ.status()&&LAZ.status().vid==='ТГ'));document.body.classList.toggle('tg-tx',tgm);
@@ -14814,15 +14941,16 @@ const AIR=(function(){
     const sT=(e,t)=>{if(e&&e.textContent!==t)e.textContent=t;},sP=(e,n,t)=>{if(e&&e[n]!==t)e[n]=t;};
     sT($('air-send'),tgm?(CW.busy()?'■ Остановить датчик':'Передать датчиком Морзе'):'Передать (тангента)');
     sP($('air-text'),'placeholder',tgm?'Текст для датчика Морзе (передаётся ключом с выбранной скоростью)':'Текст сообщения (передаётся, пока станция излучает)');
-    {const e=$('pnr-tangent'),h=tgm?'<b>КЛЮЧ</b><small>телеграфный ключ – удерживайте кнопку или пробел</small>':'<b>ПЕРЕДАЧА</b><small>нагрудный переключатель – удерживайте кнопку или пробел</small>';if(e&&e.dataset.h!==h){e.innerHTML=h;e.dataset.h=h;}}
-    const sb=$('air-snd');sT(sb,CW.isOn()?'🔊':'🔇');sP(sb,'title',CW.isOn()?'Звук приёмника включён (громкость – ручка ГРОМК. на ПНР, тумблер ГР – «РАБОТА»)':'Звук выключен');}
+    {const e=$('pnr-tangent'),h=tgm?'<b>КЛЮЧ</b><small>телеграфный ключ – удерживайте кнопку, пробел или F7</small>':'<b>ПЕРЕДАЧА</b><small>нагрудный переключатель – удерживайте кнопку, пробел или F7</small>';if(e&&e.dataset.h!==h){e.innerHTML=h;e.dataset.h=h;}}
+    const sb=$('air-snd'),audible=CW.isOn()&&PHONE.audioReady();sT(sb,audible?'🔊':'🔇');sP(sb,'title',audible?'Звук приёмника включён (громкость – ручка ГРОМК. на ПНР, тумблер ГР – «РАБОТА»)':'Звук выключен');}
   function garble(t){return t.replace(/[^\s]/g,()=>'~≈∿·'[Math.floor(Math.random()*4)]);}
   function add(e){if(e){rx.unshift(e);if(rx.length>100)rx.pop();}
     const box=$('air-rx');box.innerHTML='';
     rx.forEach(m=>{if(m.cw)m.text=dec?(m.full||'…'):'(телеграф '+m.tg+' – принимается на слух)';
       const d=document.createElement('div');d.className='rx'+(m.mine?' mine':'')+(m.bad?' bad':'')+(m.cw?' cw':'');
       const h=document.createElement('div');h.className='h';
-      h.textContent=m.time+' · '+(m.mine?'передано':m.call)+' · '+fmt(m.f)+' кГц'+(m.cw?' · ТГ '+m.tg:'')+
+      const tf=ssbLabel(m.tf);
+      h.textContent=m.time+' · '+(m.mine?'передано':m.call)+' · '+fmt(m.f)+' кГц'+(m.cw?' · ТГ '+m.tg:tf?' · '+tf:'')+
         (m.note?' · '+m.note:m.bad?(m.cw?' · искажения: сдвиг ЧТ не совпадает':' · неразборчиво: другая боковая или род работы'):'');
       const t=document.createElement('div');t.className='tx';t.textContent=m.text;d.append(h,t);box.appendChild(d);});}
   const now=()=>new Date().toTimeString().slice(0,8);
@@ -14836,14 +14964,37 @@ const AIR=(function(){
   function renderRx(){add(null);}
   function packet(raw){let p;try{p=JSON.parse(raw);}catch(e){return;}
     if(!p||p.v!==1||p.id===id)return;
-    if(p.gen&&typeof p.gen==='object'){if(MODE.cur==='comm'){const g={};['А1','В1'].forEach(c=>{if(typeof p.gen[c]==='number')g[c]=p.gen[c];});
-      gens[p.id]={f:p.f,g,t:Date.now(),call:String(p.call||'?').slice(0,16)};}return;}
-    if(typeof p.k==='number'){if(MODE.cur==='comm')CW.rx({id:p.id,call:String(p.call||'?').slice(0,16),f:p.f,tg:String(p.tg||'А1'),k:p.k,ts:+p.ts||0},cwEntry);return;}
+    if(typeof p.voice==='string'){
+      if(MODE.cur==='comm'){
+        const frame=PHONE.receive(p);
+        if(frame)talk[p.id]={f:p.f,sb:Array.isArray(p.sb)?p.sb:[],t:Date.now(),ttl:250,rms:frame.rms};
+      }
+      return;
+    }
+    if(p.gen&&typeof p.gen==='object'){if(MODE.cur==='comm'){
+      if(Number.isSafeInteger(p.n)){
+        if(p.n<=(generatorSequence[p.id]??-1))return;
+        generatorSequence[p.id]=p.n;
+      }
+      const g={};['А1','В1'].forEach(c=>{if(Number.isFinite(p.gen[c]))g[c]=p.gen[c];});
+      if(Object.keys(g).length===0){delete gens[p.id];return;}
+      gens[p.id]={f:p.f,sb:Object.keys(g),g,hz:Number.isFinite(p.hz)&&p.hz>=20&&p.hz<=20000?p.hz:1000,t:Date.now(),call:String(p.call||'?').slice(0,16)};}return;}
+    if(typeof p.k==='number'){
+      if(MODE.cur!=='comm')return;
+      const signal={id:p.id,call:String(p.call||'?').slice(0,16),f:p.f,tg:String(p.tg||'А1'),
+        k:p.k,ts:+p.ts||0,zn:Number.isFinite(p.zn)&&p.zn>0?p.zn:0};
+      cwT[p.id]={f:signal.f,tg:signal.tg,t:Date.now()};
+      CW.rx(signal,cwEntry);
+      return;
+    }
     if(typeof p.text!=='string')return;
+    talk[p.id]={f:p.f,sb:Array.isArray(p.sb)?p.sb:[],t:Date.now()};      // корреспондент говорит – для индикации приёма
     const key=p.id+'/'+p.n;if(seen.has(key))return;seen.add(key);if(seen.size>500)seen.clear();   // повтор пакета (несколько сетевых интерфейсов)
     if(MODE.cur!=='comm')return;
     const r=rcv();if(!r||r.kHz10!==p.f)return;                 // приёмник не настроен на эту частоту – не слышно
-    const sb=(p.sb||[]).find(k=>r.ch&&r.ch[k]),good=!!sb,txt=p.text.slice(0,2000);
+    const panel=PNR.status();
+    if(!panel||!Object.keys(r.ch||{}).some(k=>r.ch[k]&&panel.phoneRoute[k]==='ПНР'))return;
+    const sb=(p.sb||[]).find(k=>r.ch&&r.ch[k]&&panel.phoneRoute[k]==='ПНР'),good=!!sb,txt=p.text.slice(0,2000);
     // уровень на выходе канала (как по П-321): при РРУ его задаёт ручка УСИЛЕНИЕ А1 (В1) Р-160П, норма около +0,5 Нп
     let lvl=null,note='';
     if(good&&r.aru==='РРУ'){const f=R160._f&&R160._f();const g=f?(sb==='А1'?f.P.gains.a1:f.P.gains.v1).index:7;lvl=0.5+(g-7)*0.36;}
@@ -14852,15 +15003,37 @@ const AIR=(function(){
     if(an&&good){text=part(txt,0.6);note=an;}
     else if(lvl!=null&&lvl<-0.8){text=part(txt,lvl<-1.5?0.55:0.25);note='слабо: поднимите УСИЛЕНИЕ '+sb+' на Р-160П';}
     else if(lvl!=null&&lvl>1.2){text=part(txt,0.3);note='перегрузка: уменьшите УСИЛЕНИЕ '+sb+' на Р-160П';}
-    add({time:now(),call:String(p.call||'?').slice(0,16),f:p.f,text,bad:!good||!!note,note});}
+    const txMode=ssbMode(p.tf),rxMode=ssbMode(r.vidTlf);
+    const mismatch=good&&txMode&&rxMode&&txMode!==rxMode;
+    if(mismatch){
+      const tuning='несущая не соответствует настройке Р-160П «'+r.vidTlf+'»';
+      note=note?note+' · '+tuning:tuning;
+    }
+    add({time:now(),call:String(p.call||'?').slice(0,16),f:p.f,tf:p.tf,text,bad:!good||!!note,note});}
   // часть букв теряется (слабый сигнал или перегрузка)
   function part(t,q){return t.replace(/[^\s]/g,c=>Math.random()<q?'·':c);}
   // ключ (тангента ПНР в режиме ТГ): каждое нажатие и отпускание – пакет в эфир, свой тон – самоконтроль
   let keyDown=false;
-  function onKey(v){if(MODE.cur!=='comm')return;const t=txState();
+  function onKey(v){PHONE.key(v);if(MODE.cur!=='comm')return;const t=txState();
     if(!t.ok||!t.tg){if(keyDown){keyDown=false;CW.side(false);}return;}
     if(v===keyDown)return;keyDown=v;CW.side(v);
     if(ok)try{ws.send(JSON.stringify({v:1,id,n:++pn,call,f:t.f,band:t.band,tg:t.tg,k:v?1:0,ts:Math.round(CW.keyTs()!=null?CW.keyTs():performance.now()),zn:CW.keyZn()||undefined}));}catch(e){}}
+  function sendVoice(samples){
+    const t=txState();
+    if(MODE.cur!=='comm'||!ok||ws?.readyState!==1||ws.bufferedAmount>32768||!PNR.status()?.key||!t.ok||t.tg)return;
+    const bytes=new Uint8Array(samples.length*2),view=new DataView(bytes.buffer);
+    let sum=0;
+    for(let i=0;i<samples.length;i++){
+      const sample=Math.max(-1,Math.min(1,samples[i]));
+      sum+=sample*sample;
+      view.setInt16(i*2,Math.round(sample*32767),true);
+    }
+    let binary='';for(const byte of bytes)binary+=String.fromCharCode(byte);
+    try{
+      ws.send(JSON.stringify({v:1,id,n:++pn,call,f:t.f,band:t.band,sb:t.sb,tf:t.tf,rate:16000,voice:btoa(binary)}));
+      microphoneFrame={rms:Math.sqrt(sum/samples.length),t:Date.now()};
+    }catch(e){}
+  }
   const speed=()=>{const e=$('air-speed');return e?+e.value:60;};
   function send(){const note=$('air-note'),ta=$('air-text'),text=ta.value.trim();note.textContent='';
     if(CW.busy()){CW.stop();if(typeof PNR!=='undefined')PNR.key(false);paintMe();return;}
@@ -14870,9 +15043,10 @@ const AIR=(function(){
     if(t.tg){                                          // датчик Морзе: текст передаётся ключом
       CW.play(text,speed(),v=>PNR.key(v),()=>paintMe());
       add({time:now(),mine:true,f:t.f,text:text.toUpperCase()+'  ('+speed()+' зн/мин, ТГ '+t.tg+')'});ta.value='';paintMe();return;}
-    ws.send(JSON.stringify({v:1,id,n:++pn,call,f:t.f,band:t.band,sb:t.sb,text,ts:Date.now()}));
+    ws.send(JSON.stringify({v:1,id,n:++pn,call,f:t.f,band:t.band,sb:t.sb,tf:t.tf,text,ts:Date.now()}));
+    textTxUntil=Date.now()+Math.min(4000,800+text.length*60);
     if(typeof PNR!=='undefined'){PNR.key(true);setTimeout(()=>PNR.key(false),Math.min(4000,800+text.length*60));}   // на время фразы – передача
-    add({time:now(),mine:true,f:t.f,text});ta.value='';}
+    add({time:now(),mine:true,f:t.f,tf:t.tf,text});ta.value='';}
   function download(kind){
     let name,text;
     const save=(blob,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;
@@ -14897,12 +15071,271 @@ const AIR=(function(){
     const sp=$('air-speed');try{const v=localStorage.getItem('r161-speed');if(v)sp.value=v;}catch(e){}
     sp.addEventListener('change',()=>{try{localStorage.setItem('r161-speed',sp.value);}catch(e){}});
     const dc=$('air-dec');dc.checked=dec;dc.addEventListener('change',()=>{dec=dc.checked;try{localStorage.setItem('r161-dec',dec?'1':'0');}catch(e){}add(null);});
-    $('air-snd').addEventListener('click',()=>{CW.setOn(!CW.isOn());paintMe();});
+    $('air-snd').addEventListener('click',()=>{
+      const enable=!CW.isOn()||!PHONE.audioReady();
+      CW.setOn(enable);
+      if(enable)PHONE.wake();
+      paintMe();
+    });
     $('air-text').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();send();}});
+    setInterval(sendGen,200);
     $('air-call').value=call;$('air-port').value=port;paintMe();}
-  return {start,applySetup,download,init,txState,onKey,corrGen,_st:()=>({ok,port,call,id,rx,gens})};
+  return {start,applySetup,download,init,txState,onKey,sendVoice,corrGen,corrLevel,txLevel,syncGen:sendGen,corrActive,_st:()=>({ok,port,call,id,rx,gens,microphoneFrame,textTxUntil})};
 })();
-function initModes(){TRAIN.init();AIR.init();}
+/* ===== Голос и измерительный тон через существующий мост «Эфир» ===== */
+const PHONE=(()=>{
+  const RATE=16000,FRAME_SAMPLES=320;
+  let ctx=null,output=null,stream=null,capture=null,input=null;
+  let requested=false,requestVersion=0;
+  const voices=new Map(),tones=new Map();
+  let incomingVoice=null;
+
+  function wake(){
+    if(!ctx){
+      const Audio=window.AudioContext||window.webkitAudioContext;
+      if(!Audio)return null;
+      // Контекст использует частоту звукового устройства. В 16 кГц переводим отсчёты перед отправкой.
+      ctx=new Audio();
+      output=ctx.createGain();
+      output.connect(ctx.destination);
+    }
+    if(ctx.state==='suspended')ctx.resume().catch(()=>{});
+    return ctx;
+  }
+  function radioChannel(packet){
+    const r=R160.status(),p=PNR.status();
+    if(MODE.cur!=='comm'||!r?.ready||!p||r.kHz10!==packet.f)return null;
+    if(p.rezhim!=='ДУПЛ.'&&p.key)return null;
+    return (packet.sb||[]).find(ch=>r.sluh===ch&&r.ch[ch]&&p.phoneRoute[ch]==='ПНР')||null;
+  }
+  function gain(packet){
+    const ch=radioChannel(packet),p=PNR.status(),r=R160.status();
+    if(!ch||!CW.isOn()||p.gr!=='РАБОТА')return 0;
+    const speech=typeof packet.voice==='string'?3:1;
+    return Math.min(1.5,speech*Math.pow(p.gromk/10,1.4)*R160.outputGain(ch)*R160.inputGain());
+  }
+  function paint(){
+    const button=document.getElementById('air-mic');
+    if(!button)return;
+    button.textContent=requested?'Ожидает микрофон…':stream?'Микрофон включён':'Включить микрофон';
+    button.disabled=requested;
+    button.setAttribute('aria-pressed',String(!!stream));
+    document.getElementById('air-voice-key').classList.toggle('active',!!PNR.status()?.key);
+  }
+  function error(message){
+    document.getElementById('air-note').textContent=message;
+  }
+  function stopMic(){
+    requestVersion++;
+    requested=false;
+    if(stream)stream.getTracks().forEach(track=>track.stop());
+    stream=null;
+    if(input)input.disconnect();
+    if(capture){capture.onaudioprocess=null;capture.disconnect();}
+    input=null;capture=null;
+    PNR.key(false);
+    paint();
+  }
+  async function toggleMic(){
+    if(stream||requested){stopMic();return;}
+    const version=++requestVersion;
+    try{
+      if(!navigator.mediaDevices?.getUserMedia)throw Error('Для микрофона откройте HTML с диска в Chrome и разрешите доступ к микрофону.');
+      wake();CW.setOn(true);
+      requested=true;paint();
+      const media=await navigator.mediaDevices.getUserMedia({audio:{
+        channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true
+      }});
+      if(version!==requestVersion){media.getTracks().forEach(track=>track.stop());return;}
+      stream=media;
+      stream.getTracks().forEach(track=>{track.enabled=false;track.onended=stopMic;});
+      input=ctx.createMediaStreamSource(stream);
+      const high=ctx.createBiquadFilter(),low=ctx.createBiquadFilter();
+      high.type='highpass';high.frequency.value=300;
+      low.type='lowpass';low.frequency.value=3400;
+      // ScriptProcessor работает при открытии автономного HTML через file://.
+      capture=ctx.createScriptProcessor(1024,1,1);
+      const samples=new Float32Array(FRAME_SAMPLES);
+      let index=0,phase=0,sum=0,count=0;
+      capture.onaudioprocess=event=>{
+        if(!capture?.enabled){index=0;phase=0;sum=0;count=0;return;}
+        const data=event.inputBuffer.getChannelData(0);
+        for(const sample of data){
+          sum+=sample;count++;phase+=RATE;
+          if(phase>=ctx.sampleRate){
+            phase-=ctx.sampleRate;
+            samples[index++]=sum/count;sum=0;count=0;
+            if(index===samples.length){AIR.sendVoice(samples);index=0;}
+          }
+        }
+      };
+      input.connect(high);high.connect(low);low.connect(capture);capture.connect(ctx.destination);
+      requested=false;key(!!PNR.status()?.key);paint();
+      document.getElementById('air-note').textContent='Удерживайте «Говорить» и говорите в микрофон.';
+    }catch(e){
+      if(version!==requestVersion)return;
+      stopMic();
+      error(e.name==='NotAllowedError'?'Разрешите доступ к микрофону в браузере.':
+        e.name==='NotFoundError'?'Подключите микрофон и нажмите «Включить микрофон».':e.message);
+    }
+  }
+  function key(down){
+    if(ctx?.state==='suspended')ctx.resume().catch(()=>{});
+    const t=AIR.txState();
+    const enabled=!!(down&&stream&&MODE.cur==='comm'&&t.ok&&!t.tg);
+    if(capture&&capture.enabled!==enabled){
+      capture.enabled=enabled;
+      stream.getTracks().forEach(track=>{track.enabled=enabled;});
+    }
+    paint();
+  }
+  function receive(packet){
+    if(packet.rate!==RATE||typeof packet.voice!=='string'||packet.voice.length>1708||!Number.isSafeInteger(packet.n))return false;
+    let binary;
+    try{binary=atob(packet.voice);}catch(e){return false;}
+    const sampleCount=binary.length/2;
+    // Принимаем также старые кадры по 40 мс.
+    if(sampleCount!==FRAME_SAMPLES&&sampleCount!==640)return false;
+    let voice=voices.get(packet.id);
+    if(voice&&packet.n<=voice.number)return false;
+    let sum=0;
+    const decoded=new Float32Array(sampleCount);
+    for(let i=0;i<sampleCount;i++){
+      const n=binary.charCodeAt(2*i)|(binary.charCodeAt(2*i+1)<<8);
+      decoded[i]=(n&0x8000?n-65536:n)/32768;
+      sum+=decoded[i]*decoded[i];
+    }
+    const measured={rms:Math.sqrt(sum/sampleCount)};
+    const previous=incomingVoice?.packet.id===packet.id?incomingVoice:null;
+    const nowReceived=Date.now();
+    const audibleAt=measured.rms>0.0001?nowReceived:previous?.audibleAt??0;
+    incomingVoice={packet,t:nowReceived,audibleAt,playing:false};
+    if(!ctx||ctx.state!=='running'||!radioChannel(packet))return measured;
+    if(!voice){
+      voice={number:-1,next:0,sources:new Set(),gain:ctx.createGain()};
+      voice.gain.connect(output);voices.set(packet.id,voice);
+    }
+    voice.number=packet.n;voice.packet=packet;voice.last=Date.now();
+    const samples=ctx.createBuffer(1,sampleCount,RATE),data=samples.getChannelData(0);
+    data.set(decoded);
+    // Короткий буфер сглаживает разброс задержки UDP. Просроченный звук отбрасывается.
+    const now=ctx.currentTime;
+    if(voice.next<now||voice.next>now+0.25)voice.next=now+0.06;
+    const source=ctx.createBufferSource();source.buffer=samples;source.connect(voice.gain);
+    voice.gain.gain.setTargetAtTime(gain(packet),now,0.008);
+    voice.sources.add(source);
+    source.onended=()=>{voice.sources.delete(source);source.disconnect();};
+    source.start(voice.next);voice.next+=samples.duration;
+    incomingVoice.playing=true;
+    return measured;
+  }
+  function showVoiceStatus(){
+    const node=document.getElementById('air-voice-status');
+    const now=Date.now(),panel=PNR.status();
+    let message='';
+    if(incomingVoice&&now-incomingVoice.t<1000){
+      const packet=incomingVoice.packet;
+      if(!radioChannel(packet)){
+        message='Голос дошёл. Проверьте частоту, «СЛУХ. ПРИЁМ» и канал на ПНР.';
+      }else if(!audioReady()||!CW.isOn()){
+        message='Голос дошёл. Нажмите кнопку звука в «Эфире».';
+      }else if(panel.gr!=='РАБОТА'||!panel.gromk){
+        message='Голос дошёл. Проверьте «ГР» и громкость на ПНР.';
+      }else if(now-incomingVoice.audibleAt>700){
+        message='В голосовых пакетах тишина. Проверьте микрофон передающей станции.';
+      }else if(incomingVoice.playing){
+        message='Голосовые пакеты получены. Звук передан на воспроизведение.';
+      }
+    }
+    const phoneMode=MODE.cur==='comm'&&!document.body.classList.contains('tg-tx');
+    if(!message&&phoneMode){
+      const {ok,microphoneFrame,textTxUntil}=AIR._st();
+      if(panel?.key&&now>=textTxUntil){
+        const tx=AIR.txState();
+        if(!stream)message='Микрофон выключен. Нажмите «Включить микрофон».';
+        else if(!tx.ok)message='Голос не отправляется. '+tx.why+'.';
+        else if(!ok)message='Голос не отправляется. Мост «Эфир» не подключён.';
+        else if(!microphoneFrame||now-microphoneFrame.t>=250)message='Тангента нажата. Ожидается звук с микрофона.';
+        else message=microphoneFrame.rms>0.0001?'Голос отправляется.':'Пакеты отправляются. Микрофон передаёт тишину.';
+      }else{
+        message='Сейчас голосовые пакеты не поступают.';
+      }
+    }
+    node.hidden=!message;
+    if(node.textContent!==message)node.textContent=message;
+  }
+  function audioReady(){return ctx?.state==='running';}
+  let meterUpdated=0;
+  function tick(){
+    showVoiceStatus();
+    if(stream)key(!!PNR.status()?.key);
+    if(document.body.dataset.screen==='r160p'&&Date.now()-meterUpdated>=100){
+      meterUpdated=Date.now();R160.ext();
+    }
+    if(!ctx)return;
+    const now=ctx.currentTime;
+    for(const [id,voice] of voices){
+      const level=gain(voice.packet);
+      voice.gain.gain.setTargetAtTime(level,now,0.008);
+      if(!radioChannel(voice.packet)){
+        voice.sources.forEach(source=>source.stop());
+        voice.sources.clear();voice.next=0;
+      }
+      if(Date.now()-voice.last>3000&&voice.sources.size===0){voice.gain.disconnect();voices.delete(id);}
+    }
+    const generators=AIR._st().gens;
+    for(const [id,packet] of Object.entries(generators)){
+      if(Date.now()-packet.t>2500)continue;
+      let tone=tones.get(id);
+      if(!tone){
+        tone={osc:ctx.createOscillator(),gain:ctx.createGain()};
+        tone.osc.connect(tone.gain);tone.gain.connect(output);tone.gain.gain.value=0;
+        tone.osc.start();tones.set(id,tone);
+      }
+      const ch=radioChannel(packet),level=ch?packet.g[ch]:null;
+      tone.osc.frequency.setTargetAtTime(packet.hz||1000,now,0.01);
+      tone.gain.gain.setTargetAtTime(level==null?0:Math.min(0.5,0.15*Math.exp(level+1.7))*gain(packet),now,0.02);
+    }
+    for(const [id,tone] of tones){
+      if(!generators[id]||Date.now()-generators[id].t>2500){
+        tone.osc.stop();tone.gain.disconnect();tones.delete(id);
+      }
+    }
+  }
+  function init(){
+    document.getElementById('air-mic').addEventListener('click',toggleMic);
+    const button=document.getElementById('air-voice-key');
+    button.addEventListener('pointerdown',e=>{
+      e.preventDefault();button.setPointerCapture(e.pointerId);wake();
+      if(!stream){error('Сначала нажмите «Включить микрофон».');return;}
+      const t=AIR.txState();
+      if(!AIR._st().ok||!t.ok||t.tg){error(t.why||'Проверьте подключение моста и телефонный режим.');return;}
+      PNR.key(true);
+    });
+    ['pointerup','pointercancel','lostpointercapture'].forEach(event=>button.addEventListener(event,()=>PNR.key(false)));
+    for(const event of ['pointerdown','keydown'])document.addEventListener(event,e=>{
+      if(MODE.cur==='comm'&&!e.target?.closest?.('#air-snd'))wake();
+    },true);
+    // USB-тангента посылает F7. Перехват также подавляет включение активного курсора браузера.
+    const headsetKey=e=>e.code==='F7'||e.key==='F7';
+    document.addEventListener('keydown',e=>{
+      if(!headsetKey(e))return;
+      e.preventDefault();
+      if(!e.repeat&&(MODE.cur==='comm'||MODE.cur==='train'))PNR.key(true);
+    },true);
+    document.addEventListener('keyup',e=>{
+      if(!headsetKey(e))return;
+      e.preventDefault();PNR.key(false);
+    },true);
+    window.addEventListener('blur',()=>PNR.key(false));
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)PNR.key(false);});
+    window.addEventListener('pagehide',stopMic);
+    setInterval(tick,50);
+  }
+  return {init,key,receive,wake,audioReady};
+})();
+
+function initModes(){TRAIN.init();AIR.init();PHONE.init();}
 
 /* ===== Набор деталей передних панелей (общий для Р-160П и возбудителя «Лазурь») ===== */
 // Градиенты и фильтры лежат в одном невидимом SVG документа: панели ссылаются на них по id,
@@ -16096,8 +16529,8 @@ function buildPNRPanel(host){
   sector(UX0,TOP,UX1,YJ,'УПРАВЛЕНИЕ',16,true);
   hline(UX0,UX1,YJ);hline(UX0,UX1,(YJ+BOT)/2);vline(UX1,YJ,BOT);
   T(UX,98,'УМ',18);
-  const um={vys:button(UX,166,76,66,'Y','ВЫС.',{size:14}),pit:button(UX,256,76,66,'B','ПИТ.',{size:14,ink:'#123049'}),
-    nakal:button(UX,346,76,66,'W','НАКАЛ 2',{size:12})};
+  const um={vys:button(UX,166,76,66,'Y','ВЫС.',{size:14}),pit:button(UX,346,76,66,'B','ПИТ.',{size:14,ink:'#123049'}),
+    nakal:button(UX,256,76,66,'W','НАКАЛ 2',{size:12})};
   hline(UX0,UX1,412);
   const tPrPer=toggle(UX-46,474,'ПР.','ПЕР.',null,null,14,[34,43]),tBand=toggle(UX+46,474,'УКВ','КВ',null,null,14,[34,43]);
   // волны передачи / приёма: кнопка «ВКЛ.» и переключатель на 10 положений
@@ -16217,7 +16650,7 @@ const R160=(function(){
   // напряжения Б3-28 по положениям переключателя (деления шкалы ИНД блока)
   const B3={'СЕТЬ':38,'-27В УПР.':-36,'-27В СТ.':-37,'+12,6В СТ.':34,'-12,6В СТ.':-33,'+6,3В СТ.':31,
     '-27В ОГ':-35,'+60В':40,'-60В':-40,'±60В I':42,'±60В II':-42};
-  const TARGET=1450000;                           // учебная частота 14500.00 кГц
+  const TARGET=933000;                            // учебная частота 09330.00 кГц для 5-й волны приёма ЗУ
   const INIT_DEC=[0,5,3,5,0,0,0];                 // на ручках осталась частота 05350.00 кГц
   // показания ИНД по положениям КОНТРОЛЬ (деления −50…+50); исправная цепь – в чёрном секторе 25…50
   const METER={'ПИТАНИЕ':38,'ОГ':-36,'СИНТ':34,'ГЕТ 1':-40,'ГЕТ 2':37,'ГЕТ 3':-33,'МсН':42,'ОПРЧ':-38,'РЧ':35,
@@ -16225,6 +16658,7 @@ const R160=(function(){
     'ЛИН F-2КАНАЛ':-33,'ЛИН F-АДАПТ':36,'ТОК 1КАНАЛ':44,'ТОК 2КАНАЛ':-44};
 
   const w=()=>P.window;
+  const rxSig=c=>typeof PNR!=='undefined'&&PNR.rxSignal?PNR.rxSignal(c):false;
   const local=()=>P.sel.ctrl.value==='МЕСТН';
   function knobKHz10(){let v=0;P.decades.forEach((k,i)=>v+=k.index*W[i]);return v;}
   // ДИСТ: частоту задаёт внешний ПДУ; управляющей станции нет – частоты нет, на табло все «8» (проверено на станции)
@@ -16247,13 +16681,41 @@ const R160=(function(){
       case 'МсН':return rd&&P.sel.ctrl.value==='ДИСТ';                   // местная несущая – только по внешней команде
       case 'ОПРЧ':return rd&&['ТОН','ТЧК ТГ'].indexOf(w().sk.value)>=0;   // тракт ОПРЧ от тонального генератора
       case 'ЛИН А1, А3, F3':return rd&&['А1-Ул','А1-Ш','А3','F3'].indexOf(sl)>=0;
-      case 'ЛИН А1':return tlf&&(/-А1$/.test(tf)||both);
-      case 'ЛИН В1':return tlf&&(/-В1$/.test(tf)||both);
+      // линейный выход канала – только при принятом сигнале корреспондента
+      case 'ЛИН А1':return tlf&&(/-А1$/.test(tf)||both)&&rxSig('А1');
+      case 'ЛИН В1':return tlf&&(/-В1$/.test(tf)||both)&&rxSig('В1');
       case 'ЛИН F-1КАНАЛ':case 'ТОК 1КАНАЛ':return tlg;
       case 'ЛИН F-2КАНАЛ':case 'ТОК 2КАНАЛ':return tlg&&two;
       case 'ЛИН F-АДАПТ':return tlg&&!local();                            // работа с аппаратурой адаптации – по внешним командам
       default:return rd;                                                  // СИНТ, ГЕТ, РЧ, ПЧ, СВЕРКА ЧАСТ
     }
+  }
+  // РРУ регулирует усиление выбранного тракта. При АРУ уровень стабилизируется автоматически.
+  function outputGain(channel){
+    if(!built||P.sel.aru.value!=='РРУ')return 1;
+    const knob=channel==='А1'?P.gains.a1:channel==='В1'?P.gains.v1:P.gains.a1a3f3;
+    const nominal=channel==='А1'||channel==='В1'?7:6;
+    return Math.exp((knob.index-nominal)*0.36);
+  }
+  function inputGain(){
+    if(!built)return 1;
+    const attenuation=Math.pow(10,(parseFloat(w().atten.value)||0)/20);
+    return attenuation*(rxAntFits(workKHz10())?1:0.1);
+  }
+  function outputLevel(ch){
+    if(!built||!ready()||!rxSig(ch))return null;
+    const input=MODE.cur==='comm'?AIR.corrLevel(ch):P321.nomIn();
+    if(input==null)return null;
+    return 0.5+(input-P321.nomIn())-0.3+Math.log(outputGain(ch)*inputGain());
+  }
+  function meterValue(k){
+    const nominal=METER[k]||0;
+    const channel=k==='ЛИН А1'?'А1':k==='ЛИН В1'?'В1':k==='ЛИН А1, А3, F3'?'СЛУХ':null;
+    if(!channel)return nominal;
+    const level=channel==='СЛУХ'?null:outputLevel(channel);
+    if(channel!=='СЛУХ'&&level==null)return 0;
+    const value=channel==='СЛУХ'?nominal*outputGain(channel)*inputGain():nominal*Math.exp(level-0.5);
+    return Math.max(-50,Math.min(50,value));
   }
   const prepOk=()=>w().atten.value==='0'&&w().sk.value==='ОТКЛ'&&w().vent.value==='АВТ'&&w().arpd.value==='ОТКЛ'
     &&w().og.value==='ВНУТР ОГ'&&w().apch.value==='ОТКЛ'&&w().slozh.value==='ОТКЛ';
@@ -16265,12 +16727,12 @@ const R160=(function(){
     {t:'Б3-28: переключателем проверить напряжения по прибору ИНД блока (стрелка в чёрном секторе)',chk:()=>b3Checked},
     {t:'Тумблер ОГ – вверх: горит лампочка над тумблером ОГ',chk:()=>P.toggles.og.on},
     {t:'Тумблер ПИТАНИЕ – вверх: горят лампочка над ПИТАНИЕ и «ГОТОВ К РАБОТЕ»',chk:ready},
-    {t:'Ручками набора установить частоту 14500.00 кГц',chk:()=>local()&&knobKHz10()===TARGET},
-    {t:'Нажать ОТСЧЕТ ЧАСТОТЫ – на индикаторе 14500.00',chk:()=>freqShown},
-    {t:'Нажать ОТСЧЕТ ЧАСТОТЫ ещё раз – индикатор гаснет (экономия ресурса ламп)',chk:()=>freqHidden},
-    {t:'Приём ОПС с полной несущей по НБ: СЛУХ ПРИЕМ – «В1», РОД РАБОТЫ – «ТЛФ», ВИД РАБОТЫ – «А3Н-В1», ВИД РгУ – АРУ',
-      chk:()=>P.sel.sluh.value==='В1'&&P.sel.rod.value==='ТЛФ'&&P.sel.vidTlf.value==='А3Н-В1'&&P.sel.aru.value!=='РРУ'},
     {t:'Проверка питания приёмника: отжать ручку КОНТРОЛЬ (клик по центру), повернуть на «ПИТАНИЕ», прижать – стрелка ИНД в чёрном секторе',chk:()=>pitChecked},
+    {t:'Ручками набора установить частоту 09330.00 кГц',chk:()=>local()&&knobKHz10()===TARGET},
+    {t:'Нажать ОТСЧЕТ ЧАСТОТЫ – на индикаторе 09330.00',chk:()=>freqShown},
+    {t:'Нажать ОТСЧЕТ ЧАСТОТЫ ещё раз – индикатор гаснет (экономия ресурса ламп)',chk:()=>freqHidden},
+    {t:'Приём телефонии по ВБП: РОД РАБОТЫ – «ТЛФ», ВИД РАБОТЫ ТЛФ – «А3J-А1», СЛУХ. ПРИЕМ – «А1», ВИД РгУ – «РРУ»',
+      chk:()=>P.sel.sluh.value==='А1'&&P.sel.rod.value==='ТЛФ'&&P.sel.vidTlf.value==='А3J-А1'&&P.sel.aru.value==='РРУ'},
   ];
   function L(m,warn){log.unshift({m,warn});if(log.length>50)log.pop();
     const e=document.getElementById('r160p-log');
@@ -16290,7 +16752,8 @@ const R160=(function(){
     P.setOtschet(showing);
     P.setDisplay(workKHz10()<0?'88888.88':fmt(workKHz10()),on&&showing);
     const k=P.kontr.value;
-    P.setNeedle(pressed()&&meterOn(k)?(METER[k]||0)+(Math.random()*3-1.5):0);
+    const value=pressed()&&meterOn(k)?meterValue(k):0;
+    P.setNeedle(value?Math.max(-50,Math.min(50,value+Math.abs(value)*(Math.random()-.5)*0.03)):0);
     if(pressed()&&k==='ПИТАНИЕ'&&ready())pitChecked=true;
     if(on&&ogOk()&&workKHz10()>=0&&workKHz10()<F_MIN){
       if(!lowWarned){L('«ГОТОВ К РАБОТЕ» не горит: частота ниже диапазона (меньше 1500.00 кГц).',true);lowWarned=true;}
@@ -16370,6 +16833,7 @@ const R160=(function(){
     built=true;
   }
   return {
+    ext(){if(built)refresh();},                      // на приёме появился или пропал сигнал
     _f(){return built?{P,ogWarm,freqShown,freqHidden,lineChecked,pitChecked,b3Checked,net:net(),local:local(),ready:ready(),knob:knobKHz10(),TARGET}:null;},   // для подсказок «Обучения»
     ensure(){if(!built)build();},
     save(){return built?{c:STATE.grab(P),v:{ogWarm,remoteKHz10,pnrKHz10,freqShown,freqHidden,lowWarned,lineChecked,pitChecked,b3Checked},d:steps.map(x=>!!x._d)}:null;},
@@ -16383,6 +16847,7 @@ const R160=(function(){
     // волна приёма с ПНР; принимается только в режиме МД (в ДИСТ частоту даёт внешний ПДУ)
     remote(v){pnrKHz10=v;if(!built||P.sel.ctrl.value!=='МД')return false;remoteKHz10=v;L('Частота с ПНР: '+fmt(v)+' кГц');refresh();return true;},
     // ch – какие телефонные каналы приёмник выдаёт на линию: РОД РАБОТЫ «ТЛФ», ВИД РАБОТЫ ТЛФ …-А1 (ВБП), …-В1 (НБП), А3В – обе
+    outputGain,inputGain,outputLevel,
     status(){if(!built)return null;const tf=P.sel.vidTlf.value,tlf=ready()&&P.sel.rod.value==='ТЛФ',both=tf.indexOf('А3В')===0;
       return {powered:pw(),ready:ready(),md:P.sel.ctrl.value==='МД',kHz10:workKHz10(),
         ch:{'А1':tlf&&(/-А1$/.test(tf)||both),'В1':tlf&&(/-В1$/.test(tf)||both)},rod:P.sel.rod.value,vidTlf:tf,sluh:P.sel.sluh.value,
@@ -16441,10 +16906,10 @@ const LAZ=(function(){
   // ток/напряжение в контролируемой цепи есть только тогда, когда цепь задействована текущим режимом.
   // Перестройка частоты (0,3 с) на показания не влияет: синтезатор и цепи питания при ней работают.
   function meterOn(k){
-    if(!net())return false;
-    if(k==='ПИТ.')return true;                               // общее питание – уже от сети Б3-28
-    if(k==='ОГ'||k==='КОРРЕКЦИЯ ОГ')return ogWarm;            // ОГ в дежурном режиме
+    // встроенный контроль работает только после тумблера ПИТАНИЕ УСТРОЙСТВА (как у Р-160П); лампа «ПИТАНИЕ ОГ» – от сети Б3-28
     if(!powered())return false;
+    if(k==='ПИТ.')return true;
+    if(k==='ОГ'||k==='КОРРЕКЦИЯ ОГ')return ogWarm;
     const ok=ogWarm&&workKHz10()>=F_MIN,vid=P.sel.vid.value,tf=P.sel.tf.value,tg=P.sel.tg.value;
     const tfMode=vid==='1К ТФ'||vid==='2К ТФ',tgMode=vid==='ТГ',sig=ok&&!signalProblem(true);
     const both=tf.indexOf('А3В')===0;                        // две боковые – работают обе линии
@@ -16461,7 +16926,7 @@ const LAZ=(function(){
       case 'ЛИНИЯ А1':return lineA;
       case 'ЛИНИЯ В1':return lineB;
       // телеграфные линии: ток – только при нажатом ключе (ТГ-1 / ТГ-2 на ПНР – «ПНР», нажат ключ)
-      case 'ЛИНИЯ 1К':return tgMode&&tgKey('ТГ-1');
+      case 'ЛИНИЯ 1К':return tgMode&&(tg==='А1'||tg.startsWith('F1-')?tgKey('ТГ-1')||tgKey('ТГ-2'):tgKey('ТГ-1'));
       case 'ЛИНИЯ 2К':return tgMode&&tg.indexOf('F6')===0&&tgKey('ТГ-2');   // двухканальная ЧТ
       default:return sig;                                    // ПЧ, УРЧ, УСТР.
     }
@@ -16470,8 +16935,8 @@ const LAZ=(function(){
   const steps=[
     {t:'Б3-28: тумблер СЕТЬ – вверх; горит «ПИТАНИЕ ОГ» (ОГ в дежурном режиме)',chk:net},
     {t:'Б3-28: переключатель КОНТРОЛЬ НАПРЯЖЕНИЙ – «СЕТЬ» и остальные положения: стрелка ИНД в чёрном секторе',chk:()=>b3Checked},
-    {t:'КОНТРОЛЬ – «ПИТ.» (отжать ручку кликом по центру, повернуть, прижать): стрелка «И» в закрашенном секторе',chk:()=>pitChecked},
     {t:'ПИТАНИЕ УСТРОЙСТВА – вверх; горит лампочка «Питание устройства»',chk:powered},
+    {t:'КОНТРОЛЬ – «ПИТ.» (отжать ручку кликом по центру, повернуть, прижать): стрелка «И» в закрашенном секторе',chk:()=>pitChecked},
     {t:'Нажать ОТСЧЕТ ЧАСТОТЫ – на табло «Килогерцы» горят все «8» (индикаторы исправны)',chk:()=>eightsShown},
     {t:'Дождаться: гаснет «АВАРИЯ ОГ»',chk:()=>powered()&&ogWarm},
     {t:'УПРАВЛЕНИЕ – «МЕСТН.»',chk:local},
@@ -16479,8 +16944,8 @@ const LAZ=(function(){
       chk:()=>local()&&knobKHz10()===TARGET&&ready()},
     {t:'Нажать ОТСЧЕТ ЧАСТОТЫ – на табло «Килогерцы» 09850.00',chk:()=>freqShown},
     {t:'Проверка: ВИД РАБОТЫ – «1К ТФ», РОД РАБОТЫ ТФ – «НЕСУЩАЯ»: горят «ГОТОВ К РАБОТЕ» и «РАБОТА»',chk:()=>carrierChecked},
-    {t:'РОД РАБОТЫ ТФ – «А3Н-В1»: горит «РАБОТА»',
-      chk:()=>carrierChecked&&P.sel.vid.value==='1К ТФ'&&P.sel.tf.value==='А3Н-В1'&&working()},
+    {t:'РОД РАБОТЫ ТФ – «А3J-А1»: горит «РАБОТА»',
+      chk:()=>carrierChecked&&P.sel.vid.value==='1К ТФ'&&P.sel.tf.value==='А3J-А1'&&working()},
     {t:'КОНТРОЛЬ – «СИНТ.» (отжать, повернуть, прижать): стрелка «И» в чёрном секторе (ПЧ, УРЧ, УСТР. при работе не включать)',chk:()=>kontrChecked},
   ];
   function L(m,warn){log.unshift({m,warn});if(log.length>50)log.pop();
@@ -16515,7 +16980,7 @@ const LAZ=(function(){
     lastWhy=pr&&gl!==undefined?why:null;lastGl=pr&&!why?gl:undefined;
     if(pr&&k==='ПИТ.'&&meterOn(k))pitChecked=true;
     if(wk&&P.sel.vid.value==='1К ТФ'&&P.sel.tf.value==='НЕСУЩАЯ')carrierChecked=true;
-    if(pr&&meterOn('СИНТ.')&&k==='СИНТ.'&&wk&&P.sel.vid.value==='1К ТФ'&&P.sel.tf.value==='А3Н-В1')kontrChecked=true;
+    if(pr&&meterOn('СИНТ.')&&k==='СИНТ.'&&wk&&P.sel.vid.value==='1К ТФ'&&P.sel.tf.value==='А3J-А1')kontrChecked=true;
     checkSteps();
     if(typeof PNR!=='undefined')PNR.ext();
   }
@@ -17222,12 +17687,7 @@ const P321=(function(){
   const lineAtt=()=>0.2,traceAtt=()=>0.3,nomIn=()=>-1.5-lineAtt();   // nomIn – номинал на входе возбудителя
   // приёмный уровень канала, Нп: зависит от уровня генератора корреспондента на входе его возбудителя и затухания трассы;
   // ручкой УСИЛЕНИЕ А1 (В1) Р-160П его выводят на +0,5 Нп. В «Обучении» корреспондента нет – считаем, что он дал номинальный генератор
-  function rxLevel(ch){const r=typeof R160!=='undefined'&&R160.status?R160.status():null,rf=R160._f?R160._f():null;
-    if(!r||!rf||!r.ready||!r.ch||!r.ch[ch])return null;              // приёмник не принимает эту боковую – на входе только шум
-    const cg=comm()?(typeof AIR!=='undefined'&&AIR.corrGen?AIR.corrGen(ch):null):nomIn();
-    if(cg==null)return null;                                         // корреспондент генератор не дал – измерять нечего
-    const g=(ch==='А1'?rf.P.gains.a1:rf.P.gains.v1).index;
-    return +(0.5+(g-7)*0.36+(cg-nomIn())-traceAtt()).toFixed(2);}
+  function rxLevel(ch){return R160.outputLevel(ch);}
   // уровень в измеряемой цепи, Нп (null – сигнала нет)
   // вход П-321: «ВЫС. СОПР.» – включение параллельно, тракт не нагружается; «600 Ом» – прибор сам нагрузка 600 Ом.
   // Цепь уже нагружена (вход возбудителя, абонент на ПНР) – верно в «ВЫС. СОПР.», а в «600 Ом» вторая нагрузка
@@ -17246,7 +17706,8 @@ const P321=(function(){
     if(c.ch==='А1'||c.ch==='В1'){
       if(c.dir==='ПР.')return c.sw&&c.sw!=='ОТКЛ.'?rxLevel(c.ch):null;
       if(c.sw==='П-321'){const g=P321.genTo(c.ch);return g==null?null:g;}   // свой генератор после линии (и шунта 600 Ом) до возбудителя
-      return c.active?-1.5+inpCorr(c)+(Math.random()-.5)*1.2:null;}     // речь с микрофона – уровень «гуляет»
+      if(comm())return c.active?AIR.txLevel(c.ch):null;
+      return c.active?-1.5+inpCorr(c):null;}     // речь с микрофона – уровень «гуляет»
     return c.active?-1+inpCorr(c):null;}                               // телеграфные каналы – постоянный уровень
   function refresh(){if(!built)return;
     let v=-9;                                                            // нет сигнала – стрелка на левом упоре
@@ -17257,6 +17718,7 @@ const P321=(function(){
       if(c&&c.I==='БП'&&c.i>=1&&c.i<=8)v=0.01+((c.i*37)%5-2)*0.012+(Math.random()-.5)*0.006;
       else{const lv=level();if(lv!=null)v=lv-u+uuErr()+(Math.random()-.5)*0.03;}}
     v=Math.max(-9,Math.min(0.15,v));needle+=(v-needle)*0.45;P.setNeedle(needle);
+    if(typeof AIR!=='undefined')AIR.syncGen();
   }
   function build(){P=buildP321Panel(document.getElementById('p321-host'));built=true;
     const ch=()=>{refresh();if(typeof LAZ!=='undefined'&&LAZ.ext)LAZ.ext();else if(typeof PNR!=='undefined')PNR.ext();};
@@ -17282,7 +17744,7 @@ const P321=(function(){
 const BUSU=(function(){
   let P=null,built=false,log=[],blink=false;
   let st=null;
-  const TUNED=2;                                   // мост сбалансирован: отклонение кода не больше 2 единиц
+  const TUNED=3;                                   // мост сбалансирован: отклонение кода не больше 3 единиц (по стрелке это уже заметно)
   const PROT=6;                                    // при высоком с кодом дальше 6 единиц – срабатывает защита (АВАРИЯ СУ)
   // код НАСТРОЙКА и СВЯЗЬ – девять разрядов (из 11 катушек Lн / групп Ссв одновременно не более девяти): 0…2⁹−1 = 511
   const MAXC=511;
@@ -17355,8 +17817,9 @@ const BUSU=(function(){
     if(st.ctl!=='МЕСТНОЕ')return 0;
     const c=chainOk();if(!c.ok)return 0;
     const w=wave(),o=optimum(w),r=rcv(),d=dist(o,st.cur);
-    let u=0.015+0.985*(1-Math.exp(-d*d/1600));                          // разбаланс моста
-    if(!fits(w))u=0.55+0.45*(1-Math.exp(-d*d/1600));                     // антенна не для этой частоты: минимум неглубокий, до нормы не доходит
+    // разбаланс моста: минимум достаточно острый, чтобы отклонение кода на 3–4 единицы было видно по стрелке
+    let u=0.015+0.985*(1-Math.exp(-d*d/400));
+    if(!fits(w))u=0.55+0.45*(1-Math.exp(-d*d/400));                     // антенна не для этой частоты: минимум неглубокий, до нормы не доходит
     const v=100*u*(GAIN[r.gain]||0)*(ATT[r.atten]||1)*(r.aru==='РРУ'?1:0.35);
     return Math.min(103,v);
   }
@@ -17483,7 +17946,10 @@ const BUSU=(function(){
       st.wt=setTimeout(()=>{const w=wave();st.writing=false;
         if(!w||w.f<0){L('ЗАПИСЬ: волна передачи не выбрана.',true);changed();return;}
         st.mem[w.key]={n:st.cur.n,s:st.cur.s};
-        L('ЗАПИСЬ: в ЗУ БУ СУ для волны '+w.n+' ('+w.band+') записан код НАСТРОЙКА '+p3(st.cur.n)+', СВЯЗЬ '+p3(st.cur.s)+'.');changed();},2000);};
+        const o=target(w),dd=o?dist(o,st.cur):999;
+        L('ЗАПИСЬ: в ЗУ БУ СУ для волны '+w.n+' ('+w.band+') записан код НАСТРОЙКА '+p3(st.cur.n)+', СВЯЗЬ '+p3(st.cur.s)+'.'+
+          (dd>TUNED?' Но минимум стрелки не найден точно: СУ настроено неточно – доведите ручками НАСТРОЙКА и СВЯЗЬ до минимума и запишите снова.':''),dd>TUNED);
+        changed();},2000);};
     B.zapis.onup=()=>{if(st.writing){clearTimeout(st.wt);st.writing=false;L('ЗАПИСЬ отпущена раньше 2 с – код не записан.',true);paint();}};
     B.vozvrat.onclick=()=>{if(!st.prot){L('ВОЗВРАТ ЗАЩИТЫ: защита не срабатывала.');return;}
       st.prot=false;L('ВОЗВРАТ ЗАЩИТЫ: защита возвращена в исходное состояние.');changed();};
@@ -17554,6 +18020,7 @@ const PNR=(function(){
   const busuOk=()=>typeof BUSU==='undefined'||BUSU.allow();
   const high=()=>s.pit&&s.vys&&s.warm&&busuOk();
   const chOn=c=>P.chSw[c].value!=='ОТКЛ.'&&P.chSw[c].value!=='П-321';
+  const tgChannel=()=>['ТГ-1','ТГ-2'].find(c=>P.chSw[c].value==='ПНР');
   const simplex=()=>P.kRezhim.value!=='ДУПЛ.';
   function avarNow(){return {'ВОЗБ':!lazAlive(),'СУ':typeof BUSU!=='undefined'&&BUSU.prot()};}
   const anyAvar=()=>{const a=avarNow();for(const k in a)if(a[k])return true;return false;};
@@ -17564,10 +18031,25 @@ const PNR=(function(){
   const TF_CH=['А1','В1'];
   // генератор П-321 подан в канал (переключатель канала – «П-321», прибор включён): тон идёт без нагрудного переключателя
   const genIn=c=>typeof P321!=='undefined'&&P321.genTo?P321.genTo(c)!=null&&P.chSw[c].value==='П-321':false;
-  const sending=c=>{if(!(rabota()&&(genIn(c)||s.tangent&&chOn(c))))return false;
-    if(TF_CH.indexOf(c)<0)return true;const l=laz();return !!(l&&l.ch&&l.ch[c]);};
+  const sending=c=>{
+    if(!rabota())return false;
+    const l=laz();
+    if(TF_CH.includes(c))return !!(l&&l.ch&&l.ch[c]&&(genIn(c)||s.tangent&&P.chSw[c].value==='ПНР'));
+    if(!s.tangent||!l||!l.tg)return false;
+    if(l.tg==='А1'||l.tg.startsWith('F1-'))return tgChannel()===c;
+    return l.tg.startsWith('F6-')&&P.chSw[c].value==='ПНР'&&MODE.cur!=='comm';
+  };
+  // приём – только при сигнале корреспондента на частоте и боковой приёмника (во «Вхождении в связь» – настоящий,
+  // в «Обучении» – кнопка «КОРРЕСПОНДЕНТ»). Свою передачу как приём не показываем: в учебниках её нет, на одной частоте
+  // работают в симплексе, и на время передачи приёмник отключается. Без сигнала индикация приёма – на нуле
+  const ownOnRx=c=>false;
+  const corrOnRx=c=>{const r=rcv();if(!r||!r.ready||r.kHz10<0)return false;
+    if(MODE.cur==='comm')return typeof AIR!=='undefined'&&AIR.corrActive?AIR.corrActive(c):false;
+    return typeof SIMCORR!=='undefined'&&SIMCORR.on(c,r.kHz10);};
+  const rxSignal=c=>ownOnRx(c)||corrOnRx(c);
   const receiving=c=>{const r=rcv();if(!(r&&r.ready&&chOn(c)&&!(simplex()&&s.tangent)))return false;
-    return TF_CH.indexOf(c)<0||!!(r.ch&&r.ch[c]);};
+    if(TF_CH.indexOf(c)>=0&&!(r.ch&&r.ch[c]))return false;
+    return rxSignal(c);};
 
   function meterValue(){
     if(P.tIII.value!=='ИП')return 0;                         // цепь подключена к внешнему прибору П-321
@@ -17578,7 +18060,12 @@ const PNR=(function(){
     const inf=INFO[i-1];
     if(inf[1]==='РРС1К')return 0;                             // радиорелейная станция привязки не подключена
     const on=inf[0]==='ПЕР.'?sending(inf[1]):receiving(inf[1]);
-    return on?25+(Math.random()*20-10):0;                    // стрелка колеблется в такт с сигналом (15…35)
+    if(TF_CH.includes(inf[1])&&MODE.cur==='comm'){
+      const level=on?(inf[0]==='ПЕР.'?AIR.txLevel(inf[1]):R160.outputLevel(inf[1])):null;
+      const nominal=inf[0]==='ПЕР.'?P321.nomIn():0.5;
+      return level==null?0:Math.min(100,25*Math.exp(level-nominal));
+    }
+    return on?25:0;                    // стрелка колеблется в такт с сигналом (15…35)
   }
   function meterName(){const i=P.kII.index;if(!i)return 'ОТКЛ.';const I=P.kI.value;
     if(I==='БП')return BP_N[i-1]||'–';if(I==='УМ-ФАП')return UMF_N[i-1]||'–';return INFO[i-1].join(' ');}
@@ -17598,7 +18085,7 @@ const PNR=(function(){
     P.abonent.setLit(CH4.some(c=>EXT.indexOf(P.chSw[c].value)>=0));
     P.bort.setLit(false);
     [['prm','prm'],['sim','sim'],['per','per']].forEach(g=>{const grp=P.ant[g[0]];
-      for(const k in grp){const on=ant[g[1]]===k;grp[k].setHeld(on);grp[k].setLit(on);}});
+      for(const k in grp){grp[k].setHeld(false);grp[k].setLit(s.pit&&ant[g[1]]===k);}});   // кнопки-табло без фиксации: выбранная антенна – подсветкой
     for(const k in P.azi){const on=s.azi===k;P.azi[k].setLit(on&&(!s.aziMoving||blink));}
     for(const k in P.sl){const on=s.line===k;P.sl[k].setHeld(on);P.sl[k].setLit(on);}
     P.sluh.setHeld(s.sluh);P.sluh.setLit(s.sluh);
@@ -17619,6 +18106,7 @@ const PNR=(function(){
     if(ip&&P.kI.value==='ИНФОРМ.'&&i===1&&sending('А1'))s.txOk=true;
     paint();checkSteps();
     if(typeof BUSU!=='undefined')BUSU.ext();
+    if(typeof AIR!=='undefined')AIR.syncGen();
   }
 
   const steps=[
@@ -17632,9 +18120,9 @@ const PNR=(function(){
     {t:'Нажать синюю кнопку-табло «ПИТАНИЕ» – табло горит, запускаются вентиляторы передатчика, начинается прогрев ламп УМ',chk:()=>s.pit},
     {t:'Возбудитель «Лазурь» (перейти кнопкой «Лазурь →»): Б3-28 – СЕТЬ, ПИТАНИЕ УСТРОЙСТВА, УПРАВЛЕНИЕ – «МД.» – на табло «АВАРИЯ» гаснет «ВОЗБ»',
       chk:()=>lazAlive()&&lazMD()},
-    {t:'ЗУ АППС-94: поднять крышку столешницы (под пультом) – все штырьки в нулевом положении. 5-я волна КВ – нижние колодки, строка 5; переставить штырьки: ЧАСТОТА ПЕРЕДАЧИ: 9850,0 кГц (×10 МГц – 0, ×1 МГц – 9, ×100 кГц – 8, ×10 кГц – 5, ×1 кГц – 0, ×100 Гц – 0), антенна Д13; ЧАСТОТА ПРИЕМА: 9850,0 кГц, антенна Д',
+    {t:'ЗУ АППС-94: поднять крышку столешницы (под пультом) – все штырьки в нулевом положении. 5-я волна КВ – нижние колодки, строка 5; переставить штырьки: ЧАСТОТА ПЕРЕДАЧИ: 9850,0 кГц (×10 МГц – 0, ×1 МГц – 9, ×100 кГц – 8, ×10 кГц – 5, ×1 кГц – 0, ×100 Гц – 0), антенна Д13; ЧАСТОТА ПРИЕМА: 9330,0 кГц, антенна Д',
       chk:()=>{const a=D.zu.get('per','КВ',4),b=D.zu.get('prm','КВ',4);
-        return zuFreq(a)===985000&&a[6]!=null&&ZU_ANT.per['КВ'][a[6]]==='Д13'&&zuFreq(b)===985000&&b[6]!=null&&ZU_ANT.prm['КВ'][b[6]]==='Д';}},
+        return zuFreq(a)===985000&&a[6]!=null&&ZU_ANT.per['КВ'][a[6]]==='Д13'&&zuFreq(b)===933000&&b[6]!=null&&ZU_ANT.prm['КВ'][b[6]]==='Д';}},
     {t:'Тумблер УКВ-КВ – «КВ»; ВОЛНЫ ПЕРЕДАЧИ – «5», нажать «ВКЛ.» – «Лазурь» перестраивается на 5-ю ЗПЧ, загорается кнопка передающей антенны из ЗУ (Д13)',
       chk:()=>band()==='КВ'&&waveN(P.kWavePer)===5&&s.vklPer&&lazOk()},
     {t:'ВОЛНЫ ПРИЕМА – «5», нажать «ВКЛ.»; Р-160П (кнопка «Р-160П →»): Б3-28 – СЕТЬ, ОГ, ПИТАНИЕ, ВИД УПРАВЛЕНИЯ – «МД» – «ГОТОВ К РАБОТЕ»',
@@ -17644,7 +18132,7 @@ const PNR=(function(){
     {t:'Через 3–5 мин прогрева нажать жёлтую «ВЫСОКОЕ» – подано высокое, горит «РАБОТА» (в тренажёре прогрев ускорен до 15 с)',chk:rabota},
     {t:'Телефонная работа по ВБП: на возбудителе ВИД РАБОТЫ – «1К ТФ», РОД РАБОТЫ ТФ – «А3J-А1»; на приёмнике РОД РАБОТЫ – «ТЛФ», ВИД РАБОТЫ ТЛФ – «А3J-А1», СЛУХ. ПРИЕМ – «А1»',
       chk:()=>{const l=laz(),r=rcv();return !!(l&&r&&l.vid==='1К ТФ'&&l.tf==='А3J-А1'&&r.rod==='ТЛФ'&&r.vidTlf==='А3J-А1'&&r.sluh==='А1');}},
-    {t:'А1 – «ПНР» (горит табло А1); I – «ИНФОРМ.», II – «2» (ПР. А1): стрелка колеблется – идёт приём',
+    {t:'А1 – «ПНР» (горит табло А1); I – «ИНФОРМ.», II – «2» (ПР. А1); корреспондент передаёт (кнопка «КОРРЕСПОНДЕНТ»): стрелка колеблется – идёт приём',
       chk:()=>s.rxOk},
     {t:'II – «1» (ПЕР. А1): нажать тангенту (ПЕРЕДАЧА, кнопка ниже или пробел) – стрелка колеблется в такт передаче',chk:()=>s.txOk},
   ];
@@ -17689,7 +18177,7 @@ const PNR=(function(){
   function initial(){
     clearTimeout(warmTimer);clearTimeout(aziTimer);clearTimeout(arnTimer);
     s={alarm:true,pit:false,warm:false,vys:false,nakal:false,preheated:null,vklPer:false,vklPrm:false,
-      ant:{per:'Т40',prm:'λ',sim:null},line:null,azi:'Трансп.',aziMoving:false,arnBusy:false,mest:false,sluh:false,tangent:false,
+      ant:{per:null,prm:null,sim:null},   // реле коммутатора антенн отпущены – антенна не выбранаline:null,azi:'Трансп.',aziMoving:false,arnBusy:false,mest:false,sluh:false,tangent:false,
       lampTest:false,lampSeen:false,bpSeen:new Set(),rxOk:false,txOk:false,prevAvar:{'ВОЗБ':true},done:[]};
     // положение органов, оставленное предыдущей сменой
     P.kVid.set(2);P.kRezhim.set(1);P.kTuTs.set(0);
@@ -17742,12 +18230,17 @@ const PNR=(function(){
     for(const c in P.ch)P.ch[c].onclick=()=>L('Табло '+c+': переключатель канала в положении «'+P.chSw[c].value+'».');
     P.tBand.onchange=v=>{L('Тумблер УКВ-КВ: '+v+' – ЗПЧ и усилитель мощности '+v);zpchTable();
       if(s.pit)startWarm();
-      if(s.vklPer)sendPer();if(s.vklPrm)sendPrm();refresh();};
+      if(s.pit&&s.vklPer)sendPer();if(s.pit&&s.vklPrm)sendPrm();refresh();};
 
     P.um.pit.onclick=()=>{
-      if(!s.pit){s.pit=true;L('ПИТАНИЕ включено: запущены вентиляторы охлаждения передатчика.');startWarm();}
-      else{s.pit=false;s.warm=false;s.vys=false;clearTimeout(warmTimer);L('ПИТАНИЕ передатчика выключено.');}
+      if(!s.pit){s.pit=true;L('ПИТАНИЕ включено: запущены вентиляторы охлаждения передатчика, все блоки получили напряжение автоматики 27 В – команды с пульта проходят.');startWarm();}
+      else{s.pit=false;s.warm=false;s.vys=false;clearTimeout(warmTimer);
+        s.vklPer=false;s.vklPrm=false;s.ant={per:null,prm:null,sim:null};   // без 27 В команды пульта сняты, реле антенн отпущены
+        L('ПИТАНИЕ передатчика выключено: нет напряжения автоматики 27 В – команды с пульта (волны, антенны, АЗИ) не проходят.');}
       refresh();};
+    // команды с пульта на блоки проходят только при напряжении автоматики 27 В (кнопка «ПИТАНИЕ» на ПНР; проверено на станции)
+    const auto27=what=>{if(s.pit)return true;
+      L(what+': команда не проходит – на ПНР не нажата «ПИТАНИЕ» (нет напряжения автоматики 27 В).',true);return false;};
     P.um.vys.onclick=()=>{
       if(!s.vys){if(!s.pit){L('«ВЫСОКОЕ»: сначала включите «ПИТАНИЕ» передатчика.',true);return;}
         s.vys=true;
@@ -17761,19 +18254,23 @@ const PNR=(function(){
       s.nakal=!s.nakal;s.preheated=s.nakal?(band()==='КВ'?'УКВ':'КВ'):null;
       L(s.nakal?'НАКАЛ 2: прогреваются лампы УМ '+s.preheated+' (неработающего диапазона).':'НАКАЛ 2 выключен.');refresh();};
 
-    P.kWavePer.onchange=()=>{if(s.vklPer)sendPer();else L('ВОЛНЫ ПЕРЕДАЧИ: '+waveN(P.kWavePer));refresh();};
-    P.kWavePrm.onchange=()=>{if(s.vklPrm)sendPrm();else L('ВОЛНЫ ПРИЕМА: '+waveN(P.kWavePrm));refresh();};
-    P.vklPer.onclick=()=>{s.vklPer=!s.vklPer;if(s.vklPer)sendPer();else L('ВОЛНЫ ПЕРЕДАЧИ: «ВКЛ.» отжата.');refresh();};
-    P.vklPrm.onclick=()=>{s.vklPrm=!s.vklPrm;if(s.vklPrm)sendPrm();else L('ВОЛНЫ ПРИЕМА: «ВКЛ.» отжата.');refresh();};
+    P.kWavePer.onchange=()=>{if(s.vklPer&&s.pit)sendPer();else L('ВОЛНЫ ПЕРЕДАЧИ: '+waveN(P.kWavePer));refresh();};
+    P.kWavePrm.onchange=()=>{if(s.vklPrm&&s.pit)sendPrm();else L('ВОЛНЫ ПРИЕМА: '+waveN(P.kWavePrm));refresh();};
+    P.vklPer.onclick=()=>{if(!s.vklPer&&!auto27('ВОЛНЫ ПЕРЕДАЧИ «ВКЛ.»'))return;
+      s.vklPer=!s.vklPer;if(s.vklPer)sendPer();else L('ВОЛНЫ ПЕРЕДАЧИ: «ВКЛ.» отжата.');refresh();};
+    P.vklPrm.onclick=()=>{if(!s.vklPrm&&!auto27('ВОЛНЫ ПРИЕМА «ВКЛ.»'))return;
+      s.vklPrm=!s.vklPrm;if(s.vklPrm)sendPrm();else L('ВОЛНЫ ПРИЕМА: «ВКЛ.» отжата.');refresh();};
 
     [['prm','prm','Приёмная антенна'],['sim','sim','Настройка-симплекс'],['per','per','Передающая антенна']].forEach(g=>{
       const grp=P.ant[g[0]];
       for(const k in grp)grp[k].onclick=()=>{
         if(g[0]==='sim'&&s.ant.sim===k){s.ant.sim=null;L(g[2]+' '+k+': отжата.');refresh();return;}
+        if(!auto27(g[2]+' «'+k.replace(' УКВ','')+'»'))return;
         s.ant[g[1]]=k;
         L(g[2]+': «'+k.replace(' УКВ','')+'»'+(g[0]==='sim'?' – приёмник подключён к возбудителю/передающей антенне через СУ':' (вручную)'));refresh();};});
     for(const k in P.azi)P.azi[k].onclick=()=>{
       if(s.azi===k&&!s.aziMoving){L('АЗИ уже в положении «'+k+'».');return;}
+      if(!auto27('АЗИ «'+k+'»'))return;
       clearTimeout(aziTimer);s.azi=k;s.aziMoving=true;L('АЗИ: команда «'+k+'» – работает механизм подъёма антенны…');
       aziTimer=setTimeout(()=>{s.aziMoving=false;L('АЗИ в положении «'+k+'».');refresh();},AZI_MS);refresh();};
 
@@ -17840,6 +18337,9 @@ const PNR=(function(){
     ensure(){if(!built)build();},
     ext(){if(built)refresh();},          // состояние «Лазури» или Р-160П изменилось
     zu(){return D;},
+    // сигнал на приёме (для Р-160П «ЛИН …» и П-321): корреспондент
+    rxSignal(c){return built?rxSignal(c):false;},
+    ownTx(c){return built&&ownOnRx(c)?{gen:genIn(c)}:null;},
     // сохранение при обновлении страницы: органы пульта, состояние (питание, прогрев, волны, антенны…), ЗУ АППС-94, крышка стола
     save(){if(!built)return null;const v=Object.assign({},s,{bpSeen:[...s.bpSeen],tangent:false,lampTest:false,aziMoving:false,arnBusy:false});
       return {c:STATE.grab(P),s:v,zu:JSON.parse(JSON.stringify(D.zu.state)),open:!!D.isOpen};},
@@ -17857,7 +18357,7 @@ const PNR=(function(){
       tg1:P.chSw['ТГ-1'].value,gr:P.tGr.value,rezhim:P.kRezhim.value,
       high:s.pit&&s.vys&&s.warm,tx:s.pit&&s.vys&&s.warm&&s.tangent&&lazOk(),perAnt:s.ant.per,
       prmAnt:s.ant.sim?s.ant.per:s.ant.prm,prmSd:s.ant.sim?'per':'prm',
-      tgPnr:['ТГ-1','ТГ-2'].some(c=>P.chSw[c].value==='ПНР'),gromk:P.kGromk.index,key:s.tangent};},
+      tgChannel:tgChannel(),phoneRoute:{'А1':P.chSw['А1'].value,'В1':P.chSw['В1'].value},gromk:P.kGromk.index,key:s.tangent};},
     key(v){if(built&&keyFn)keyFn(!!v);},   // high/tx – без учёта запрета БУ СУ (его БУ СУ знает сам)
     reset(){if(!built)return;initial();log=[];zpchTable();L('Сброс. Органы управления – как оставила предыдущая смена.');refresh();}
   };
