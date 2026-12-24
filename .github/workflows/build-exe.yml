@@ -31,6 +31,7 @@ jobs:
         working-directory: backend
         env:
           HEIMDALL_PG_BIN_DIR: ${{ github.workspace }}\backend\build\extracted-pgsql\bin
+          PYTHONUTF8: "1"
         run: |
           uv python install 3.14
           uv sync --frozen --group build --group launcher
@@ -38,6 +39,8 @@ jobs:
 
       - name: HeimdallStudent.exe
         working-directory: student-app
+        env:
+          PYTHONUTF8: "1"
         run: |
           uv python install 3.12
           uv sync --frozen --group build
