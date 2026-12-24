@@ -353,7 +353,8 @@ def role_values(role: Rm3Role, plan: Rm3Plan = REFERENCE_PLAN) -> RoleValues:
             gateway=hub.ip_address,
             ping_targets=tuple(station.pc_address for station in plan.stations),
         )
-    station = plan.stations[role.station_number - 1]
+    # Физическим станциям № 1–3 соответствуют узлы плана station3, station2, station1.
+    station = plan.stations[-role.station_number]
     return RoleValues(
         ip_address=station.ip_address,
         tx_maps=((_network(hub), station.svlan),),

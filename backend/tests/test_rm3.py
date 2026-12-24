@@ -85,11 +85,12 @@ def _page(folder: str, request: httpx.Request) -> httpx.Response:
         return httpx.Response(404)
     text = path.read_text("utf-8")
     if name == "cc4":
-        # На снятом эталоне у станции № 3 сеть и SVLAN 4, в задании их заменяют 33.
+        # Меняем только учебные сети и SVLAN: служебные адреса и SN остаются у своих модемов.
+        old, new = {"rm3_station1": (2, 33), "rm3_station3": (4, 2)}.get(folder, (4, 33))
         text = (
-            text.replace("192.168.4.", "192.168.33.")
-            .replace("Svlan-4", "Svlan-33")
-            .replace("<TD>*<TD>4<TD>", "<TD>*<TD>33<TD>")
+            text.replace(f"192.168.{old}.", f"192.168.{new}.")
+            .replace(f"Svlan-{old}", f"Svlan-{new}")
+            .replace(f"<TD>*<TD>{old}<TD>", f"<TD>*<TD>{new}<TD>")
         )
     return httpx.Response(200, text=text)
 
@@ -774,7 +775,7 @@ def test_hub_task_has_every_value():
 @pytest.mark.parametrize(("key", "number"), [(ST1, 1), (ST2, 2), (ST3, 3)])
 def test_station_task_has_its_own_values(key: str, number: int):
     text = _task_text(key)
-    subnet = (1, 2, 3, 33)[number]
+    subnet = {1: 33, 2: 3, 3: 2}[number]
     assert f"Star Station № {number}" in text and "Star station" in text
     for value in (
         "Frequency (kHz): впишите 11350000",
@@ -795,7 +796,7 @@ def test_station_task_has_its_own_values(key: str, number: int):
 
 
 def test_values_come_from_one_plan():
-    values = role_values(STATIONS[2], REFERENCE_PLAN)
+    values = role_values(STATIONS[0], REFERENCE_PLAN)
     assert (values.ip_address, values.svlan_rx) == ("192.168.33.1", (1,))
     assert values.tx_maps == (("192.168.1.0", 33),)
     assert role_values(HUB, REFERENCE_PLAN).svlan_rx == (2, 3, 33)
@@ -1116,7 +1117,7 @@ async def test_computer_gets_first_free_station_and_keeps_it(
     assert _titles(first) == ["Модем «Стол 2» — Star Station № 1, режим Star station"]
     # Задания других компьютеров нет, но место сменить можно.
     text = str(first["task"]["sections"])
-    assert "192.168.2.1" in text and "192.168.3.1" not in text
+    assert "192.168.33.1" in text and "192.168.3.1" not in text and "192.168.2.1" not in text
     seats = first["computer"]["seats"]
     assert [seat["pc_number"] for seat in seats] == [1, 2, 3]
     assert [seat["is_current"] for seat in seats] == [True, False, False]

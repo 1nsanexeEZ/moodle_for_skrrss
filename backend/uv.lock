@@ -393,7 +393,7 @@ wheels = [
 
 [[package]]
 name = "heimdall-server"
-version = "1.0.10"
+version = "1.0.11"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },

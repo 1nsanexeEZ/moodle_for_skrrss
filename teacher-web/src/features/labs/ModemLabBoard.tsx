@@ -24,6 +24,7 @@ import { cn } from "@/lib/utils"
 
 import type { LabLaunch } from "./api"
 import { LabGradesDialog } from "./LabGradesDialog"
+import { RM3_NODES, RM3_NODE_TITLES } from "./modem-setup/rm3Assignment"
 import { RoleBadge } from "./modem-setup/RoleBadge"
 
 type Pair = LabLaunch["pairs"][number]
@@ -244,12 +245,7 @@ function Rm3AssignmentTable({ assignment }: { assignment: Schemas["Rm3Assignment
     { title: "Канал TDMA 1", ...assignment.tdma1 },
     { title: "Канал TDMA 2", ...assignment.tdma2 },
   ]
-  const nodes = [
-    { title: "HUB", ...assignment.hub },
-    { title: "Star Station № 1", ...assignment.station1 },
-    { title: "Star Station № 2", ...assignment.station2 },
-    { title: "Star Station № 3", ...assignment.station3 },
-  ]
+  const nodes = RM3_NODES.map((part) => ({ title: RM3_NODE_TITLES[part], ...assignment[part] }))
   const head = "font-medium text-muted-foreground"
   return (
     <dl className="mt-3 grid grid-cols-[auto_1fr_1fr_auto] gap-x-3 gap-y-0.5 rounded-lg bg-muted/40 px-3 py-2 text-[11px] tabular-nums">

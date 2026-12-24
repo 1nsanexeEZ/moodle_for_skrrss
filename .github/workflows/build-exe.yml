@@ -1,0 +1,52 @@
+name: Windows exe
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [build/exe-1.0.11]
+
+jobs:
+  exe:
+    name: PyInstaller on windows-latest
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: teacher-web/package-lock.json
+
+      - name: Extract PostgreSQL from current server exe
+        run: python backend/packaging/extract_pgsql_from_exe.py
+
+      - name: Teacher web
+        working-directory: teacher-web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: HeimdallServer.exe
+        working-directory: backend
+        env:
+          HEIMDALL_PG_BIN_DIR: ${{ github.workspace }}\backend\build\extracted-pgsql\bin
+        run: |
+          uv python install 3.14
+          uv sync --frozen --group build --group launcher
+          uv run python packaging/build_server.py
+
+      - name: HeimdallStudent.exe
+        working-directory: student-app
+        run: |
+          uv python install 3.12
+          uv sync --frozen --group build
+          uv run python build.py
+          copy dist\HeimdallStudent.exe ..\release\HeimdallStudent.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: heimdall-exe-1.0.11
+          path: |
+            release/HeimdallServer.exe
+            release/HeimdallStudent.exe

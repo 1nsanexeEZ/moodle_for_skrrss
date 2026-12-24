@@ -16,7 +16,8 @@ export type Rm3Form = Record<Rm3Carrier, Record<Rm3CarrierField, string>> &
   Record<Rm3Node, Record<Rm3NodeField, string>>
 
 export const RM3_CARRIERS: readonly Rm3Carrier[] = ["forward", "tdma1", "tdma2"]
-export const RM3_NODES: readonly Rm3Node[] = ["hub", "station1", "station2", "station3"]
+// Показываем в порядке физических модемов; ключ stationN в задании означает УТК № N.
+export const RM3_NODES: readonly Rm3Node[] = ["hub", "station3", "station2", "station1"]
 export const RM3_CARRIER_FIELDS: readonly Rm3CarrierField[] = ["rx_khz", "tx_khz"]
 export const RM3_NODE_FIELDS: readonly Rm3NodeField[] = ["ip_address", "svlan", "pc_address"]
 
@@ -28,9 +29,9 @@ export const RM3_CARRIER_TITLES: Record<Rm3Carrier, string> = {
 
 export const RM3_NODE_TITLES: Record<Rm3Node, string> = {
   hub: "HUB",
-  station1: "Star Station № 1",
-  station2: "Star Station № 2",
-  station3: "Star Station № 3",
+  station3: "Модем № 1 (УТК № 3)",
+  station2: "Модем № 2 (УТК № 2)",
+  station1: "Модем № 3 (УТК № 1)",
 }
 
 export const RM3_FIELD_TITLES: Record<Rm3CarrierField | Rm3NodeField, string> = {
