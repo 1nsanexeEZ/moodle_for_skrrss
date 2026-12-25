@@ -84,6 +84,8 @@ class UhpModulatorStatus(BaseModel):
     set_level_dbm: float | None
     output_level_dbm: float | None
     tx_on: bool
+    # False в tx_on сам по себе не доказывает TX OFF: поле могло отсутствовать на странице.
+    tx_reported: bool = False
     buc_power_24v: bool
     ref_10mhz: bool
     mode: str | None  # DVB-S2
@@ -163,6 +165,7 @@ class UhpReturnChannel(BaseModel):
     rolloff_percent: int | None
     tx_level_dbm: float
     tx_mode_on: bool
+    tx_mode: str | None = None  # OFF, ON, Pure carrier; None — поле не прочитано
 
 
 class UhpTdmaChannel(BaseModel):

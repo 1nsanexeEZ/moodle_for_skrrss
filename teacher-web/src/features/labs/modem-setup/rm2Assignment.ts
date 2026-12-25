@@ -3,13 +3,13 @@ import type { Schemas } from "@/lib/api/client"
 import { isFieldValid, type StationField } from "./assignment"
 
 /**
- * Задание группы РМ № 2: частоты, адреса и SVLAN модемов. Выбор плана подставляет его значения,
+ * Задание группы РМ № 2: частоты, адреса модемов и ПК, SVLAN. Выбор плана подставляет его значения,
  * дальше преподаватель правит их руками, поэтому в форме они лежат строками — как их набирают.
  * Сети TX map и SVLAN RX сервер выводит из этих значений сам.
  */
 export type Rm2Assignment = Schemas["Rm2Assignment"]
 export type Rm2Role = keyof Rm2Assignment
-export type Rm2Field = Exclude<StationField, "pc_address">
+export type Rm2Field = StationField
 export type Rm2Form = Record<Rm2Role, Partial<Record<Rm2Field, string>>>
 
 export const RM2_ROLES: readonly Rm2Role[] = ["hub", "inroute", "station1", "station2"]
@@ -25,11 +25,19 @@ export const RM2_FIELD_TITLES: Record<Rm2Field, string> = {
   tx_khz: "TX, кГц",
   rx_khz: "RX, кГц",
   ip_address: "IP модема",
+  pc_address: "IP ПК",
   svlan: "SVLAN",
 }
 
-// Inroute только принимает: передачи и своего SVLAN у него нет.
-const TRANSMITTER_FIELDS: readonly Rm2Field[] = ["tx_khz", "rx_khz", "ip_address", "svlan"]
+// Inroute только принимает, а ПК у него общий с центром.
+const TRANSMITTERS = ["hub", "station1", "station2"] as const
+const TRANSMITTER_FIELDS: readonly Rm2Field[] = [
+  "tx_khz",
+  "rx_khz",
+  "ip_address",
+  "pc_address",
+  "svlan",
+]
 export const RM2_ROLE_FIELDS: Record<Rm2Role, readonly Rm2Field[]> = {
   hub: TRANSMITTER_FIELDS,
   inroute: ["rx_khz", "ip_address"],
@@ -45,7 +53,7 @@ export function toRm2Form(assignment: Rm2Assignment): Rm2Form {
   for (const role of RM2_ROLES) {
     const values = assignment[role] as Partial<Record<Rm2Field, string | number>>
     form[role] = Object.fromEntries(
-      RM2_ROLE_FIELDS[role].map((field) => [field, String(values[field])]),
+      RM2_ROLE_FIELDS[role].map((field) => [field, String(values[field] ?? "")]),
     )
   }
   return form
@@ -60,6 +68,7 @@ export function toRm2Assignment(form: Rm2Form): Rm2Assignment {
     tx_khz: Number(text(form, role, "tx_khz")),
     rx_khz: Number(text(form, role, "rx_khz")),
     ip_address: text(form, role, "ip_address"),
+    pc_address: text(form, role, "pc_address"),
     svlan: Number(text(form, role, "svlan")),
   })
   return {
@@ -81,12 +90,19 @@ function subnet(address: string): string {
   return address.split(".").slice(0, 3).join(".")
 }
 
-/** Новое значение поля. Inroute идёт за адресом центра: они обязаны быть в одной сети. */
+/** ПК и inroute (для центра) переходят в новую сеть вместе с модемом. */
 export function setRm2Field(form: Rm2Form, role: Rm2Role, field: Rm2Field, value: string): Rm2Form {
   const next = { ...form, [role]: { ...form[role], [field]: value } }
-  if (role === "hub" && field === "ip_address" && isFieldValid(field, value)) {
-    const host = text(form, "inroute", "ip_address").split(".").at(-1)
-    next.inroute = { ...form.inroute, ip_address: `${subnet(value.trim())}.${host}` }
+  if (role !== "inroute" && field === "ip_address" && isFieldValid(field, value)) {
+    const network = subnet(value.trim())
+    const pc = text(form, role, "pc_address")
+    if (isFieldValid("pc_address", pc)) {
+      next[role].pc_address = `${network}.${pc.split(".").at(-1)}`
+    }
+    if (role === "hub") {
+      const host = text(form, "inroute", "ip_address").split(".").at(-1)
+      next.inroute = { ...form.inroute, ip_address: `${network}.${host}` }
+    }
   }
   return next
 }
@@ -109,12 +125,21 @@ function groupErrors(group: number, form: Rm2Form): string[] {
   } else if (hub === inroute) {
     errors.push(`Группа ${group}: у центра и inroute один адрес`)
   }
-  const transmitters: Rm2Role[] = ["hub", "station1", "station2"]
-  const networks = transmitters.map((role) => subnet(text(form, role, "ip_address")))
+  for (const role of TRANSMITTERS) {
+    const modem = text(form, role, "ip_address")
+    const pc = text(form, role, "pc_address")
+    const label = `Группа ${group}, ${RM2_ROLE_TITLES[role]}`
+    if (subnet(pc) !== subnet(modem)) {
+      errors.push(`${label}: ПК и его модем должны быть в одной сети`)
+    } else if (pc === modem || (role === "hub" && pc === inroute)) {
+      errors.push(`${label}: IP ПК уже занят модемом`)
+    }
+  }
+  const networks = TRANSMITTERS.map((role) => subnet(text(form, role, "ip_address")))
   if (new Set(networks).size !== networks.length) {
     errors.push(`Группа ${group}: у центра и станций должны быть разные сети`)
   }
-  const svlans = transmitters.map((role) => text(form, role, "svlan"))
+  const svlans = TRANSMITTERS.map((role) => text(form, role, "svlan"))
   if (new Set(svlans).size !== svlans.length) {
     errors.push(`Группа ${group}: у центра и станций должны быть разные SVLAN`)
   }
@@ -154,11 +179,10 @@ export function rm2Issues(
       }
     }
   }
-  const transmitters: Rm2Role[] = ["hub", "station1", "station2"]
   groups.forEach((first, index) => {
     for (const second of groups.slice(index + 1)) {
-      const close = transmitters.some((a) =>
-        transmitters.some(
+      const close = TRANSMITTERS.some((a) =>
+        TRANSMITTERS.some(
           (b) =>
             Math.abs(khz(first.form, a, "tx_khz") - khz(second.form, b, "tx_khz")) <
             CARRIER_BAND_KHZ,
@@ -170,8 +194,8 @@ export function rm2Issues(
           text: `Группы ${first.group} и ${second.group}: несущие пересекаются — если они на общем сумматоре, будут мешать друг другу`,
         })
       }
-      const same = transmitters.some((a) =>
-        transmitters.some(
+      const same = TRANSMITTERS.some((a) =>
+        TRANSMITTERS.some(
           (b) =>
             subnet(text(first.form, a, "ip_address")) ===
             subnet(text(second.form, b, "ip_address")),

@@ -26,6 +26,7 @@ import type { LabLaunch } from "./api"
 import { LabGradesDialog } from "./LabGradesDialog"
 import { RM3_NODES, RM3_NODE_TITLES } from "./modem-setup/rm3Assignment"
 import { RoleBadge } from "./modem-setup/RoleBadge"
+import { SOLO_TX_WARNING } from "./soloTraining"
 
 type Pair = LabLaunch["pairs"][number]
 type Stage = Schemas["ProgressStage"]
@@ -91,14 +92,25 @@ export function ModemLabBoard({ launch }: { launch: LabLaunch }) {
 
   return (
     <>
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Tile icon={Gauge} label="Средний прогресс" value={`${average} %`} />
+      <div
+        className={cn(
+          "mb-6 grid grid-cols-2 gap-3",
+          launch.solo ? "lg:grid-cols-3" : "lg:grid-cols-4",
+        )}
+      >
         <Tile
-          icon={Radio}
-          label={offTask ? `Связь поднята · не по заданию: ${offTask}` : "Связь поднята"}
-          value={`${linked} из ${pairs.length}`}
-          className={offTask ? "text-warning" : "text-primary"}
+          icon={Gauge}
+          label={launch.solo ? "Прогресс" : "Средний прогресс"}
+          value={`${average} %`}
         />
+        {!launch.solo && (
+          <Tile
+            icon={Radio}
+            label={offTask ? `Связь поднята · не по заданию: ${offTask}` : "Связь поднята"}
+            value={`${linked} из ${pairs.length}`}
+            className={offTask ? "text-warning" : "text-primary"}
+          />
+        )}
         <Tile
           icon={Trophy}
           label="Выполнили"
@@ -114,13 +126,18 @@ export function ModemLabBoard({ launch }: { launch: LabLaunch }) {
 
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="font-semibold">{pairs.some(isGroup) ? "Группы" : "Пары"}</h2>
+          <h2 className="font-semibold">
+            {launch.solo ? "Настройка одного модема" : pairs.some(isGroup) ? "Группы" : "Пары"}
+          </h2>
           <p className="mt-1 text-xs text-muted-foreground">
             {launch.status === "active"
               ? "Сервер опрашивает модемы каждые 5 секунд, настройки — каждые 15. Процент пересчитывается сам."
               : "Запуск завершён — показано последнее состояние."}{" "}
-            {linkText(launch)}
+            {launch.solo ? "Связь с другими станциями не проверяется." : linkText(launch)}
           </p>
+          {launch.solo && launch.status === "active" && (
+            <p className="mt-1 text-sm font-medium text-warning">{SOLO_TX_WARNING}</p>
+          )}
         </div>
         <Button
           variant={launch.status === "active" ? "outline" : "default"}
@@ -133,7 +150,12 @@ export function ModemLabBoard({ launch }: { launch: LabLaunch }) {
 
       <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
         {pairs.map((pair) => (
-          <PairCard key={pair.id} pair={pair} startedAt={launch.started_at} />
+          <PairCard
+            key={pair.id}
+            pair={pair}
+            startedAt={launch.started_at}
+            solo={launch.solo === true}
+          />
         ))}
       </div>
 
@@ -213,16 +235,23 @@ function Rm2AssignmentTable({ assignment }: { assignment: Schemas["Rm2Assignment
   const khz = (value: number) => value.toLocaleString("ru-RU")
   const rows = [
     { title: "DAMA Hub", ...assignment.hub },
-    { title: "DAMA Inroute", tx_khz: undefined, svlan: undefined, ...assignment.inroute },
+    {
+      title: "DAMA Inroute",
+      tx_khz: undefined,
+      svlan: undefined,
+      pc_address: undefined,
+      ...assignment.inroute,
+    },
     { title: "DAMA Station № 1", ...assignment.station1 },
     { title: "DAMA Station № 2", ...assignment.station2 },
   ]
   return (
-    <dl className="mt-3 grid grid-cols-[auto_1fr_1fr_1fr_auto] gap-x-3 gap-y-0.5 rounded-lg bg-muted/40 px-3 py-2 text-[11px] tabular-nums">
+    <dl className="mt-3 grid grid-cols-[auto_1fr_1fr_1fr_1fr_auto] gap-x-3 gap-y-0.5 rounded-lg bg-muted/40 px-3 py-2 text-[11px] tabular-nums">
       <span />
       <span className="font-medium text-muted-foreground">TX, кГц</span>
       <span className="font-medium text-muted-foreground">RX, кГц</span>
       <span className="font-medium text-muted-foreground">IP модема</span>
+      <span className="font-medium text-muted-foreground">IP ПК</span>
       <span className="font-medium text-muted-foreground">SVLAN</span>
       {rows.map((row) => (
         <Fragment key={row.title}>
@@ -230,6 +259,7 @@ function Rm2AssignmentTable({ assignment }: { assignment: Schemas["Rm2Assignment
           <dd>{row.tx_khz ? khz(row.tx_khz) : "—"}</dd>
           <dd>{khz(row.rx_khz)}</dd>
           <dd>{row.ip_address}</dd>
+          <dd>{row.pc_address ?? "—"}</dd>
           <dd>{row.svlan ?? "—"}</dd>
         </Fragment>
       ))}
@@ -277,12 +307,12 @@ function Rm3AssignmentTable({ assignment }: { assignment: Schemas["Rm3Assignment
   )
 }
 
-function PairCard({ pair, startedAt }: { pair: Pair; startedAt: string }) {
+function PairCard({ pair, startedAt, solo }: { pair: Pair; startedAt: string; solo: boolean }) {
   const [open, setOpen] = useState(false)
   const [todoOf, setTodoOf] = useState<number>()
   const progress = pair.progress
   const percent = pair.progress_percent
-  const offTask = progress?.link_state === "off_task"
+  const offTask = !solo && progress?.link_state === "off_task"
   const todoMember = pair.members.find((member) => member.student_id === todoOf)
 
   return (
@@ -292,13 +322,15 @@ function PairCard({ pair, startedAt }: { pair: Pair; startedAt: string }) {
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="font-semibold">
-                {isGroup(pair) ? "Группа" : "Пара"} {pair.position}
+                {solo ? "Задание" : `${isGroup(pair) ? "Группа" : "Пара"} ${pair.position}`}
                 {pair.frequency_plan != null && (
                   <span
                     title={
-                      pair.plan_edited
-                        ? "Значения плана изменены преподавателем для этой пары"
-                        : "Частотный план пары: частоты и адреса станций в задании обучающихся"
+                      solo
+                        ? "Частотный план для назначенной роли"
+                        : pair.plan_edited
+                          ? "Значения плана изменены преподавателем для этой пары"
+                          : "Частотный план пары: частоты и адреса станций в задании обучающихся"
                     }
                     className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 align-middle text-[11px] font-semibold text-primary"
                   >
@@ -316,8 +348,8 @@ function PairCard({ pair, startedAt }: { pair: Pair; startedAt: string }) {
                   Выполнено за {sinceStart(startedAt, pair.completed_at)}
                 </Badge>
               )}
-              <LinkStateBadge state={progress?.link_state} />
-              {isJammed(pair) && (
+              {!solo && <LinkStateBadge state={progress?.link_state} />}
+              {!solo && isJammed(pair) && (
                 <Badge
                   className="bg-warning/12 text-foreground ring-1 ring-warning/30 ring-inset"
                   variant="secondary"
@@ -401,17 +433,18 @@ function PairCard({ pair, startedAt }: { pair: Pair; startedAt: string }) {
           </ol>
         )}
 
-        {pair.assignment && <AssignmentTable assignment={pair.assignment} />}
-        {pair.rm2_assignment && <Rm2AssignmentTable assignment={pair.rm2_assignment} />}
-        {pair.rm3_assignment && <Rm3AssignmentTable assignment={pair.rm3_assignment} />}
+        {!solo && pair.assignment && <AssignmentTable assignment={pair.assignment} />}
+        {!solo && pair.rm2_assignment && <Rm2AssignmentTable assignment={pair.rm2_assignment} />}
+        {!solo && pair.rm3_assignment && <Rm3AssignmentTable assignment={pair.rm3_assignment} />}
       </div>
 
-      <div className="grid grid-cols-2 gap-px border-t bg-border">
+      <div className={cn("grid gap-px border-t bg-border", !solo && "grid-cols-2")}>
         {pair.modems.map((modem) => (
           <ModemTile
             key={modem.position}
             modem={modem}
             offTask={offTask}
+            solo={solo}
             grade={pair.members.find((member) => member.student_id === modem.student_id)?.grade}
           />
         ))}
@@ -603,10 +636,12 @@ function ModemTile({
   modem,
   grade,
   offTask,
+  solo,
 }: {
   modem: PairModem
   grade?: number | null
   offTask: boolean
+  solo: boolean
 }) {
   const status = modem.status
   const online = modem.state === "online"
@@ -645,7 +680,9 @@ function ModemTile({
         </div>
       )}
       <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-        <span className="truncate">{modem.student_name ?? "ведёт напарник"}</span>
+        <span className="truncate">
+          {modem.student_name ?? (solo ? "Обучающийся не указан" : "ведёт напарник")}
+        </span>
         {grade != null && (
           <span title="Оценка в журнале" className="shrink-0">
             <GradeBadge value={grade} size="sm" className="h-5 min-w-5 text-[11px]" />
@@ -661,7 +698,7 @@ function ModemTile({
           <span className="truncate">{modem.device_name}</span>
         </div>
       )}
-      {online && status ? (
+      {online && status && !solo && (
         <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
           <Lamp on={status.modulator.is_up} offTask={offTask} label="MOD" />
           <Lamp
@@ -674,7 +711,8 @@ function ModemTile({
             }
           />
         </div>
-      ) : (
+      )}
+      {(!online || (!status && !solo)) && (
         <div className="mt-2 text-[11px] text-destructive">
           {modem.modem_id === null ? "модем удалён из справочника" : "нет связи с модемом"}
         </div>

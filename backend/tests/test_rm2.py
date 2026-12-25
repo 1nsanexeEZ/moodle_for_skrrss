@@ -1,7 +1,7 @@
 """РМ № 2 «точка-многоточка»: группа из 4 модемов на снимках настроенного рабочего места.
 
 Страницы сняты 2026-11-06 с модемов .233 (центр), .234 (inroute), .231 и .232 (станции):
-fixtures/rm2_*. На снимках всё по плану № 1, поэтому группа выполнена на 100 %.
+fixtures/rm2_*. Частоты на снимках соответствуют плану № 1, адреса — прежней схеме аудитории.
 """
 
 from collections.abc import AsyncIterator
@@ -126,6 +126,15 @@ def failed(progress: PairProgress) -> dict[str, str | None]:
     return {key: item.hint for key, item in all_items(progress).items() if not item.ok}
 
 
+def _snapshot_assignment() -> Rm2Assignment:
+    data = default_assignment().model_dump()
+    for role, subnet in (("station1", 5), ("station2", 6)):
+        data[role].update(ip_address=f"192.168.{subnet}.1", svlan=subnet)
+    for values in data.values():
+        values.pop("pc_address", None)
+    return group_assignment(data)
+
+
 # --- роли и чтение модемов -----------------------------------------------------------------------
 
 
@@ -182,11 +191,11 @@ async def test_inroute_is_read_without_transmit_tabs(group: dict[str, ModemView]
 # --- план № 1 — эталон ---------------------------------------------------------------------------
 
 
-async def test_reference_workplace_passes_the_first_plan(group: dict[str, ModemView]):
-    progress = evaluate_rm2(group)
+async def test_reference_workplace_passes_its_saved_plan(group: dict[str, ModemView]):
+    progress = evaluate_rm2(group, _snapshot_assignment())
     assert [stage.key for stage in progress.stages] == [key for key, _, _ in STAGES]
     assert sum(weight for _, _, weight in STAGES) == 100
-    # Настроенное рабочее место на плане № 1 — это 100 %.
+    # Сохранённое задание остаётся рабочим после изменения плана № 1.
     assert failed(progress) == {}
     assert progress.link_up
     assert progress.percent == 100
@@ -194,7 +203,9 @@ async def test_reference_workplace_passes_the_first_plan(group: dict[str, ModemV
 
 
 async def test_cn_outside_the_norm_is_reported(group: dict[str, ModemView]):
-    progress = evaluate_rm2({**group, STATION2: _with_cn(group[STATION2], 12.5)})
+    progress = evaluate_rm2(
+        {**group, STATION2: _with_cn(group[STATION2], 12.5)}, _snapshot_assignment()
+    )
     assert set(failed(progress)) == {f"cn_{STATION2}"}
     assert progress.percent < 100
     hint = failed(progress)[f"cn_{STATION2}"] or ""
@@ -314,8 +325,13 @@ def test_default_plan_values():
     )
     assert (plan.hub.ip_address, plan.hub.svlan) == ("192.168.4.1", 4)
     assert plan.inroute.ip_address == "192.168.4.2"
-    assert (plan.station1.ip_address, plan.station1.svlan) == ("192.168.5.1", 5)
-    assert (plan.station2.ip_address, plan.station2.svlan) == ("192.168.6.1", 6)
+    assert (plan.station1.ip_address, plan.station1.svlan) == ("192.168.6.1", 6)
+    assert (plan.station2.ip_address, plan.station2.svlan) == ("192.168.5.1", 5)
+    assert (plan.hub.pc_address, plan.station1.pc_address, plan.station2.pc_address) == (
+        "192.168.4.3",
+        "192.168.6.2",
+        "192.168.5.2",
+    )
     # Без сохранённого задания — план № 1.
     assert group_assignment(None) == plan
 
@@ -338,15 +354,16 @@ def test_plan_stays_clear_of_rm1_and_rm3_on_the_shared_bus():
     assert _plan_span()[0] == RM3_IF_SPAN[1]
 
 
-def test_plan_one_is_the_reference_workplace():
+def test_plan_one_routing_follows_the_classroom_diagram():
     plan = default_assignment()
     hub = role_values(ROLES[0], plan)
-    assert (hub.rx_khz, hub.ip_address, hub.svlan_rx) == (3_786_306, "192.168.4.1", 5)
-    assert hub.tx_maps == (("192.168.5.0", 4), ("192.168.6.0", 4))
+    assert (hub.rx_khz, hub.ip_address, hub.svlan_rx) == (3_786_306, "192.168.4.1", 6)
+    assert hub.tx_maps == (("192.168.6.0", 4), ("192.168.5.0", 4))
     inroute = role_values(ROLES[1], plan)
-    assert (inroute.ip_address, inroute.tx_maps, inroute.svlan_rx) == ("192.168.4.2", (), 6)
+    assert (inroute.ip_address, inroute.tx_maps, inroute.svlan_rx) == ("192.168.4.2", (), 5)
+    assert role_values(ROLES[2], plan).tx_maps == (("192.168.4.0", 6),)
     station = role_values(ROLES[3], plan)
-    assert station.tx_maps == (("192.168.4.0", 6),)
+    assert station.tx_maps == (("192.168.4.0", 5),)
     assert station.svlan_rx == 4
 
 
@@ -365,11 +382,25 @@ def test_plan_does_not_share_networks_or_svlans_with_rm1():
 def _edited() -> Rm2Assignment:
     """Преподаватель сменил сети и SVLAN, сдвинул частоты второй станции."""
     data = default_assignment().model_dump()
-    data["hub"].update(ip_address="192.168.40.1", svlan=40)
+    data["hub"].update(ip_address="192.168.40.1", svlan=40, pc_address="192.168.40.3")
     data["inroute"].update(ip_address="192.168.40.2", rx_khz=3_790_000)
-    data["station1"].update(ip_address="192.168.41.1", svlan=41)
-    data["station2"].update(ip_address="192.168.42.1", svlan=42, tx_khz=6_110_000)
+    data["station1"].update(ip_address="192.168.41.1", svlan=41, pc_address="192.168.41.2")
+    data["station2"].update(
+        ip_address="192.168.42.1", svlan=42, tx_khz=6_110_000, pc_address="192.168.42.222"
+    )
     return Rm2Assignment.model_validate(data)
+
+
+def test_legacy_plan_chooses_unused_pc_addresses_without_changing_modems():
+    data = _edited().model_dump(exclude={"hub": {"pc_address"}, "station1": {"pc_address"}})
+    data["inroute"]["ip_address"] = "192.168.40.3"
+    data["station1"]["ip_address"] = "192.168.41.2"
+    plan = group_assignment(data)
+    assert plan.hub.pc_address == "192.168.40.2"
+    assert plan.inroute.ip_address == "192.168.40.3"
+    assert plan.station1.ip_address == "192.168.41.2"
+    assert plan.station1.pc_address == "192.168.41.1"
+    assert plan.station2.pc_address == "192.168.42.222"
 
 
 async def test_checks_follow_values_set_by_the_teacher(group: dict[str, ModemView]):
@@ -384,7 +415,7 @@ async def test_checks_follow_values_set_by_the_teacher(group: dict[str, ModemVie
     # Что не менялось, остаётся верным.
     assert f"rx_{STATION1}" not in bad and f"tx_{HUB}" not in bad
     # Эталон по своим значениям проходит: проверка смотрит только на задание.
-    assert failed(evaluate_rm2(group, group_assignment(None))) == {}
+    assert failed(evaluate_rm2(group, _snapshot_assignment())) == {}
 
 
 @pytest.mark.parametrize(
@@ -393,9 +424,13 @@ async def test_checks_follow_values_set_by_the_teacher(group: dict[str, ModemVie
         ("inroute", {"ip_address": "192.168.9.2"}, "одной сети"),
         ("inroute", {"ip_address": "192.168.4.1"}, "один адрес"),
         ("station1", {"ip_address": "192.168.4.7"}, "разные сети"),
-        ("station2", {"svlan": 5}, "разные SVLAN"),
+        ("station2", {"svlan": 6}, "разные SVLAN"),
         ("hub", {"ip_address": "192.168.4.0"}, "адрес сети"),
         ("hub", {"ip_address": "999.1.1.1"}, "Неверный IP"),
+        ("hub", {"pc_address": "192.168.4.2"}, "уже занят"),
+        ("station1", {"pc_address": "192.168.6.1"}, "уже занят"),
+        ("station2", {"pc_address": "192.168.9.2"}, "одной сети"),
+        ("station2", {"pc_address": "192.168.5.255"}, "адрес сети"),
     ],
 )
 def test_bad_assignment_is_rejected(role: str, patch: dict, message: str):
@@ -447,7 +482,9 @@ async def test_missing_management_address_blocks_completion(group: dict[str, Mod
     ready = {key: _with_cn(view) for key, view in group.items()}
     assert ready[HUB].config is not None
     routes = [r for r in ready[HUB].config.routes if not r.network.startswith("10.0.0.")]
-    progress = evaluate_rm2({**ready, HUB: _with_routes(ready[HUB], *routes)})
+    progress = evaluate_rm2(
+        {**ready, HUB: _with_routes(ready[HUB], *routes)}, _snapshot_assignment()
+    )
     assert set(failed(progress)) == {f"mgmt_{HUB}"}
     assert progress.percent == 99
     assert progress.stage == "address"
@@ -491,7 +528,7 @@ def test_task_of_each_role_has_its_values():
     station = _task_text(STATION2)
     assert "Frequency (kHz): впишите 3792542" in station
     assert "6 115 522" in station and "SymRate (kSps): впишите 1370" in station
-    assert "Ссылка «Add TX map»: сеть 192.168.4.0, маска 24, SVLAN 6" in station
+    assert "Ссылка «Add TX map»: сеть 192.168.4.0, маска 24, SVLAN 5" in station
     assert "Add SVLAN RX»: SVLAN 4" in station
 
 
@@ -501,11 +538,31 @@ def test_task_follows_values_set_by_the_teacher():
     assert "сеть 192.168.40.0, маска 24, SVLAN 42" in text
     assert "SVLAN RX: 40" in text
     assert "6 110 000" in text
-    assert "192.168.6.1" not in text
+    assert "192.168.5.1" not in text
+    assert "192.168.42.222 /24, шлюз 192.168.42.1" in text
     # Без значения задания — план № 1.
     task = build_task("p2mp", 1, _task_modems(STATION1), Link(), 2)
     assert task is not None
-    assert "192.168.5.1" in "\n".join(p.value for p in task.sections[0].params)
+    assert "192.168.6.1" in "\n".join(p.value for p in task.sections[0].params)
+
+
+@pytest.mark.parametrize(
+    ("role", "pc", "management", "address", "gateway"),
+    [
+        (HUB, "ПК5", "10.10.10.155", "192.168.4.3", "192.168.4.1"),
+        (INROUTE, "ПК5", "10.10.10.155", "192.168.4.3", "192.168.4.1"),
+        (STATION1, "ПК7", "10.10.10.153", "192.168.6.2", "192.168.6.1"),
+        (STATION2, "ПК6", "10.10.10.154", "192.168.5.2", "192.168.5.1"),
+    ],
+)
+def test_task_distinguishes_management_and_exercise_addresses(
+    role, pc, management, address, gateway
+):
+    text = _task_text(role)
+    assert f"{pc}, LAN2" in text
+    assert f"{management} /24" in text
+    assert f"{address} /24, шлюз {gateway}" in text
+    assert f"IP {address}, маска 255.255.255.0, шлюз {gateway}" in text
 
 
 def test_task_of_a_wrong_size_group_is_none():
@@ -750,6 +807,9 @@ async def test_teacher_sets_plan_and_values_of_a_group(
     values = {p["name"]: p["value"] for p in command["task"]["sections"][0]["params"]}
     assert values["IP address модема"] == "192.168.41.1 /24"
     assert values["TX map"] == "192.168.40.0 /24 → SVLAN 41"
+    assert values["ПК7, LAN2 — IP для работы"] == "192.168.41.2 /24, шлюз 192.168.41.1"
+    station2 = {p["name"]: p["value"] for p in command["task"]["sections"][1]["params"]}
+    assert station2["ПК6, LAN2 — IP для работы"] == "192.168.42.222 /24, шлюз 192.168.42.1"
 
 
 async def test_each_student_leads_two_modems(app: FastAPI, teacher_client: AsyncClient, air: Air):

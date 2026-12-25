@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils"
 import { useLabBoard, type LabBoard } from "./api"
 import { stageLabel } from "./labViews"
 import { ROLE_TITLES } from "./modem-setup/wiring"
+import { SOLO_TRAINING_LABEL } from "./soloTraining"
 
 type BoardLaunch = LabBoard["launches"][number]
 type BoardPair = BoardLaunch["pairs"][number]
@@ -76,6 +77,8 @@ function LaunchCard({ launch, now }: { launch: BoardLaunch; now: string }) {
   const { discipline } = useDiscipline()
   const withModems = launch.setup === "modems"
   const pairs = launch.pairs
+  // Краткая борда не отдаёт solo. Только индивидуальный запуск с модемом состоит из одного места.
+  const solo = withModems && pairs.length === 1 && pairs[0].modems.length === 1
   const average = pairs.length
     ? Math.round(pairs.reduce((sum, pair) => sum + pair.percent, 0) / pairs.length)
     : 0
@@ -95,6 +98,7 @@ function LaunchCard({ launch, now }: { launch: BoardLaunch; now: string }) {
         <div className="min-w-0 flex-1 basis-64">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-lg leading-6 font-semibold">{launch.lab_title}</h3>
+            {solo && <Badge variant="outline">{SOLO_TRAINING_LABEL}</Badge>}
             {launch.discipline !== discipline && <DisciplineTag discipline={launch.discipline} />}
           </div>
           <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
@@ -119,7 +123,7 @@ function LaunchCard({ launch, now }: { launch: BoardLaunch; now: string }) {
                 label="выполнили"
                 className={completed ? "text-success" : undefined}
               />
-              <Summary value={`${average}%`} label="в среднем" large />
+              <Summary value={`${average}%`} label={solo ? "прогресс" : "в среднем"} large />
             </>
           ) : (
             <Summary
@@ -139,8 +143,10 @@ function LaunchCard({ launch, now }: { launch: BoardLaunch; now: string }) {
               key={pair.id}
               pair={pair}
               launch={launch}
-              // РМ № 2 и РМ № 3: не пара, а группа из нескольких модемов.
-              title={`${pair.modems.length > 2 ? "Группа" : "Пара"} ${pair.position}`}
+              solo={solo}
+              title={
+                solo ? "Задание" : `${pair.modems.length > 2 ? "Группа" : "Пара"} ${pair.position}`
+              }
             />
           ))}
         </ul>
@@ -178,7 +184,17 @@ function Summary({
   )
 }
 
-function PairRow({ pair, launch, title }: { pair: BoardPair; launch: BoardLaunch; title: string }) {
+function PairRow({
+  pair,
+  launch,
+  solo,
+  title,
+}: {
+  pair: BoardPair
+  launch: BoardLaunch
+  solo: boolean
+  title: string
+}) {
   const withModems = launch.setup === "modems"
   const done = !!pair.completed_at || pair.status === "completed"
   return (
@@ -237,7 +253,7 @@ function PairRow({ pair, launch, title }: { pair: BoardPair; launch: BoardLaunch
                   <span className="font-medium">{pair.stage_title ?? pair.stage}</span>
                 </span>
               )}
-              <PairFlags pair={pair} />
+              {!solo && <PairFlags pair={pair} />}
             </div>
             <div className="mt-2 flex flex-wrap gap-1.5">
               {pair.modems.map((modem) => (

@@ -28,7 +28,7 @@ from heimdall_server.schemas.materials import StudentMaterialOut
 from heimdall_server.services.frequency_plans import plan_edited, plans_of
 from heimdall_server.services.hint_modes import apply_hint_mode, hint_mode_of, shows_progress
 from heimdall_server.services.lab_catalog import LABS_BY_KEY
-from heimdall_server.services.lab_progress import launch_link
+from heimdall_server.services.lab_progress import launch_link, launch_solo
 from heimdall_server.services.lab_seats import (
     Device,
     bind_device,
@@ -37,7 +37,7 @@ from heimdall_server.services.lab_seats import (
     seat_of,
     station_seats,
 )
-from heimdall_server.services.lab_tasks import TaskModem, build_task
+from heimdall_server.services.lab_tasks import TaskModem, build_solo_task, build_task
 from heimdall_server.services.modem_poller import modem_base_url
 from heimdall_server.services.r448tn_progress import pair_assignment
 from heimdall_server.services.rm2_progress import TOPOLOGY as RM2_TOPOLOGY
@@ -125,12 +125,13 @@ async def _modem_task(
     """
     pair, student_id = participant.pair, participant.student_id
     slots = await _slots(db, pair.id)
+    solo = launch_solo(launch)
     # Модем без студента ведёт напарник, а в такой паре студент один — значит, он сам.
     yours = [slot.student_id in (student_id, None) for slot in slots]
 
     computer: LabComputerOut | None = None
     task_yours = yours
-    if lab.topology == RM3_TOPOLOGY and device is not None:
+    if lab.topology == RM3_TOPOLOGY and device is not None and not solo:
         seats = station_seats(slots, student_id)
         if seats and (chosen_position is not None or seat_of(seats, device) is None):
             slots = await _slots(db, pair.id, lock=True)
@@ -164,23 +165,28 @@ async def _modem_task(
         if lab.topology == RM3_TOPOLOGY
         else pair_assignment(pair.assignment)
     )
-    task = build_task(
-        lab.topology,
-        pair.position,
-        [
-            TaskModem(
-                title=slot.modem_title,
-                role=slot.role,
-                is_yours=is_yours,
-                serial_number=slot.modem.serial_number if slot.modem else None,
-                address=slot.modem.address if slot.modem else None,
-            )
-            for slot, is_yours in zip(slots, task_yours, strict=True)
-        ],
-        launch_link(launch),
-        pair.frequency_plan,
-        assignment,
-        plan_edited(await plans_of(db, lab.topology), pair.frequency_plan, assignment),
+    task_modems = [
+        TaskModem(
+            title=slot.modem_title,
+            role=slot.role,
+            is_yours=is_yours,
+            serial_number=slot.modem.serial_number if slot.modem else None,
+            address=slot.modem.address if slot.modem else None,
+        )
+        for slot, is_yours in zip(slots, task_yours, strict=True)
+    ]
+    task = (
+        build_solo_task(lab.topology, task_modems[0], pair.frequency_plan, assignment)
+        if solo
+        else build_task(
+            lab.topology,
+            pair.position,
+            task_modems,
+            launch_link(launch),
+            pair.frequency_plan,
+            assignment,
+            plan_edited(await plans_of(db, lab.topology), pair.frequency_plan, assignment),
+        )
     )
     progress = pair.progress or {}
     # Контроль: ни процента, ни этапа, ни «пара выполнила» — по ним можно подбирать настройку.
@@ -310,7 +316,7 @@ async def choose_computer_seat(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Нет идущего РМ")
     launch = await db.get(LabLaunch, participant.pair.launch_id)
     lab = LABS_BY_KEY.get(launch.lab_key) if launch else None
-    if launch is None or lab is None or lab.topology != RM3_TOPOLOGY:
+    if launch is None or lab is None or lab.topology != RM3_TOPOLOGY or launch_solo(launch):
         raise HTTPException(status.HTTP_409_CONFLICT, "На этом занятии место не выбирают")
     participant.last_seen_at = datetime.now(UTC)
     command = await _modem_task(db, launch, lab, participant, device, body.position)

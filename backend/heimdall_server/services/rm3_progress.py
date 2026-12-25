@@ -617,7 +617,9 @@ def _in_range(value: float | None, low: float, high: float) -> bool:
     return value is not None and low <= value <= high
 
 
-def _tlc_item(m: ModemView, role: Rm3Role, values: RoleValues) -> ProgressItem:
+def _tlc_item(
+    m: ModemView, role: Rm3Role, values: RoleValues, *, check_cn_targets: bool = True
+) -> ProgressItem:
     key = f"tlc_{role.key}"
     title = f"«{m.title}»: TLC включён, Max TLC TX level {values.tlc_max_level_db}"
     if not m.has_data:
@@ -629,7 +631,7 @@ def _tlc_item(m: ModemView, role: Rm3Role, values: RoleValues) -> ProgressItem:
         None if profile.tlc_enabled else f"{where}: отметьте TLC enable",
         _differs(where, "Max TLC TX level", values.tlc_max_level_db, profile.tlc_max_level_db),
     ]
-    if role is HUB:
+    if role is HUB and check_cn_targets:
         hints += [
             None
             if _in_range(profile.tlc_desired_cn_hub_db, CN_ON_HUB_MIN_DB, CN_ON_HUB_MAX_DB)

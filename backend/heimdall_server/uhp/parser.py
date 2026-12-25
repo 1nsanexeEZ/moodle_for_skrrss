@@ -303,6 +303,7 @@ def parse_modulator_status(html: str) -> UhpModulatorStatus:
     pre = parse_page(html).pre
     rolloff = _optional(r"Rolloff:\s*(\d+)%", pre)
     pilots = _optional(r"Pilots:\s*(ON|OFF)", pre)
+    tx = _optional(r"\bTX:\s*(ON|OFF)\b", pre)
     return UhpModulatorStatus(
         is_up=_interface_up(pre),
         if_frequency_khz=_status_int(r"(?i)\bFreq\s*:\s*(-?\d+)", pre),
@@ -310,7 +311,8 @@ def parse_modulator_status(html: str) -> UhpModulatorStatus:
         symbol_rate_ksps=_status_int(r"\bSR\s*:\s*(\d+)", pre),
         set_level_dbm=_float_or_none(_optional(r"SetLvl:\s*(-?[\d.]+)", pre)),
         output_level_dbm=_float_or_none(_optional(r"OutLvl:\s*(-?[\d.]+)", pre)),
-        tx_on=_status_flag(r"\bTX:", pre),
+        tx_on=tx == "ON",
+        tx_reported=tx is not None,
         buc_power_24v=_status_flag(r"24V:", pre),
         ref_10mhz=_status_flag(r"10M:", pre),
         mode=_optional(r"\bMode:\s*(\S+)", pre),
@@ -456,6 +458,7 @@ def parse_return_channel(html: str) -> UhpReturnChannel:
     """Вкладка Return channel профиля DAMA hub (`/cq3?da=N&dA=0|1`)."""
     fields = parse_page(html).fields
     serial = fields.text("dg")
+    tx_mode = _choice_label(fields, "dk")
     return UhpReturnChannel(
         index=fields.integer("dA"),
         station_number=fields.integer("df"),
@@ -464,7 +467,8 @@ def parse_return_channel(html: str) -> UhpReturnChannel:
         symbol_rate_ksps=fields.integer("dc"),
         rolloff_percent=_rolloff(fields, "dm"),
         tx_level_dbm=_level_dbm(fields, "di", "dj"),
-        tx_mode_on=_choice_label(fields, "dk") == "ON",
+        tx_mode_on=tx_mode == "ON",
+        tx_mode=tx_mode,
     )
 
 

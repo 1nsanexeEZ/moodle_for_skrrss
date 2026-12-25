@@ -11,7 +11,8 @@ services/scpc_progress, dama_progress, r448tn_progress, rm2_progress и rm3_prog
 """
 
 from collections.abc import Iterable, Sequence
-from datetime import UTC, datetime
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from typing import get_args
 
 from sqlalchemy import select
@@ -25,7 +26,7 @@ from heimdall_server.services.dama_progress import evaluate_dama
 from heimdall_server.services.grading import grade_to_value
 from heimdall_server.services.lab_catalog import LABS_BY_KEY, modems_in_group
 from heimdall_server.services.modem_checks import MemberTodo, member_percent, member_todo
-from heimdall_server.services.modem_poller import modem_state
+from heimdall_server.services.modem_poller import is_failing, modem_state, stale_after
 from heimdall_server.services.r448tn_progress import (
     PairAssignment,
     evaluate_r448tn,
@@ -50,6 +51,7 @@ from heimdall_server.services.scpc_progress import (
     carrier_of,
     evaluate_pair,
 )
+from heimdall_server.services.solo_progress import evaluate_solo
 from heimdall_server.uhp.models import UhpConfig, UhpStatus
 
 MODEM_LAB_KEYS = sorted(key for key, lab in LABS_BY_KEY.items() if lab.setup == "modems")
@@ -71,6 +73,10 @@ def launch_link(launch: LabLaunch) -> Link:
     if medium not in get_args(LinkMedium):
         medium = "satellite" if translation else "cable"
     return Link(medium=medium, translation_khz=translation)
+
+
+def launch_solo(launch: LabLaunch) -> bool:
+    return (launch.settings or {}).get("solo") is True
 
 
 def view_of(
@@ -98,6 +104,19 @@ def _slot_view(slot: LabPairModem, settings: Settings, now: datetime) -> ModemVi
         # Модем не отвечал при старте: базовой линией станет первый полученный снимок.
         slot.baseline_sequence = current_sequence(modem)
     return view_of(modem, slot.modem_title, settings, now, slot.baseline_sequence)
+
+
+def _solo_view(slot: LabPairModem, settings: Settings, now: datetime) -> ModemView:
+    view = _slot_view(slot, settings, now)
+    modem = slot.modem
+    if modem is None:
+        return view
+    config_max_age = timedelta(seconds=settings.uhp_config_interval_s) + stale_after(settings)
+    if modem.config_at is None or now - modem.config_at > config_max_age or modem.config_error:
+        view = replace(view, config=None)
+    if is_failing(modem):
+        view = replace(view, online=False)
+    return view
 
 
 def air_carriers(
@@ -140,11 +159,16 @@ R448TN_SIDES = {"station1": "a", "station2": "b"}
 def members_todo(pair: LabPair, topology: str | None) -> dict[int, list[MemberTodo]]:
     """Непройденные проверки каждого студента пары: по ролям его модемов, как его процент."""
     slots = sorted(pair.modems, key=lambda slot: slot.position)
-    if not pair.progress or len(slots) != modems_in_group(topology):
+    if not pair.progress or not slots:
         return {}
     try:
-        roles = slot_roles(slots, topology)
         progress = PairProgress.model_validate(pair.progress)
+        if len(slots) == 1:
+            own = {
+                owner for stage in progress.stages for item in stage.items for owner in item.owners
+            }
+            return {member.student_id: member_todo(progress, own) for member in pair.members}
+        roles = slot_roles(slots, topology)
     except ValueError:  # роли группы не сходятся с составом — процента по студентам тоже нет
         return {}
     return {
@@ -206,12 +230,20 @@ def update_pair(
     settings: Settings,
     now: datetime,
     topology: str | None = "scpc",
+    *,
+    solo: bool = False,
 ) -> None:
     slots = sorted(pair.modems, key=lambda slot: slot.position)
-    if len(slots) != modems_in_group(topology):
+    if len(slots) != (1 if solo else modems_in_group(topology)):
         return
-    roles = slot_roles(slots, topology)
-    if topology == RM2_TOPOLOGY:
+    roles = {} if solo else slot_roles(slots, topology)
+    if solo:
+        slot = slots[0]
+        assert topology is not None and slot.role is not None
+        progress = evaluate_solo(
+            topology, slot.role, _solo_view(slot, settings, now), pair.assignment
+        )
+    elif topology == RM2_TOPOLOGY:
         progress = evaluate_rm2(
             {roles[slot.position]: _slot_view(slot, settings, now) for slot in slots},
             group_assignment(pair.assignment),
@@ -244,6 +276,10 @@ def update_pair(
     pair.stage = progress.stage
     pair.last_report_at = now
     for member in pair.members:
+        if solo:
+            member.progress_percent = progress.percent
+            member.best_percent = max(member.best_percent or 0, progress.percent)
+            continue
         # Модем без студента ведёт напарник: в паре студент один, модем — его; в группе РМ № 2
         # такой модем идёт в зачёт каждому её студенту.
         own = {roles[s.position] for s in slots if s.student_id in (member.student_id, None)}
@@ -260,11 +296,13 @@ def evaluate_pairs(
     settings: Settings,
     now: datetime,
     topology: str | None = "scpc",
+    *,
+    solo: bool = False,
 ) -> None:
     """Пересчитать пары запуска. `modems` — весь справочник: на шине мешают и чужие модемы."""
-    carriers = air_carriers(modems, pairs, link, settings, now)
+    carriers = [] if solo else air_carriers(modems, pairs, link, settings, now)
     for pair in pairs:
-        update_pair(pair, link, carriers, settings, now, topology)
+        update_pair(pair, link, carriers, settings, now, topology, solo=solo)
 
 
 def suggested_grade(best_percent: int | None) -> int:
@@ -305,5 +343,13 @@ async def refresh_active_launches(db: AsyncSession, settings: Settings) -> None:
     now = datetime.now(UTC)
     for launch in launches:
         lab = LABS_BY_KEY[launch.lab_key]
-        evaluate_pairs(launch.pairs, launch_link(launch), modems, settings, now, lab.topology)
+        evaluate_pairs(
+            launch.pairs,
+            launch_link(launch),
+            modems,
+            settings,
+            now,
+            lab.topology,
+            solo=launch_solo(launch),
+        )
     await db.commit()

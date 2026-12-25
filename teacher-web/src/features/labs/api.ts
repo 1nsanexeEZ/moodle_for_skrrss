@@ -8,7 +8,7 @@ import { api, unwrap, type Schemas } from "@/lib/api/client"
 export type Lab = Schemas["LabCatalogEntryOut"]
 export type LabStudent = Schemas["LabStudentOut"]
 export type LabLaunch = Schemas["LabLaunchOut"]
-export type LabLaunchCreate = Schemas["LabLaunchCreate"]
+export type LabLaunchCreate = Omit<Schemas["LabLaunchCreate"], "solo"> & { solo?: boolean }
 export type ModemLayout = Schemas["LabModemLayoutOut"]
 export type LabGrades = Schemas["LabGradesIn"]
 
@@ -69,14 +69,15 @@ export function useLabLaunches() {
   const { discipline } = useDiscipline()
   return useQuery({
     queryKey: labKeys.launchList(discipline),
-    queryFn: () => unwrap(api.GET("/api/labs/launches", { params: { query: { discipline } } })),
+    queryFn: (): Promise<LabLaunch[]> =>
+      unwrap(api.GET("/api/labs/launches", { params: { query: { discipline } } })),
   })
 }
 
 export function useLabMonitor(launchId: number) {
   return useQuery({
     queryKey: labKeys.monitor(launchId),
-    queryFn: () =>
+    queryFn: (): Promise<LabLaunch> =>
       unwrap(
         api.GET("/api/labs/launches/{launch_id}", {
           params: { path: { launch_id: launchId } },
@@ -90,7 +91,10 @@ export function useLabMonitor(launchId: number) {
 export function useStartLab() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (body: LabLaunchCreate) => unwrap(api.POST("/api/labs/launches", { body })),
+    mutationFn: (body: LabLaunchCreate) => {
+      const request = { ...body, solo: body.solo ?? false }
+      return unwrap(api.POST("/api/labs/launches", { body: request }))
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: labKeys.launches })
       void queryClient.invalidateQueries({ queryKey: ["dashboard"] })

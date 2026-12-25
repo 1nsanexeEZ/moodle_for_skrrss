@@ -18,6 +18,7 @@ import { useChangeHintMode, useCloseLab, useLabMonitor } from "./api"
 import { HINT_MODES, type HintMode } from "./hintModes"
 import { describeDevice, stageLabel } from "./labViews"
 import { ModemLabBoard } from "./ModemLabBoard"
+import { SOLO_TRAINING_LABEL } from "./soloTraining"
 
 const PAIR_STATUS = {
   waiting: { label: "Ожидает клиента", icon: CircleDashed, color: "text-muted-foreground" },
@@ -53,7 +54,7 @@ export function LabMonitorPage() {
             ? { to: `/plans/${data.lesson_id}`, label: "К практическому занятию" }
             : { to: "/labs", label: "К рабочим местам" }
         }
-        title={data.lab_title}
+        title={data.solo ? `${data.lab_title} · ${SOLO_TRAINING_LABEL}` : data.lab_title}
         tag={<DisciplineTag discipline={data.discipline} />}
         description={`Группа ${data.group_name} · запущена ${formatDateTime(data.started_at)}${data.lesson_round ? ` · практическое занятие, смена ${data.lesson_round}` : ""}`}
         actions={

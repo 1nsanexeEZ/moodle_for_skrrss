@@ -9,8 +9,9 @@ Inroute принимает обратный канал второй станци
 центр, станцию № 2 — inroute. Центр и inroute стоят в одной сети.
 
 Частоты, адреса и SVLAN — задание группы (Rm2Assignment): выбор частотного плана подставляет его
-значения, преподаватель может их поправить. План № 1 снят с настроенного рабочего места 2026-11-06
-(tests/fixtures/rm2_*). Станция находится в Return channel по последним 5 цифрам своего SN, поэтому
+значения, преподаватель может их поправить. Частоты плана № 1 сняты с настроенного рабочего места
+2026-11-06 (tests/fixtures/rm2_*), IP и SVLAN — по схеме аудитории. Станция находится в Return
+channel по последним 5 цифрам своего SN, поэтому
 модемы можно заменить. Адрес, по которому сервер опрашивает модем, на проверки не влияет.
 """
 
@@ -146,6 +147,28 @@ class TransmitterAssignment(InrouteAssignment):
 
     tx_khz: Khz
     svlan: Svlan
+    pc_address: str | None = None  # в старых планах не было адресов ПК
+
+    @field_validator("pc_address")
+    @classmethod
+    def _valid_pc(cls, value: str | None) -> str | None:
+        return _ipv4(value) if value is not None else None
+
+
+def _pc_address(node: TransmitterAssignment, *other_modems: str, preferred: int) -> str:
+    network = _network_of(node.ip_address)
+    occupied = (node.ip_address, *other_modems)
+    address = node.pc_address
+    if address is None:
+        # У старых планов не меняем адреса модемов; предпочтительный адрес ПК может быть занят.
+        address = str(network[preferred])
+        if address in occupied:
+            address = next(str(host) for host in network.hosts() if str(host) not in occupied)
+    if _network_of(address) != network:
+        raise ValueError(f"ПК и его модем должны быть в одной сети: {address} и {node.ip_address}")
+    if address in occupied:
+        raise ValueError(f"IP ПК {address} уже занят модемом")
+    return address
 
 
 class Rm2Assignment(BaseModel):
@@ -170,10 +193,19 @@ class Rm2Assignment(BaseModel):
         svlans = [self.hub.svlan, self.station1.svlan, self.station2.svlan]
         if len(set(svlans)) != len(svlans):
             raise ValueError("У центра и станций должны быть разные SVLAN")
+        for field in ("hub", "station1", "station2"):
+            node = getattr(self, field)
+            address = (
+                _pc_address(node, inroute, preferred=3)
+                if field == "hub"
+                else _pc_address(node, preferred=2)
+            )
+            if node.pc_address is None:
+                setattr(self, field, node.model_copy(update={"pc_address": address}))
         return self
 
 
-# Частотный план № 1 снят с настроенного рабочего места — задание группы по умолчанию. Несущие на
+# Частоты плана № 1 сняты с настроенного рабочего места. Несущие на
 # ПЧ (полоса — SymRate × 1,2): прямой канал 1 357 458 кГц вплотную к каналам TDMA РМ № 3, обратные
 # 1 363 694 и 1 365 522 кГц. Несущие плана № 1 РМ № 1 (1 360 220–1 362 176 кГц) стоят между прямым
 # и обратными каналами с зазорами 1940 и 1104 кГц — шире полосы поиска несущей.
@@ -182,14 +214,26 @@ def default_assignment() -> Rm2Assignment:
     """Частотный план № 1: задание группы по умолчанию."""
     return Rm2Assignment(
         hub=TransmitterAssignment(
-            tx_khz=6_107_458, rx_khz=3_786_306, ip_address="192.168.4.1", svlan=4
+            tx_khz=6_107_458,
+            rx_khz=3_786_306,
+            ip_address="192.168.4.1",
+            svlan=4,
+            pc_address="192.168.4.3",
         ),
         inroute=InrouteAssignment(rx_khz=3_784_478, ip_address="192.168.4.2"),
         station1=TransmitterAssignment(
-            tx_khz=6_113_694, rx_khz=3_792_542, ip_address="192.168.5.1", svlan=5
+            tx_khz=6_113_694,
+            rx_khz=3_792_542,
+            ip_address="192.168.6.1",
+            svlan=6,
+            pc_address="192.168.6.2",
         ),
         station2=TransmitterAssignment(
-            tx_khz=6_115_522, rx_khz=3_792_542, ip_address="192.168.6.1", svlan=6
+            tx_khz=6_115_522,
+            rx_khz=3_792_542,
+            ip_address="192.168.5.1",
+            svlan=5,
+            pc_address="192.168.5.2",
         ),
     )
 

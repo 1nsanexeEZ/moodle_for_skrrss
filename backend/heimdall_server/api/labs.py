@@ -68,6 +68,7 @@ from heimdall_server.services.lab_progress import (
     evaluate_pairs,
     grade_comment,
     launch_link,
+    launch_solo,
     members_todo,
     suggested_grade,
 )
@@ -459,6 +460,7 @@ async def _load_launch(db: DbSession, launch_id: int, settings: Settings) -> Lab
         started_at=launch.started_at,
         ended_at=launch.ended_at,
         setup=lab.setup,
+        solo=launch_solo(launch),
         link=_link_out(launch_link(launch)) if with_modems else None,
         hint_mode=hint_mode_of(launch.hint_mode),
         lesson_id=launch.lesson_id,
@@ -508,12 +510,15 @@ async def _load_launch(db: DbSession, launch_id: int, settings: Settings) -> Lab
 
 async def _check_students(db: DbSession, group: Group, student_ids: list[int]) -> None:
     """Студенты из выбранной группы и не заняты в другой идущей лабораторной."""
-    found = await db.scalar(
-        select(func.count(Student.id)).where(
-            Student.id.in_(student_ids), Student.group_id == group.id
+    found = list(
+        await db.scalars(
+            select(Student.id)
+            .where(Student.id.in_(student_ids), Student.group_id == group.id)
+            .order_by(Student.id)
+            .with_for_update()
         )
     )
-    if found != len(set(student_ids)):
+    if len(found) != len(set(student_ids)):
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
             "Все участники пар должны быть студентами выбранной группы",
@@ -587,7 +592,7 @@ async def _modem_pairs(db: DbSession, body: LabLaunchCreate, lab: LabCatalogItem
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, "Соедините студентов с модемами и модемы в пары"
         )
-    if any(len(pair.modems) != lab.team_size for pair in body.modem_pairs):
+    if not body.solo and any(len(pair.modems) != lab.team_size for pair in body.modem_pairs):
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
             f"Для этого занятия в каждой паре должно быть модемов: {lab.team_size}",
@@ -595,7 +600,11 @@ async def _modem_pairs(db: DbSession, body: LabLaunchCreate, lab: LabCatalogItem
     # Роли выбирает преподаватель только там, где они есть; у остальных топологий они не хранятся.
     rule = MODEM_ROLES.get(lab.topology or "")
     with_roles = rule is not None
-    if rule is not None and any(
+    if body.solo:
+        slot = body.modem_pairs[0].modems[0]
+        if rule is None or slot.role not in rule[0]:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Выберите роль модема для этого РМ")
+    elif rule is not None and any(
         sorted(str(slot.role) for slot in pair.modems) != sorted(rule[0])
         for pair in body.modem_pairs
     ):
@@ -603,7 +612,12 @@ async def _modem_pairs(db: DbSession, body: LabLaunchCreate, lab: LabCatalogItem
     modem_ids = [slot.modem_id for pair in body.modem_pairs for slot in pair.modems]
     modems = {
         modem.id: modem
-        for modem in await db.scalars(select(LabModem).where(LabModem.id.in_(modem_ids)))
+        for modem in await db.scalars(
+            select(LabModem)
+            .where(LabModem.id.in_(modem_ids))
+            .order_by(LabModem.id)
+            .with_for_update()
+        )
     }
     if len(modems) != len(modem_ids):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Модем не найден в справочнике")
@@ -621,7 +635,7 @@ async def _modem_pairs(db: DbSession, body: LabLaunchCreate, lab: LabCatalogItem
     seating_rule = {RM2_TOPOLOGY: seating_error, RM3_TOPOLOGY: rm3_seating_error}.get(
         lab.topology or ""
     )
-    if seating_rule is not None:
+    if seating_rule is not None and not body.solo:
         for pair in body.modem_pairs:
             error = seating_rule({slot.role: slot.student_id for slot in pair.modems})
             if error:
@@ -723,6 +737,10 @@ async def start_lab(body: LabLaunchCreate, db: DbSession, settings: AppSettings)
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Группа не найдена")
 
     with_modems = lab.setup == "modems"
+    if body.solo and (
+        not with_modems or lab.topology not in ("r448tn", RM2_TOPOLOGY, RM3_TOPOLOGY)
+    ):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Одиночная практика доступна для РМ № 1–3")
     if with_modems:
         pairs = await _modem_pairs(db, body, lab)
         student_ids = [student_id for pair in body.modem_pairs for student_id in pair.student_ids]
@@ -739,7 +757,7 @@ async def start_lab(body: LabLaunchCreate, db: DbSession, settings: AppSettings)
         # Первый расчёт сразу по последним снимкам модемов, не дожидаясь круга опроса.
         link = Link(medium=body.link.medium, translation_khz=body.link.translation_khz)
         all_modems = list(await db.scalars(select(LabModem)))
-        evaluate_pairs(pairs, link, all_modems, settings, now, lab.topology)
+        evaluate_pairs(pairs, link, all_modems, settings, now, lab.topology, solo=body.solo)
         for pair in pairs:
             # Больше 0 — модемы остались настроенными после прошлой группы.
             pair.start_percent = pair.progress_percent
@@ -750,7 +768,7 @@ async def start_lab(body: LabLaunchCreate, db: DbSession, settings: AppSettings)
         status="active",
         started_at=now,
         ended_at=None,
-        settings=body.link.model_dump() if with_modems else None,
+        settings={**body.link.model_dump(), "solo": body.solo} if with_modems else None,
         hint_mode=body.hint_mode,
         lesson_id=lesson.id if lesson else None,
         lesson_round=lesson.current_round if lesson else None,
@@ -799,7 +817,10 @@ async def last_modem_layout(
     launch = await db.scalar(
         select(LabLaunch)
         .options(selectinload(LabLaunch.pairs).selectinload(LabPair.modems))
-        .where(LabLaunch.lab_key.in_(lab_keys))
+        .where(
+            LabLaunch.lab_key.in_(lab_keys),
+            LabLaunch.settings["solo"].as_boolean().is_not(True),
+        )
         .order_by(
             (LabLaunch.group_id == group_id).desc(),
             LabLaunch.started_at.desc(),

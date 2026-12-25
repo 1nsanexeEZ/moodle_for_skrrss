@@ -2069,6 +2069,11 @@ export interface components {
             /** Group Id */
             group_id: number;
             /**
+             * Solo
+             * @default false
+             */
+            solo: boolean;
+            /**
              * Pairs
              * @default []
              */
@@ -2137,6 +2142,11 @@ export interface components {
              * @enum {string}
              */
             setup: "students" | "modems";
+            /**
+             * Solo
+             * @default false
+             */
+            solo: boolean;
             link?: components["schemas"]["LabLinkSettings"] | null;
             /**
              * Hint Mode
@@ -3651,6 +3661,8 @@ export interface components {
             tx_khz: number;
             /** Svlan */
             svlan: number;
+            /** Pc Address */
+            pc_address?: string | null;
         };
         /**
          * UhpAllowedStation
@@ -3799,6 +3811,11 @@ export interface components {
             output_level_dbm: number | null;
             /** Tx On */
             tx_on: boolean;
+            /**
+             * Tx Reported
+             * @default false
+             */
+            tx_reported: boolean;
             /** Buc Power 24V */
             buc_power_24v: boolean;
             /** Ref 10Mhz */
@@ -3957,6 +3974,8 @@ export interface components {
             tx_level_dbm: number;
             /** Tx Mode On */
             tx_mode_on: boolean;
+            /** Tx Mode */
+            tx_mode?: string | null;
         };
         /**
          * UhpRfInterface

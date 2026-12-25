@@ -17,12 +17,16 @@ import { useLabCatalog, useLabLaunches, type Lab } from "./api"
 import { LabLaunchDialog } from "./LabLaunchDialog"
 import { LabsBoard } from "./LabsBoard"
 import { INTEGRATION_LABELS } from "./labViews"
+import { SoloLabLaunchDialog } from "./SoloLabLaunchDialog"
+import { SOLO_TRAINING_LABEL, supportsSoloTraining } from "./soloTraining"
 
 export function LabsPage() {
   const { discipline } = useDiscipline()
   const { data: catalog, isPending: catalogPending } = useLabCatalog()
   const { data: launches, isPending: launchesPending } = useLabLaunches()
   const [selectedLab, setSelectedLab] = useState<Lab>()
+  const [soloLabKey, setSoloLabKey] = useState<Lab["key"]>()
+  const soloLab = catalog?.find((lab) => lab.key === soloLabKey)
   const navigate = useNavigate()
 
   return (
@@ -104,7 +108,12 @@ export function LabsPage() {
                     </p>
                   </div>
                 </div>
-                <div className="flex justify-end border-t bg-muted/20 px-5 py-3">
+                <div className="flex flex-wrap justify-end gap-2 border-t bg-muted/20 px-5 py-3">
+                  {supportsSoloTraining(lab) && (
+                    <Button variant="outline" onClick={() => setSoloLabKey(lab.key)}>
+                      {SOLO_TRAINING_LABEL}
+                    </Button>
+                  )}
                   {lab.integration_status === "planned" ? (
                     <Button variant="outline" disabled>
                       <Hourglass />
@@ -170,7 +179,9 @@ export function LabsPage() {
                   </span>
                   <span className="hidden text-right sm:block">
                     <span className="block text-sm font-medium">
-                      {pluralize(launch.pairs.length, ["пара", "пары", "пар"])}
+                      {launch.solo
+                        ? SOLO_TRAINING_LABEL
+                        : pluralize(launch.pairs.length, ["пара", "пары", "пар"])}
                     </span>
                     <span className="text-xs text-muted-foreground">{connected} на связи</span>
                   </span>
@@ -195,6 +206,7 @@ export function LabsPage() {
         open={!!selectedLab}
         onOpenChange={(open) => !open && setSelectedLab(undefined)}
       />
+      {soloLab && <SoloLabLaunchDialog lab={soloLab} onClose={() => setSoloLabKey(undefined)} />}
     </>
   )
 }

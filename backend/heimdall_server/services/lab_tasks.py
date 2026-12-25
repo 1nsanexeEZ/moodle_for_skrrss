@@ -463,6 +463,12 @@ def _r448tn_section(
 
 RM2_PROFILE = 1
 RM2_CN_RANGE = f"{rm2.CN_MIN_DB:.0f}–{rm2.CN_MAX_DB:.0f} дБ"
+RM2_PC_LAN2 = {
+    rm2.HUB: ("ПК5", "10.10.10.155"),
+    rm2.INROUTE: ("ПК5", "10.10.10.155"),
+    rm2.STATION1: ("ПК7", "10.10.10.153"),
+    rm2.STATION2: ("ПК6", "10.10.10.154"),
+}
 
 
 def _rm2_site_step(role: rm2.Rm2Role) -> str:
@@ -558,6 +564,9 @@ def _rm2_section(
     assignment: rm2.Rm2Assignment,
 ) -> LabTaskSection:
     values = rm2.role_values(role, assignment)
+    shared_pc = role in (rm2.HUB, rm2.INROUTE)
+    pc_node = assignment.hub if shared_pc else getattr(assignment, role.field)
+    pc, management_ip = RM2_PC_LAN2[role]
     # Обратный канал, который этот модем принимает (центр, inroute) или передаёт (станции).
     received = next((link for link in rm2.RETURN_LINKS if link.receiver is role), None)
     sent = next((link for link in rm2.RETURN_LINKS if link.station is role), None)
@@ -607,6 +616,11 @@ def _rm2_section(
             for network, svlan in values.tx_maps
         ),
         LabTaskParam(name="SVLAN RX", value=str(values.svlan_rx)),
+        LabTaskParam(name=f"{pc}, LAN2 — управляющий IP", value=f"{management_ip} /{rm2.PREFIX}"),
+        LabTaskParam(
+            name=f"{pc}, LAN2 — IP для работы",
+            value=f"{pc_node.pc_address} /{rm2.PREFIX}, шлюз {pc_node.ip_address}",
+        ),
     ]
     steps = [
         OPEN_STEP,
@@ -638,6 +652,16 @@ def _rm2_section(
         " он только принимает.",
     }.get(role.key, "Сначала загорится DEM1 — станция приняла центр, затем MOD — она передаёт.")
     steps += [_run_step(RM2_PROFILE, success), _rm2_routing_step(values), SAVE_STEP]
+    shared_note = ("ПК5 общий для центра и inroute, настройте его один раз.",) if shared_pc else ()
+    steps.append(
+        _step(
+            f"Адрес {pc}, LAN2",
+            *shared_note,
+            f"На LAN2 сохраните управляющий IP {management_ip} /{rm2.PREFIX}.",
+            f"На том же интерфейсе добавьте IP {pc_node.pc_address}, маска 255.255.255.0, "
+            f"шлюз {pc_node.ip_address}.",
+        )
+    )
     return LabTaskSection(
         title=f"Модем «{modem.title}» — {role.title}, режим {role.mode}", params=params, steps=steps
     )
@@ -736,7 +760,7 @@ def _rm3_hub_tlc_step(values: rm3.RoleValues, plan: rm3.Rm3Plan) -> str:
     )
 
 
-def _rm3_tdma_steps(plan: rm3.Rm3Plan) -> list[str]:
+def _rm3_tdma_steps(plan: rm3.Rm3Plan, *, solo: bool = False) -> list[str]:
     channels = [
         f"Строка {channel.number}: On отмечено, RX frq {channel.rx_khz}, TX frq {channel.tx_khz}."
         for channel in plan.tdma_channels
@@ -762,8 +786,13 @@ def _rm3_tdma_steps(plan: rm3.Rm3Plan) -> list[str]:
             f"Frame length (slots): впишите {plan.tdma_frame_length}",
             f"Slot size: впишите {plan.tdma_slot_size}",
             f"Stations: впишите {plan.tdma_stations}",
-            "Do not check for stations: поставьте галку. Разрешённый список Network → Stations "
-            "заполните отдельно последним шагом задания центра.",
+            "Do not check for stations: поставьте галку. "
+            + (
+                "Серийные номера в Network → Stations для одиночной практики не вводите."
+                if solo
+                else "Разрешённый список Network → Stations заполните отдельно последним "
+                "шагом задания центра."
+            ),
             APPLY,
         ),
         _step(
@@ -985,6 +1014,131 @@ def _rm3_task(position: int, modems: Sequence[TaskModem], plan: rm3.Rm3Plan) -> 
             for modem, role in zip(modems, roles, strict=True)
             if modem.is_yours
         ],
+    )
+
+
+def build_solo_task(
+    topology: str | None,
+    modem: TaskModem,
+    frequency_plan: int | None,
+    assignment: r448tn.PairAssignment | rm2.Rm2Assignment | rm3.Rm3Assignment,
+) -> LabTaskOut:
+    """Задание только на локальные настройки, без запуска передачи и действий напарника."""
+    profile: int
+    steps = [
+        _step("Откройте веб-интерфейс своего модема", "Нажмите ссылку «Ваш модем» выше."),
+        _step(
+            "Передача выключена",
+            "Если у роли есть вкладка Modulator, снимите галку TX on. "
+            "Если у роли есть Return channel 1, оставьте TX mode выключенным. "
+            "Не включайте передачу ни на одном этапе.",
+        ),
+    ]
+    if topology == "r448tn" and isinstance(assignment, r448tn.PairAssignment):
+        number = R448TN_STATION_ROLES[modem.role or ""]
+        profile = SCPC_PROFILE
+        section = _r448tn_section(modem, number, assignment)
+        params = [
+            LabTaskParam(name="Профиль", value=f"{profile}, SCPC modem"),
+            *(param for param in section.params if param.name != "C/N у корреспондента"),
+        ]
+        steps += [
+            _step("Site setup — настройте гетеродины, питание и полосу поиска по таблице."),
+            _basic_step(profile, "SCPC modem"),
+            _step("TDM/SCPC RX и TX — задайте приём и передачу по таблице, не включая TX."),
+            _step(
+                "IP routing — добавьте адрес модема, TX map и SVLAN RX по таблице. "
+                "Управляющий адрес не удаляйте."
+            ),
+        ]
+        title = section.title
+    elif topology == rm2.TOPOLOGY and isinstance(assignment, rm2.Rm2Assignment):
+        role = next(role for role in rm2.ROLES if role.key == modem.role)
+        profile = RM2_PROFILE
+        values = rm2.role_values(role, assignment)
+        title = f"Модем «{modem.title}» — {role.title}"
+        params = [
+            LabTaskParam(name="Профиль", value=f"{profile}, {role.mode}"),
+            LabTaskParam(
+                name="RX", value=f"{fmt_khz(values.rx_khz)}, {values.rx_symbol_rate_ksps} кСимв/с"
+            ),
+            LabTaskParam(name="IP address модема", value=f"{values.ip_address} /{rm2.PREFIX}"),
+            *(
+                LabTaskParam(name="TX map", value=f"{network} /{rm2.PREFIX} → SVLAN {svlan}")
+                for network, svlan in values.tx_maps
+            ),
+            LabTaskParam(name="SVLAN RX", value=str(values.svlan_rx)),
+        ]
+        steps += [_rm2_site_step(role), _basic_step(profile, role.mode), _rm2_rx_step(values)]
+        if role is rm2.HUB:
+            params.append(
+                LabTaskParam(name="Прямой канал (TX)", value=fmt_khz(assignment.hub.tx_khz))
+            )
+            steps.append(_rm2_forward_steps(assignment.hub.tx_khz)[0])
+        if received := next((link for link in rm2.RETURN_LINKS if link.receiver is role), None):
+            tx = rm2.link_tx_khz(received, assignment)
+            params.append(
+                LabTaskParam(name="Return channel 1", value=f"{fmt_khz(tx)}, TX mode выключен")
+            )
+            steps.append(
+                _step(
+                    "Return channel 1 — параметры обратного канала без передачи",
+                    f"Station number: {received.station_number}. Frequency (kHz): {tx}. "
+                    f"SymRate (kSps): {rm2.RETURN_SYMBOL_RATE_KSPS}. TX mode оставьте выключенным.",
+                    APPLY,
+                )
+            )
+        steps.append(_rm2_routing_step(values))
+    elif topology == rm3.TOPOLOGY and isinstance(assignment, rm3.Rm3Assignment):
+        role = next(role for role in rm3.ROLES if role.key == modem.role)
+        profile = RM3_PROFILE
+        plan = rm3.assigned_plan(assignment)
+        values = rm3.role_values(role, plan)
+        title = f"Модем «{modem.title}» — {role.title}"
+        params = [
+            param
+            for param in _rm3_params(role, values, plan)
+            if not param.name.startswith("C/N") and param.name != "TX level"
+        ]
+        params.append(
+            LabTaskParam(name="TX level", value=f"−{values.tx_level_db} dBm, TX выключен")
+        )
+        steps += [
+            _rm3_site_step(plan),
+            _basic_step(profile, role.mode),
+            _rm3_rx_step(plan, ""),
+            _step("Modulator — задайте TX level по таблице и оставьте TX on выключенным."),
+            _step("TLC — задайте TLC enable и Max TLC TX level по таблице."),
+        ]
+        if role is rm3.HUB:
+            steps += [
+                _rm3_hub_tx_step(plan),
+                *_rm3_tdma_steps(plan, solo=True),
+                _step(
+                    "Network → Stations — размер таблицы",
+                    f"В Table parameters задайте Size (stations) = {rm3.STATION_TABLE_SIZE}. "
+                    "Серийные номера других модемов не вводите.",
+                ),
+            ]
+        steps.append(_rm3_routing_step(values, modem))
+    else:
+        raise ValueError(f"Нет одиночного задания для {topology}")
+
+    steps.extend(
+        [
+            _step(
+                f"Примените профиль {profile}, не включая TX",
+                "Не проверяйте связь с другим модемом.",
+            ),
+            RM3_SAVE_STEP if topology == rm3.TOPOLOGY else SAVE_STEP,
+        ]
+    )
+    return LabTaskOut(
+        goal=(
+            f"Одиночная настройка без вхождения в связь, план № {frequency_plan or 1}. "
+            "Работайте только со своим модемом. TX оставьте выключенным; связь проверять не нужно."
+        ),
+        sections=[LabTaskSection(title=title, params=params, steps=steps)],
     )
 
 

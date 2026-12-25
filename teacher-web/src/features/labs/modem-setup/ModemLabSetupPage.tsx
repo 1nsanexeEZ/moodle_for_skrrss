@@ -406,7 +406,7 @@ function Rm2PlanPicker({
                 <input
                   aria-label={`Группа ${groupNumber}, ${RM2_ROLE_TITLES[role]}, ${RM2_FIELD_TITLES[field]}`}
                   aria-invalid={!isRm2FieldValid(field, form[role][field])}
-                  inputMode={field === "ip_address" ? "decimal" : "numeric"}
+                  inputMode={field.endsWith("address") ? "decimal" : "numeric"}
                   value={form[role][field] ?? ""}
                   onChange={(event) => onFieldChange(role, field, event.target.value)}
                   className="h-6 w-full min-w-0 rounded border bg-background px-1 text-[11px] text-foreground tabular-nums outline-none focus-visible:ring-1 focus-visible:ring-ring aria-invalid:border-destructive aria-invalid:text-destructive"

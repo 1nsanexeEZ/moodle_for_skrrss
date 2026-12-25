@@ -155,7 +155,7 @@ class LabModemPairIn(BaseModel):
     """Подгруппа: два модема «точка-точка» или группа РМ № 2, на модемах хотя бы один студент."""
 
     # Точный размер проверяет сервер по каталогу (team_size), как и у LabPairIn.
-    modems: Annotated[list[LabModemSlotIn], Field(min_length=2, max_length=8)]
+    modems: Annotated[list[LabModemSlotIn], Field(min_length=1, max_length=8)]
     # РМ № 1–3: частотный план пары или группы; None — план № 1. Есть ли такой план, проверяет
     # сервер: планы с № 2 создаёт преподаватель.
     frequency_plan: Annotated[int, Field(ge=1)] | None = None
@@ -209,6 +209,7 @@ class LabLinkSettings(BaseModel):
 class LabLaunchCreate(BaseModel):
     lab_key: LabKey
     group_id: int
+    solo: bool = False
     # Для лабораторных с setup="students".
     pairs: Annotated[list[LabPairIn], Field(max_length=100)] = []
     # Для лабораторных с setup="modems".
@@ -224,6 +225,12 @@ class LabLaunchCreate(BaseModel):
     def _students_are_unique(self) -> "LabLaunchCreate":
         if bool(self.pairs) == bool(self.modem_pairs):
             raise ValueError("Сформируйте хотя бы одну пару")
+        if self.solo and (
+            len(self.modem_pairs) != 1
+            or len(self.modem_pairs[0].modems) != 1
+            or self.lesson_id is not None
+        ):
+            raise ValueError("Для одиночной практики назначьте один модем одному обучающемуся")
         student_ids = [student_id for pair in self.pairs for student_id in pair.student_ids]
         student_ids += [student_id for pair in self.modem_pairs for student_id in pair.student_ids]
         if len(student_ids) != len(set(student_ids)):
@@ -339,6 +346,7 @@ class LabLaunchOut(BaseModel):
     started_at: datetime
     ended_at: datetime | None
     setup: LabSetup = "students"
+    solo: bool = False
     link: LabLinkSettings | None = None
     hint_mode: HintMode = "training"
     lesson_id: int | None = None
