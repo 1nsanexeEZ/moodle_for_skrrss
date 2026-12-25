@@ -34,8 +34,8 @@ jobs:
           PYTHONUTF8: "1"
         run: |
           uv python install 3.14
-          uv sync --frozen --group build --group launcher
-          uv run python packaging/build_server.py
+          uv sync --python 3.14 --frozen --group build --group launcher
+          uv run --python 3.14 --no-sync python packaging/build_server.py
 
       - name: HeimdallStudent.exe
         working-directory: student-app
@@ -43,8 +43,8 @@ jobs:
           PYTHONUTF8: "1"
         run: |
           uv python install 3.12
-          uv sync --frozen --group build
-          uv run python build.py
+          uv sync --python 3.12 --frozen --group build
+          uv run --python 3.12 --no-sync python build.py
           copy dist\HeimdallStudent.exe ..\release\HeimdallStudent.exe
 
       - uses: actions/upload-artifact@v4
